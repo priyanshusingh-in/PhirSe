@@ -1,6 +1,6 @@
 # PhirSe Progress Tracker
 
-Spec: [phirse_claude_code_implementation_plan.md](../phirse_claude_code_implementation_plan.md) (section numbers below refer to it).
+Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementation_plan.md) (section numbers below refer to it).
 
 **Status:** `[ ]` not started, `[~]` in progress, `[x]` done, `[!]` blocked.
 
@@ -65,7 +65,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [ ] | API-1 | Hono Worker scaffold, `/health`, structured errors | api | SHR-1, SHR-2 | 4 |
-| [ ] | API-2 | Drizzle schema, migrations, `CHECK` constraints | api | API-1, Q2, Q8 | 9.1 |
+| [ ] | API-2 | Drizzle schema, migrations, `CHECK` constraints | api | API-1, Q2, Q8, Q14, Q16 | 9.1 |
 | [ ] | API-3 | Bootstrap seed (Super-Admin, `perfect-pour`, live = false, no pricing) | api | API-2, Q9 | 10.1 |
 | [ ] | API-4 | Phone HMAC and AES-256-GCM with key versions | api | API-1 | 5.2 |
 | [ ] | API-5 | Provider interfaces and mocks (WhatsApp, Razorpay, Turnstile, Sarvam), dev outbox | api | API-1 | 10 |
@@ -100,9 +100,9 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-12 | Owner register and login, tenant scoping | api | API-2, API-7, Q3 | 5.2, 9.3 |
+| [ ] | API-12 | Owner register and login, tenant scoping | api | API-2, API-7, Q3, Q15 | 5.2, 9.3 |
 | [ ] | API-13 | Tenant profile and per-game config | api | API-11, API-12 | 9.3 |
-| [ ] | DSH-3 | Onboarding: signup, profile, slug, accent color, staff PIN | dashboard | DSH-1, API-12 | 8.3 |
+| [ ] | DSH-3 | Onboarding: signup, profile, slug, accent color, staff PIN | dashboard | DSH-1, API-12, Q15 | 8.3 |
 | [ ] | DSH-4 | Multi-game configurator and live mobile preview | dashboard | DSH-3, API-13 | 8.3 |
 | [ ] | DSH-5 | QR code and Poster Studio (A3, A4, A6) | dashboard | DSH-3 | 8.3 |
 
@@ -110,7 +110,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-14 | Tenant lookup by slug | api | API-13, Q13 | 9.3 |
+| [ ] | API-14 | Tenant lookup by slug | api | API-13, Q13, Q14 | 9.3 |
 | [ ] | API-15 | Send and verify OTP, Turnstile, quotas, circuit breakers, session cookie | api | API-4, API-5, API-6, Q5 | 5.4 |
 | [ ] | API-16 | Consent capture and immutable audit log | api | API-15, Q8 | 5.1 |
 | [ ] | PLY-3 | Slug loading, cafe theming with WCAG contrast, app state machine | player | PLY-1, SHR-3, API-14 | 6.4, 8.4 |
@@ -157,7 +157,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [ ] | API-22 | Double-entry `wallet_ledger`, idempotency, row locks | api | API-2, Q2 | 5.4 |
-| [ ] | API-23 | Razorpay top-up, plan subscribe, signed webhook | api | API-5, API-22, Q11 | 9.3 |
+| [ ] | API-23 | Razorpay top-up, plan subscribe, signed webhook | api | API-5, API-22, Q11, Q16 | 9.3 |
 | [ ] | API-24 | Monthly OTP quota and overage debit | api | API-15, API-22, Q5 | 5.4 |
 | [ ] | DSH-8 | Billing UI: wallet, plan switcher, OTP quota bar | dashboard | DSH-3, API-23 | 8.3 |
 
@@ -165,7 +165,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-25 | Anonymous funnel and reachable audience counts, zero PII | api | API-16, API-19 | 8.3, 9.3 |
+| [ ] | API-25 | Anonymous funnel and reachable audience counts, zero PII | api | API-16, API-19, Q14 | 8.3, 9.3 |
 | [ ] | DSH-9 | Analytics page | dashboard | DSH-3, API-25 | 8.3 |
 
 ### F12. Campaigns and WhatsApp blasts
@@ -233,7 +233,7 @@ Checked on 2026-12-05 against the [Cloudflare pricing page](https://developers.c
 
 ## Open questions
 
-Asked when the listed task is about to start. Q2, Q8, Q12 and Q13 come from gaps or conflicts in the spec.
+Asked when the listed task is about to start. Q2, Q8 and Q12 to Q16 come from gaps or conflicts in the spec.
 
 | # | Question | Tasks | Answer |
 | :-- | :-- | :-- | :-- |
@@ -250,4 +250,6 @@ Asked when the listed task is about to start. Q2, Q8, Q12 and Q13 come from gaps
 | Q11 | Plan subscription: automatic recurring charge, or manual monthly payment? | API-23 | |
 | Q12 | A `NETWORK_ALL` blast has no relationship with the sending cafe for most recipients. How does the 14 day per-cafe cooldown apply, and where is it stored? | API-28 | |
 | Q13 | Section 8.4 has the player read `platform_live` from `/v1/play/tenants/:slug`, but section 8.1 returns 503 for every `/v1/play/*` route while not live. Should the player call `/v1/platform/status` first? | API-7, API-14, PLY-2 | |
-
+| Q14 | The analytics funnel starts at "Scans" (section 8.3), but no table in section 9.1 stores scans. How are scans recorded and counted? | API-2, API-14, API-25 | |
+| Q15 | Cafe owners can register and log in, but the spec has no password reset or email verification. Add them, and with which email provider? | API-12, DSH-3 | |
+| Q16 | `tenants` has a plan tier but no paid-until date, so an unpaid plan never lapses. What is the billing period and what happens on non-payment? | API-2, API-23 | |

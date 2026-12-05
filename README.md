@@ -40,4 +40,4 @@ Hosting is Cloudflare (static assets for the frontends, Workers for the API) wit
 
 ## Specification
 
-[phirse_claude_code_implementation_plan.md](phirse_claude_code_implementation_plan.md)
+[phirse_claude_code_implementation_plan.md](docs/phirse_claude_code_implementation_plan.md)
