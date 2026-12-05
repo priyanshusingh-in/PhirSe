@@ -1,0 +1,253 @@
+# PhirSe Progress Tracker
+
+Spec: [phirse_claude_code_implementation_plan.md](../phirse_claude_code_implementation_plan.md) (section numbers below refer to it).
+
+**Status:** `[ ]` not started, `[~]` in progress, `[x]` done, `[!]` blocked.
+
+**Rules**
+
+- Each task touches one codebase, so tasks without a shared dependency can run in parallel.
+- Mark a task `[x]` only when it is verified (typecheck and tests pass, where they exist).
+- Before starting a task, answer any [open question](#open-questions) that lists it.
+- Read [LESSONS_LEARNED.md](LESSONS_LEARNED.md) before writing code.
+
+## 0. Foundation
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [x] | FND-1 | Private GitHub repo `priyanshusingh-in/PhirSe` created | repo | | |
+| [x] | FND-2 | Folder layout, root README, `.gitignore` | repo | FND-1 | 4 |
+| [x] | FND-3 | Progress tracker and lessons-learned file | docs | | 2.4, 11 |
+| [x] | FND-4 | Spec updated for independent apps, Cloudflare, environments | docs | | 4 |
+| [x] | FND-5 | First commit; push `release/dev`, `release/qa`, `release/production`; set default branch | repo | FND-2..4 | |
+| [ ] | FND-6 | Branch rules and promotion flow | repo | FND-5, Q10 | |
+
+## 1. Design system and brand (sign-off gate before any screen)
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | DES-1 | Set up anti-slop skills and scanner | tooling | | 6.1 |
+| [ ] | DES-2 | `DESIGN.md` with tokens and type | design | | 6.2, 6.4 |
+| [ ] | DES-3 | `docs/styleguide.html` including Coming Soon state | design | DES-2 | 6.2 |
+| [ ] | DES-4 | **User sign-off** on design system | design | DES-3 | 6.2 |
+| [ ] | DES-5 | AST-01 brand mark (user generates, review in chat) | assets | DES-4 | 7 |
+| [ ] | DES-6 | AST-02 to AST-04 mascot states | assets | DES-5 | 7 |
+| [ ] | DES-7 | AST-05 PWA icons and AST-06 OpenGraph card | assets | DES-5 | 7 |
+
+## 2. Shared contracts
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | SHR-1 | Package scaffold, strict TypeScript, lint | shared | | 4 |
+| [ ] | SHR-2 | Error codes and platform status contract | shared | SHR-1 | 8.1 |
+| [ ] | SHR-3 | State machine unions (player, voucher, session, campaign) | shared | SHR-1 | 2.1 |
+| [ ] | SHR-4 | Zod request and response schemas | shared | SHR-1 | 9.3 |
+| [ ] | SHR-5 | `GameModule` interface and game config schemas | shared | SHR-1 | 4, 8.4 |
+| [ ] | SHR-6 | DPDP consent texts, English and Hindi, versioned | shared | SHR-1 | 5.1 |
+
+## 3. Platform infrastructure
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | INF-1 | Cloudflare account; dev, QA, production Workers, KV, Queues | infra | | 4.1 |
+| [ ] | INF-2 | Three Neon projects (dev, QA, production) | infra | | 4.1 |
+| [ ] | INF-3 | Secrets per environment (pepper, encryption keys, DB URL) | infra | INF-1, INF-2 | 5.2 |
+| [ ] | INF-4 | Deploy pipeline per app per branch | infra | INF-1, FND-5 | 4.1 |
+| [ ] | INF-5 | Domains and hostnames per environment | infra | INF-1, Q1 | 3 |
+| [ ] | INF-6 | Free-tier usage monitoring | infra | INF-1, INF-2 | |
+
+## 4. Features
+
+Each feature lists its tasks per codebase. `api` tasks can be built and tested before their UI.
+
+### F1. API base, database and crypto
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | API-1 | Hono Worker scaffold, `/health`, structured errors | api | SHR-1, SHR-2 | 4 |
+| [ ] | API-2 | Drizzle schema, migrations, `CHECK` constraints | api | API-1, Q2, Q8 | 9.1 |
+| [ ] | API-3 | Bootstrap seed (Super-Admin, `perfect-pour`, live = false, no pricing) | api | API-2, Q9 | 10.1 |
+| [ ] | API-4 | Phone HMAC and AES-256-GCM with key versions | api | API-1 | 5.2 |
+| [ ] | API-5 | Provider interfaces and mocks (WhatsApp, Razorpay, Turnstile, Sarvam), dev outbox | api | API-1 | 10 |
+| [ ] | API-6 | Rate limiter | api | API-1, Q4 | 5.4 |
+| [ ] | QA-1 | `docker-compose.test.yml` and orchestrator with guaranteed teardown | tests | API-2 | 10.1 |
+
+### F2. Launch Gate and Coming Soon
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | API-7 | `platform_config`, gate middleware, `503 PLATFORM_NOT_LIVE`, `/v1/platform/status` | api | API-2, Q8, Q13 | 8.1 |
+| [ ] | PLY-1 | Player scaffold with 150 KB budget check | player | SHR-1, DES-4 | 4 |
+| [ ] | PLY-2 | Coming Soon screen | player | PLY-1, SHR-2, Q13 | 8.1 |
+| [ ] | DSH-1 | Dashboard scaffold, Tailwind `@theme` reset, role-isolated routes | dashboard | SHR-1, DES-4 | 4, 6.2 |
+| [ ] | DSH-2 | Partner "Launching Soon" screen | dashboard | DSH-1 | 8.1 |
+
+### F3. Super-Admin
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | API-8 | Super-Admin auth, RBAC, `admin_audit_logs` | api | API-3, Q3, Q9 | 5.2 |
+| [ ] | API-9 | Platform config and pricing endpoints, activation guard, platform KPIs | api | API-7, API-8 | 8.1, 8.2 |
+| [ ] | API-10 | Encrypted integration secrets and connection tests | api | API-4, API-8 | 5.2, 8.2 |
+| [ ] | API-11 | Game catalog endpoints | api | API-8 | 8.2 |
+| [ ] | ADM-1 | Sidebar layout and admin login | dashboard | DSH-1, API-8 | 8.2 |
+| [ ] | ADM-2 | Tab: Launch Gate and Overview | dashboard | ADM-1, API-9 | 8.2 |
+| [ ] | ADM-3 | Tab: Pricing and Plans | dashboard | ADM-1, API-9 | 8.2 |
+| [ ] | ADM-4 | Tab: AI and Integrations | dashboard | ADM-1, API-10 | 8.2 |
+| [ ] | ADM-5 | Tab: Game Catalog | dashboard | ADM-1, API-11 | 8.2 |
+
+### F4. Partner onboarding and game setup
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | API-12 | Owner register and login, tenant scoping | api | API-2, API-7, Q3 | 5.2, 9.3 |
+| [ ] | API-13 | Tenant profile and per-game config | api | API-11, API-12 | 9.3 |
+| [ ] | DSH-3 | Onboarding: signup, profile, slug, accent color, staff PIN | dashboard | DSH-1, API-12 | 8.3 |
+| [ ] | DSH-4 | Multi-game configurator and live mobile preview | dashboard | DSH-3, API-13 | 8.3 |
+| [ ] | DSH-5 | QR code and Poster Studio (A3, A4, A6) | dashboard | DSH-3 | 8.3 |
+
+### F5. Player OTP and consent
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | API-14 | Tenant lookup by slug | api | API-13, Q13 | 9.3 |
+| [ ] | API-15 | Send and verify OTP, Turnstile, quotas, circuit breakers, session cookie | api | API-4, API-5, API-6, Q5 | 5.4 |
+| [ ] | API-16 | Consent capture and immutable audit log | api | API-15, Q8 | 5.1 |
+| [ ] | PLY-3 | Slug loading, cafe theming with WCAG contrast, app state machine | player | PLY-1, SHR-3, API-14 | 6.4, 8.4 |
+| [ ] | PLY-4 | OTP bottom sheet with DPDP checkboxes over animated backdrop | player | PLY-3, API-15, SHR-6 | 5.1, 8.4 |
+
+### F6. Game: `perfect-pour`
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | PLY-5 | Lazy `GAME_REGISTRY` and conditional game picker | player | PLY-3, SHR-5 | 8.4 |
+| [ ] | PLY-6 | Canvas engine: physics, seed, delta clamp, DPR clamp | player | PLY-1, SHR-5 | 8.4 |
+| [ ] | PLY-7 | Web Audio, mute toggle, haptics | player | PLY-6 | 8.4 |
+| [ ] | API-17 | Session start and complete with anti-cheat validator | api | API-15, SHR-5 | 5.4 |
+| [ ] | PLY-8 | Score submit with offline retry | player | PLY-6, API-17 | 8.4 |
+
+### F7. Vouchers and redemption
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | API-18 | Voucher issue, daily caps, expiry | api | API-17, Q7 | 5.4 |
+| [ ] | API-19 | Staff PIN redeem with 3-strike lockout; dashboard redeem by code | api | API-12, API-18 | 5.4 |
+| [ ] | PLY-9 | Win screen with live voucher (countdown, watermark, staff PIN entry); near-miss retry and consolation | player | PLY-8, API-18 | 8.4 |
+| [ ] | DSH-6 | Counter redeem page `/redeem` | dashboard | DSH-3, API-19 | 8.3 |
+
+### F8. Growth extras
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | PLY-10 | Story share card via Web Share | player | PLY-9, DES-6 | 8.4 |
+| [ ] | API-20 | Anonymous daily cafe high score | api | API-17 | 8.4 |
+| [ ] | PLY-11 | High score pill | player | PLY-3, API-20 | 8.4 |
+| [ ] | PLY-12 | Manifest and service worker | player | PLY-1, DES-7 | 4 |
+| [ ] | DSH-7 | Dashboard PWA manifest | dashboard | DSH-1, DES-7 | 4 |
+
+### F9. Privacy rights (always on)
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | API-21 | Opt-out by signed link; erasure request and confirm | api | API-15 | 5.1 |
+| [ ] | PLY-13 | `/privacy` portal, English and Hindi | per Q6 | API-21, SHR-6, Q6 | 5.1 |
+
+### F10. Wallet and billing
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | API-22 | Double-entry `wallet_ledger`, idempotency, row locks | api | API-2, Q2 | 5.4 |
+| [ ] | API-23 | Razorpay top-up, plan subscribe, signed webhook | api | API-5, API-22, Q11 | 9.3 |
+| [ ] | API-24 | Monthly OTP quota and overage debit | api | API-15, API-22, Q5 | 5.4 |
+| [ ] | DSH-8 | Billing UI: wallet, plan switcher, OTP quota bar | dashboard | DSH-3, API-23 | 8.3 |
+
+### F11. Analytics
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | API-25 | Anonymous funnel and reachable audience counts, zero PII | api | API-16, API-19 | 8.3, 9.3 |
+| [ ] | DSH-9 | Analytics page | dashboard | DSH-3, API-25 | 8.3 |
+
+### F12. Campaigns and WhatsApp blasts
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | API-26 | Sarvam copy improver with injection defense, output filter, daily limit | api | API-10, API-12 | 5.3 |
+| [ ] | API-27 | Estimate and create campaign, wallet hold | api | API-22, API-25 | 9.3 |
+| [ ] | API-28 | Queue stage 1: audience snapshot with 7 and 14 day cooldowns | api | API-27, Q12 | 3, 9.2 |
+| [ ] | API-29 | Queue stage 2: throttled send, retry, dead-letter queue | api | API-5, API-28 | 9.2 |
+| [ ] | API-30 | Meta webhooks: delivery status, STOP opt-out, refunds | api | API-29 | 9.2 |
+| [ ] | DSH-10 | Blast composer with templates, estimator, Improve Copy | dashboard | DSH-3, API-26, API-27 | 8.3 |
+
+### F13. Admin oversight
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | API-31 | Tenant list, suspend and activate | api | API-8, API-12 | 8.2 |
+| [ ] | API-32 | Campaign moderation queue | api | API-8, API-27 | 8.2 |
+| [ ] | API-33 | Compliance and audit log endpoints, OTP breaker override | api | API-8, API-16 | 8.2 |
+| [ ] | ADM-6 | Tab: Tenants and Cafes | dashboard | ADM-1, API-31 | 8.2 |
+| [ ] | ADM-7 | Tab: Campaign Moderation | dashboard | ADM-1, API-32 | 8.2 |
+| [ ] | ADM-8 | Tab: Compliance and Audit | dashboard | ADM-1, API-33 | 8.2 |
+
+## 5. Quality gates and delivery
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | QA-2 | Security and state-overlap test suites against Docker Postgres | tests | features | 10.2 |
+| [ ] | QA-3 | Playwright flows at four viewports, including multi-game | tests | features | 10.2 |
+| [ ] | QA-4 | Anti-slop gate and bundle budget gate in CI | tests | DES-1, PLY-1, DSH-1 | 10.2 |
+| [ ] | QA-5 | State-overlap audit | all | features | 2.1 |
+| [ ] | QA-6 | Adversarial code and security review loop (score at least 9.0, max 4 rounds) | all | QA-2 | 2.2 |
+| [ ] | QA-7 | Full-stack QA and UI/UX loop (score at least 9.0, max 4 rounds) | all | QA-3 | 2.3 |
+| [ ] | REL-1 | Setup docs and `.env.example` | docs | QA-7 | 11 |
+| [ ] | REL-2 | Promote to QA, then production | infra | QA-7, INF-4 | 4.1 |
+
+## External prerequisites (owner: you)
+
+These are accounts and approvals that code cannot create. Mocks cover local work until they exist.
+
+| St | Item | Blocks live use of |
+| :-- | :-- | :-- |
+| [ ] | Domain `phirse.in` | INF-5 |
+| [ ] | Cloudflare and Neon accounts | INF-1, INF-2 |
+| [ ] | Meta WhatsApp Business account and approved authentication and marketing templates | OTP, blasts |
+| [ ] | Razorpay account with KYC | billing |
+| [ ] | Sarvam API key | copy improver |
+| [ ] | Grievance Officer name and contact | `/privacy` |
+
+WhatsApp messages, Razorpay payments and Sarvam usage are paid services. The free-tier goal covers hosting and database only.
+
+## Free-tier limits to design around
+
+Checked on 2026-12-05 against the [Cloudflare pricing page](https://developers.cloudflare.com/workers/platform/pricing/) and [Neon pricing page](https://neon.com/pricing). Cloudflare daily limits are expected to be shared by all three environments in one account (confirm in INF-1).
+
+| Limit | Effect on PhirSe |
+| :--- | :--- |
+| Workers: 100,000 requests/day, 10 ms CPU per request | Argon2id or scrypt password hashing is unlikely to fit (Q3) |
+| KV: 1,000 writes/day | Too low for OTP rate limiting in KV at real traffic (Q4) |
+| Queues: 10,000 operations/day, 24 hour retention | Caps daily blast volume; failed batches cannot wait longer than a day |
+| Hyperdrive: 100,000 queries/day | Caps database traffic if Hyperdrive is used |
+| Neon: 1 GB storage and 100 compute-hours per project per month | Writes block when full; compute stops until next month when hours run out |
+| Neon: sleeps after 5 idle minutes, cannot be disabled | First request after idle is slower. Do not add keep-alive pings: they burn the monthly hours |
+
+## Open questions
+
+Asked when the listed task is about to start. Q2, Q8, Q12 and Q13 come from gaps or conflicts in the spec.
+
+| # | Question | Tasks | Answer |
+| :-- | :-- | :-- | :-- |
+| Q1 | Is `phirse.in` registered? What hostnames for dev and QA? | INF-5 | |
+| Q2 | Database driver: spec says Neon HTTP, which cannot run the interactive `SELECT ... FOR UPDATE` the wallet needs. Hyperdrive with node-postgres, or Neon WebSocket pool? | API-2, API-22 | |
+| Q3 | Password and PIN hashing under the 10 ms CPU limit: paid Workers plan, a lighter algorithm, or another approach? | API-8, API-12 | |
+| Q4 | Rate limit counters: Durable Objects, Postgres, or KV on a paid plan? | API-6 | |
+| Q5 | OTP quota used up and wallet empty: block OTPs, or allow a debt? | API-15, API-24 | |
+| Q6 | Which app serves the `/privacy` page, and on which domain? | PLY-13 | |
+| Q7 | Voucher lifetime: is the 5 minute countdown the expiry itself, or only the on-screen anti-screenshot timer? | API-18 | |
+| Q8 | Schema gaps: no table for admin accounts; `consent_audit_logs` lacks `user_agent`; `platform_config` has one Coming Soon text but the panel edits separate player and partner texts. Confirm additions. | API-2, API-7, API-16 | |
+| Q9 | How is the first Super-Admin credential supplied? Is two-factor login needed? | API-3, API-8 | |
+| Q10 | Promotion between branches: pull requests only? Note branch protection on private free repos may need GitHub Pro. | FND-6 | |
+| Q11 | Plan subscription: automatic recurring charge, or manual monthly payment? | API-23 | |
+| Q12 | A `NETWORK_ALL` blast has no relationship with the sending cafe for most recipients. How does the 14 day per-cafe cooldown apply, and where is it stored? | API-28 | |
+| Q13 | Section 8.4 has the player read `platform_live` from `/v1/play/tenants/:slug`, but section 8.1 returns 503 for every `/v1/play/*` route while not live. Should the player call `/v1/platform/status` first? | API-7, API-14, PLY-2 | |
+

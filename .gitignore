@@ -1,0 +1,28 @@
+# dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# secrets and local env
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# tooling
+.wrangler/
+.code-review-graph/
+.claude/settings.local.json
+
+# test artifacts
+test-results/
+playwright-report/
+
+# OS and logs
+*.log
+.DS_Store
+Thumbs.db
