@@ -191,6 +191,27 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 | [ ] | ADM-7 | Tab: Campaign Moderation | dashboard | ADM-1, API-32 | 8.2 |
 | [ ] | ADM-8 | Tab: Compliance and Audit | dashboard | ADM-1, API-33 | 8.2 |
 
+### F14. Public cafe directory
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [ ] | API-34 | Listing fields, reserved slugs, public directory endpoint with response caching and search rate limit | api | API-13, Q19, Q20 | 8.5, 9.1 |
+| [ ] | API-35 | Cafe image upload, validation and storage | api | API-13, Q17 | 8.5 |
+| [ ] | API-36 | Consent at a new cafe for a logged-in player; logout | api | API-16 | 8.5, 5.1 |
+| [ ] | PLY-14 | Home page: list, search, city filter, cards, lazy chunk | player | PLY-3, API-34 | 8.5 |
+| [ ] | PLY-15 | Header login (choose cafe first), logout, consent-only step | player | PLY-4, PLY-14, API-36 | 8.5 |
+| [ ] | DSH-11 | Listing settings: city, area, address, image, hide toggle | dashboard | DSH-3, API-34, API-35 | 8.5 |
+
+### F15. Spotify song requests (blocked)
+
+Do not start. See spec 8.6 for the reason, unblock conditions and agreed design.
+
+| St | ID | Task | Area | Needs | Spec |
+| :-- | :-- | :-- | :-- | :-- | :-- |
+| [!] | API-37 | Cafe Spotify connection, search, request queue, location check, limits | api | Spotify written permission, Q18 | 8.6 |
+| [!] | PLY-16 | Song search with suggestions and request screen | player | API-37 | 8.6 |
+| [!] | DSH-12 | Connect Spotify, view and remove requests, set limit | dashboard | API-37 | 8.6 |
+
 ## 5. Quality gates and delivery
 
 | St | ID | Task | Area | Needs | Spec |
@@ -216,6 +237,7 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | [ ] | Razorpay account with KYC | billing |
 | [ ] | Sarvam API key | copy improver |
 | [ ] | Grievance Officer name and contact | `/privacy` |
+| [ ] | Written permission and quota from Spotify (very unlikely) | F15 |
 
 WhatsApp messages, Razorpay payments and Sarvam usage are paid services. The free-tier goal covers hosting and database only.
 
@@ -230,6 +252,7 @@ Checked on 2026-12-05 against the [Cloudflare pricing page](https://developers.c
 | KV: 1,000 writes/day | Not used for rate limits (Q4) |
 | Durable Objects: 100,000 requests/day, SQLite-backed only | Caps rate-limit checks per day (confirm limits in INF-1) |
 | Queues: 10,000 operations/day, 24 hour retention | Caps daily blast volume; failed batches cannot wait longer than a day |
+| The cafe list needs no login and shares the daily request and query limits | A bot could use up the quota for every environment: cache and rate-limit it (API-34), and check whether cached hits still count as requests |
 | Hyperdrive: 100,000 queries/day | Caps database queries per day |
 | Neon: 1 GB storage and 100 compute-hours per project per month | Writes block when full; compute stops until next month when hours run out |
 | Neon: sleeps after 5 idle minutes, cannot be disabled | First request after idle is slower. Do not add keep-alive pings: they burn the monthly hours |
@@ -249,7 +272,7 @@ Argon2id was not tested (needs a WebAssembly package).
 
 ## Open questions
 
-Asked when the listed task is about to start. Q2, Q8 and Q12 to Q16 come from gaps or conflicts in the spec.
+Asked when the listed task is about to start. Q2, Q8 and Q12 to Q16 come from gaps or conflicts in the spec; Q17 to Q20 from the cafe directory and song requests.
 
 | # | Question | Tasks | Answer |
 | :-- | :-- | :-- | :-- |
@@ -269,3 +292,7 @@ Asked when the listed task is about to start. Q2, Q8 and Q12 to Q16 come from ga
 | Q14 | The analytics funnel starts at "Scans" (section 8.3), but no table in section 9.1 stores scans. How are scans recorded and counted? | API-2, API-14, API-25 | |
 | Q15 | Cafe owners can register and log in, but the spec has no password reset or email verification. Add them, and with which email provider? | API-12, DSH-3 | |
 | Q16 | `tenants` has a plan tier but no paid-until date, so an unpaid plan never lapses. What is the billing period and what happens on non-payment? | API-2, API-23 | |
+| Q17 | Where are cafe images stored (for example Cloudflare R2), with what size limit? Check whether enabling it needs a payment method. | API-35 | |
+| Q18 | Song requests: how close must a customer be, and how does the cafe set its location? | API-37 | |
+| Q19 | A cafe card shows the current reward. Which one if the cafe has several games? | API-34 | |
+| Q20 | Is a cafe that has not yet filled in city, address or image still listed? Should city come from a fixed list, so spellings do not split the filter? | API-34 | |

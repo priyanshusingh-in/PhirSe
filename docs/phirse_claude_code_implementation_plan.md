@@ -1,9 +1,10 @@
 # MASTER EXECUTION PROMPT FOR CLAUDE CODE — BUILD PHIRSE (END-TO-END, ONE REPO, INDEPENDENT APPS)
 
-> **Document Status:** `v4.3 (LOCKED — Ready for Claude Code Execution)`
+> **Document Status:** `v4.4 (LOCKED — Ready for Claude Code Execution)`
 > **v4.1 (2026-12-05, user-approved):** independently buildable apps replace the pnpm workspace + Turborepo monorepo; all hosting on Cloudflare; one Neon project per environment; three environment branches (Section 4.1). Progress and open questions: `docs/PROGRESS.md`.
 > **v4.2 (2026-12-05, user-approved):** database access through Cloudflare Hyperdrive with `pg`; rate-limit counters in Durable Objects instead of KV; added `admins` table, `consent_audit_logs.user_agent` and separate player and partner Coming Soon copy.
 > **v4.3 (2026-12-05, user-approved):** owner and admin passwords use peppered bcrypt inside Postgres instead of Argon2id/scrypt in the Worker, which did not fit the free CPU limit (spike results in `docs/PROGRESS.md`); staff PINs use a keyed HMAC.
+> **v4.4 (2026-12-05):** added the public cafe directory (Section 8.5, user-approved). Spotify song requests (Section 8.6) were requested by the product owner and are recorded as blocked by Spotify's terms, pending written permission.
 > **Platform Brand Name:** **PhirSe** (*"Once More / Again"* — Play again, visit again)
 > **Launch Game Module (`v1`):** `perfect-pour` (Built on a plug-and-play multi-game architecture)
 
@@ -102,6 +103,8 @@ Do not alter or second-guess any locked decision below:
 | 8 | **Local Headless QA DB** | **Ephemeral Docker Desktop `postgres:16-alpine` container** (`tmpfs` RAM-backed data dir, `mem_limit: 256m`, isolated test port, full teardown + volume wipe on exit) for 100% real Postgres lock/constraint parity with minimal laptop memory impact. |
 | 9 | **QA & Review Exit Rule** | Cap at **max 4 rounds in one go**, requiring **zero Critical/High bugs AND score $\ge 9.0 / 10$**. |
 | 10 | **Design Craft & Assets** | Top-2% human-directed UI/UX via `DESIGN.md` + Tailwind v4 `@theme` lock + Claude anti-slop skills (`avoid-ai-design`, `impeccable`, `frontend-design`) + Chat-First Human-in-the-Loop visual asset generation & review workflow. |
+| 11 | **Public Cafe Directory** | Player home page lists all active cafes (owner can hide); browsing needs no login; OTP stays tied to a chosen cafe (Section 8.5). |
+| 12 | **Customer Song Requests** | Spotify only, all plans (Base and Pro). **Blocked** by Spotify's terms; not to be built until unblocked (Section 8.6). |
 
 ---
 
@@ -271,6 +274,7 @@ Do NOT embed crude inline SVG clip-art for brand logos or mascots, and do NOT in
 * Add a singleton `platform_config` table with `is_platform_live` (default **`false`**), separate player and partner Coming Soon headline and subtext, `support_email`, and `updated_by_admin_id`.
 * **Hard Activation Guard:** Super-Admin API MUST refuse to flip `is_platform_live = true` unless `platform_pricing` has valid, non-zero Super-Admin-configured values (Base Plan, Pro Plan, OTP quotas, WhatsApp per-message rate).
 * **Behavior When `is_platform_live === false`:**
+  * The public cafe directory (Section 8.5) shows Coming Soon.
   * `GET /v1/platform/status` returns `{ isLive: false, comingSoon: { headline, subtext, supportEmail } }`.
   * **Customer PWA (`play.phirse.in/*`):** Renders a clean, fast, branded **PhirSe Coming Soon** screen (using `mascot-welcome` + friendly message) — NO game loading, NO OTP requests, NO errors.
   * **Partner Cafe Website/PWA (`app.phirse.in/*`):** Renders a clean, branded **Partner Portal Launching Soon** screen — NO registration, NO login ops, NO campaign dispatches.
@@ -307,6 +311,30 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
 * **Launch Game #1 (`perfect-pour`):** Procedural HTML5 Canvas 2D kettle/kulhad physics, deterministic `difficulty_seed` progression, delta-time clamped to $\le 50\text{ ms}$, `100dvh`, `max-width: 430px` centered on desktop, DPR clamped to $\le 2$, `touch-action: none`, Web Audio API synth + mute toggle, Haptics API.
 * **Growth Mechanics:** Live animated steaming-chai pre-game backdrop behind clean bottom-sheet OTP card, near-miss retry + optional consolation upsell banner, 1-tap offscreen Canvas `1080x1920` Instagram Story/WhatsApp flex card via Web Share API, anonymized daily cafe high-score pill, and offline-resilient score submission retry with exponential backoff.
 
+### 8.5 Public Cafe Directory (`play.phirse.in/`)
+* **Home page of the player app, no login needed to browse.** Header holds the PhirSe wordmark and a **Login** button. The list has search by cafe name and a city filter, is paginated, and has an empty state.
+* **Cafe card:** logo or photo, cafe name in its brand accent, area and city, full address, a map link, the current reward title and a **Play here** button that opens `play.phirse.in/<slug>`. The map link is built from the stored address; never render an owner-supplied URL.
+* **Which cafes:** every active (not suspended) cafe is listed by default; the owner can hide it. Onboarding tells the owner this. Only business information is shown, never player data.
+* **Login:** an OTP is always tied to a cafe, which is billed for it. The header Login button first asks the customer to choose a cafe, then runs that cafe's OTP and consent screen. A valid 30-day session skips the OTP at every cafe, and the header offers logout.
+* **Consent stays per cafe (DPDP):** a logged-in customer opening a cafe for the first time still sees that cafe's two unticked checkboxes and the age affirmation before playing. Browsing or logging in never grants consent.
+* **Launch Gate:** while the platform is not live, the home page shows the Coming Soon screen.
+* **Performance:** the directory is a separate lazy chunk. It must not add to the game's 150 KB budget (initial shell plus `perfect-pour`).
+* **Reserved slugs:** a cafe cannot take a slug that collides with an app route (for example `privacy`).
+* **Partner Portal:** onboarding and settings collect city, area, full address, logo or photo, and the list-my-cafe toggle. The dashboard re-encodes the image on a canvas before upload (re-encoding does not fit the Worker CPU limit); the API checks the real file type from its leading bytes and enforces a size limit. SVG is refused.
+
+### 8.6 Customer Song Requests via Spotify: `BLOCKED`, do not build
+> **Status (2026-12-05): requested by the product owner, blocked by Spotify's terms. No code, tables, credentials or UI until the unblock conditions are met.**
+
+* **Why blocked:** Spotify's [Developer Policy](https://developer.spotify.com/policy) says Spotify cannot be played publicly from a business and that products aimed at businesses must not be built. The [add-to-queue page](https://developer.spotify.com/documentation/web-api/reference/add-to-queue) bars commercial streaming integrations. [Development mode](https://developer.spotify.com/documentation/web-api/concepts/quota-modes) allows 5 users; more needs an organisation with at least 250k monthly active users. A Spotify MCP server does not change any of this, as it calls the same service.
+* **Unblock conditions (all):** written permission from Spotify for use in business venues; an approved quota for the number of cafes; each cafe holding its own public performance licences.
+* **No other playback route is planned.** YouTube, Apple Music and Soundtrack were checked and do not allow it either, and the product owner ruled out PhirSe keeping its own music files.
+* **Agreed product design, for when unblocked:**
+  * **All plans (Base and Pro).** The cafe owner connects the cafe's Spotify account; tokens are encrypted like other secrets (Section 5.2).
+  * A logged-in customer searches songs inside PhirSe with suggestions as they type, and adds one to the cafe's request queue.
+  * **PhirSe's server holds the queue** and hands songs to the cafe's Spotify player in order, so staff can remove a waiting song.
+  * **Presence:** a location check against the cafe's coordinates. Coordinates sent by the customer are used for that check and not stored; the screen says why location is asked. Location from a browser can be faked.
+  * **Limits:** each cafe sets its own request limit.
+
 ---
 
 ## 9. Database Schema, Queue Architecture & API Surface
@@ -316,7 +344,7 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
 * `platform_secrets` (`key_name` PK \[`SARVAM_API_KEY`|`META_WABA_TOKEN`|`META_APP_SECRET`|`RAZORPAY_KEY_ID`|`RAZORPAY_KEY_SECRET`|`RAZORPAY_WEBHOOK_SECRET`\], `value_encrypted_aes256`, `encryption_key_version`, `masked_hint`, `updated_by_admin_id`, `updated_at`)
 * `platform_pricing` (`id` UUID PK, `base_plan_paise`, `pro_plan_paise`, `base_otp_quota`, `pro_otp_quota`, `otp_overage_paise`, `whatsapp_marketing_paise`, `configured_by_admin_id`, `active_from`, `created_at`) — **NO production default pricing seeded!**
 * `games` (`id` PK, `name`, `description`, `is_active`, `default_config_json`, `version`, `created_at`)
-* `tenants` (`id` UUID PK, `slug` UNIQUE, `name`, `owner_email` UNIQUE, `password_hash`, `plan_tier` \[`BASE`|`PRO`\], `branding_json`, `wallet_balance_paise`, `staff_pin_hash`, `status`, `created_at`)
+* `tenants` (`id` UUID PK, `slug` UNIQUE, `name`, `owner_email` UNIQUE, `password_hash`, `plan_tier` \[`BASE`|`PRO`\], `branding_json`, `wallet_balance_paise`, `staff_pin_hash`, `status`, `city`, `area`, `address`, `image_key`, `is_listed` BOOLEAN default `true`, `created_at`)
 * `tenant_games` (`id` UUID PK, `tenant_id` FK, `game_id` FK, `is_enabled`, `display_order`, `reward_title`, `consolation_text`, `config_json`, `daily_redemption_limit`, `max_wins_per_player_per_day`, `updated_at`) — UNIQUE `(tenant_id, game_id)`
 * `players` (`id` UUID PK, `phone_hmac` UNIQUE, `phone_encrypted_aes256`, `encryption_key_version`, `global_opt_out`, `last_blasted_at`, `erased_at`, `created_at`)
 * `otp_verifications` (`id` UUID PK, `phone_hmac`, `tenant_id`, `otp_hash`, `expires_at`, `attempts`, `verified_at`, `created_at`)
@@ -339,7 +367,9 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
 ### 9.3 Core API Surface (`apps/api`)
 * **Platform Status (Public):** `GET /v1/platform/status`
 * **Player (`play.phirse.in` — Gated by `is_platform_live`):**
+  * `GET /v1/play/cafes` (public directory: search, city filter, pagination)
   * `GET /v1/play/tenants/:slug`
+  * `POST /v1/play/tenants/:slug/consent` (logged-in player, new cafe), `POST /v1/play/auth/logout`
   * `POST /v1/play/auth/send-otp`, `POST /v1/play/auth/verify-otp`
   * `POST /v1/play/sessions/start`, `POST /v1/play/sessions/complete`
   * `POST /v1/play/vouchers/:id/redeem-pin`
@@ -348,6 +378,7 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
 * **Partner Cafe (`app.phirse.in` — Auth + Tenant-Scoped + Gated by `is_platform_live`):**
   * `POST /v1/owner/auth/register`, `POST /v1/owner/auth/login`
   * `GET/PATCH /v1/owner/tenant`, `GET/PATCH /v1/owner/games/:gameId`
+  * `PUT /v1/owner/tenant/image`
   * `POST /v1/owner/vouchers/redeem-code`
   * `GET /v1/owner/analytics` (Strictly anonymized — ZERO PII)
   * `POST /v1/owner/campaigns/improve-copy` (Sarvam 105B with AI Security guardrails)
@@ -394,6 +425,7 @@ Build clean provider interfaces (`WhatsAppProvider`, `PaymentProvider`, `Turnsti
    * Zero uncaught console errors, zero horizontal overflow, verified $\ge 44\text{ px}$ tap targets, visual screenshot review against `DESIGN.md`.
    * **Boot-to-Live Flow:** Assert Coming Soon on Player & Partner PWAs -> Log into Super-Admin -> configure Pricing tab -> configure Sarvam API key in AI & Integrations tab -> flip Launch Gate Live -> verify Player & Partner PWAs immediately unlock.
    * **Full Player & Partner Flow:** Onboard Varanasi cafe -> edit reward -> export poster PDF -> test Sarvam 105B Copy Improver -> scan slug -> verify OTP via mock outbox -> assert Game Picker skipped (1 game) -> play `perfect-pour` -> win live voucher -> redeem on Counter Dashboard -> verify anonymized analytics -> top up mock wallet -> estimate & launch blind blast -> verify Pro approval queue -> verify DPDP `"STOP"` webhook & `/privacy` erasure.
+   * **Directory Flow:** Coming Soon before live -> list shows the cafe -> hide it and see it disappear -> header Login asks for a cafe -> logged-in player at a second cafe gets consent without OTP.
    * **Multi-Game Conditional Flow:** Enable second test game -> assert Game Picker appears -> disable it -> assert direct launch resumes.
 6. **Lessons-Learned Sync:** Confirm `docs/LESSONS_LEARNED.md` records every bug/fix encountered across all rounds.
 
@@ -409,7 +441,7 @@ Build clean provider interfaces (`WhatsAppProvider`, `PaymentProvider`, `Turnsti
 3. **Step 2 — Scaffold Apps & Shared Contracts:** Initialize each of `apps/player`, `apps/dashboard`, `apps/api`, `packages/shared`, `tests/fullstack` as its own pnpm project (Section 4), strict TypeScript/ESLint, discriminated-union state machines, `GameModule`, Zod schemas, and DPDP EN/HI consent constants.
 4. **Step 3 — Database, Crypto, Launch Gate & Provider Adapters (`apps/api`):** Implement Drizzle schema, migrations, bootstrap-only seed (Super-Admin + `perfect-pour`, `is_platform_live = false`, zero pricing rows), HMAC/AES-256-GCM utilities, Docker `docker-compose.test.yml`, Durable Object rate limiter, and Live + Mock adapters (Meta WABA, Razorpay, Turnstile, Sarvam 105B).
 5. **Step 4 — Complete Backend API & Queue Workers (`apps/api`):** Implement `platform_config` Launch Gate middleware, Super-Admin modular APIs, Sarvam 105B hardened copy improver, Player/Privacy/Partner/Webhook routes, anti-cheat physics validator, atomic state guards, and transactional `wallet_ledger` + two-stage Campaign Queue.
-6. **Step 5 — Customer Game PWA & `perfect-pour` (`apps/player`):** Implement Launch Gate Coming Soon state, slug hydration, discriminated-union flow controller, animated pre-game OTP + DPDP screen, lazy `GAME_REGISTRY` with conditional picker routing, procedural Canvas `perfect-pour` engine, offline retry, Canvas IG Story flex card, daily high-score pill, and dual-mode Live Voucher screen. Assert $\le 150\text{ KB}$ gzipped.
+6. **Step 5 — Customer Game PWA & `perfect-pour` (`apps/player`):** Implement Launch Gate Coming Soon state, slug hydration, discriminated-union flow controller, animated pre-game OTP + DPDP screen, lazy `GAME_REGISTRY` with conditional picker routing, public cafe directory home page (Section 8.5), procedural Canvas `perfect-pour` engine, offline retry, Canvas IG Story flex card, daily high-score pill, and dual-mode Live Voucher screen. Assert $\le 150\text{ KB}$ gzipped.
 7. **Step 6 — Partner Cafe Website/PWA & Super-Admin Panel (`apps/dashboard`):** Implement Launch Gate Coming Soon screen for Partner Portal, modular left-sidebar Super-Admin Panel (all 7 separate feature tabs), Partner Onboarding, dynamic multi-game configurator + live preview, Evergreen QR + Printable Poster Studio (`jsPDF`), Touchless Counter Redeem, Anonymized Analytics, Blind WhatsApp Blast Composer with Sarvam 105B Copy Improver, and Razorpay billing UI.
 8. **Step 7 — Mandatory Audits & Iterative Loops (Max 4 Rounds, Score $\ge 9.0 / 10$):**
    * Run the **Mutually Exclusive State / Single-Source-of-Truth Audit** across backend and frontend.
