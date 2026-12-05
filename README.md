@@ -4,7 +4,7 @@
 
 A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Cafes manage rewards and WhatsApp offers without ever seeing customer phone numbers.
 
-Status: **planning**. No application code yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
+Status: **design system awaiting sign-off**. No application code yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Layout
 
@@ -17,7 +17,8 @@ One GitHub repository, independently buildable apps.
 | [apps/api](apps/api/) | Unified API | `api.phirse.in` |
 | [packages/shared](packages/shared/) | Types, Zod schemas, state machines | |
 | [tests/fullstack](tests/fullstack/) | Disposable Docker full-stack test harness | |
-| [docs](docs/) | Progress tracker and lessons learned | |
+| [docs](docs/) | Spec, progress tracker, lessons learned, styleguide | |
+| [tooling/anti-slop](tooling/anti-slop/) | Design anti-pattern scanner | |
 
 ### Independence rules
 
@@ -37,6 +38,10 @@ One GitHub repository, independently buildable apps.
 Changes are promoted `release/dev` to `release/qa` to `release/production`.
 
 Hosting is Cloudflare (static assets for the frontends, Workers for the API) with Neon Postgres, on free tiers. Limits that affect the design are listed in [docs/PROGRESS.md](docs/PROGRESS.md#free-tier-limits-to-design-around).
+
+## Design
+
+[DESIGN.md](DESIGN.md) and the [styleguide](docs/styleguide.html) (open it in a browser from a clone).
 
 ## Specification
 

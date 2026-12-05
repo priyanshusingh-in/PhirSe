@@ -26,13 +26,17 @@ Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementat
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | DES-1 | Set up anti-slop skills and scanner | tooling | | 6.1 |
-| [ ] | DES-2 | `DESIGN.md` with tokens and type | design | | 6.2, 6.4 |
-| [ ] | DES-3 | `docs/styleguide.html` including Coming Soon state | design | DES-2 | 6.2 |
+| [x] | DES-1 | Set up anti-slop skills and scanner | tooling | | 6.1 |
+| [x] | DES-2 | `DESIGN.md` with tokens and type | design | | 6.2, 6.4 |
+| [x] | DES-3 | `docs/styleguide.html` including Coming Soon state | design | DES-2 | 6.2 |
 | [ ] | DES-4 | **User sign-off** on design system | design | DES-3 | 6.2 |
 | [ ] | DES-5 | AST-01 brand mark (user generates, review in chat) | assets | DES-4 | 7 |
 | [ ] | DES-6 | AST-02 to AST-04 mascot states | assets | DES-5 | 7 |
 | [ ] | DES-7 | AST-05 PWA icons and AST-06 OpenGraph card | assets | DES-5 | 7 |
+
+DES-1: the `avoid-ai-design` scanner is vendored in [tooling/anti-slop](../tooling/anti-slop/); `frontend-design` was used as written guidance; `impeccable` is not installed (spec 6.1 allows either). The optional edit-time hook is not set up. The CI gate is QA-4.
+
+DES-2 and DES-3: [DESIGN.md](../DESIGN.md) and [styleguide.html](styleguide.html) are ready for DES-4.
 
 ## 2. Shared contracts
 
@@ -51,7 +55,7 @@ Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementat
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [ ] | INF-1 | Cloudflare account; dev, QA, production Workers, Hyperdrive (caching disabled), Durable Objects, Queues | infra | | 4.1 |
 | [ ] | INF-2 | Three Neon projects (dev, QA, production) | infra | | 4.1 |
-| [ ] | INF-3 | Secrets per environment (phone, password and PIN peppers, encryption keys, DB URL) | infra | INF-1, INF-2 | 5.2 |
+| [ ] | INF-3 | Secrets per environment (phone, password, PIN and OTP peppers, encryption keys, DB URL) | infra | INF-1, INF-2 | 5.2 |
 | [ ] | INF-4 | Deploy pipeline per app per branch | infra | INF-1, FND-5 | 4.1 |
 | [ ] | INF-5 | Domains and hostnames per environment | infra | INF-1, Q1 | 3 |
 | [ ] | INF-6 | Free-tier usage monitoring | infra | INF-1, INF-2 | |
@@ -67,7 +71,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 | [ ] | API-1 | Hono Worker scaffold, `/health`, structured errors | api | SHR-1, SHR-2 | 4 |
 | [ ] | API-2 | Drizzle schema, migrations, `CHECK` constraints | api | API-1, Q2, Q8, Q14, Q16 | 9.1 |
 | [ ] | API-3 | Bootstrap seed (Super-Admin, `perfect-pour`, live = false, no pricing) | api | API-2, Q9 | 10.1 |
-| [ ] | API-4 | Phone HMAC, AES-256-GCM with key versions, password pre-hash and PIN HMAC | api | API-1 | 5.2 |
+| [ ] | API-4 | Phone HMAC, AES-256-GCM with key versions, password pre-hash , PIN HMAC and OTP HMAC | api | API-1 | 5.2 |
 | [ ] | API-5 | Provider interfaces and mocks (WhatsApp, Razorpay, Turnstile, Sarvam), dev outbox | api | API-1 | 10 |
 | [ ] | API-6 | Rate limiter (Durable Object counters) | api | API-1, Q4 | 5.4 |
 | [x] | SPK-1 | Spike: measure password hashing CPU time on a free Worker | api (throwaway) | Cloudflare login | 5.2 |
@@ -112,10 +116,10 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [ ] | API-14 | Tenant lookup by slug | api | API-13, Q13, Q14 | 9.3 |
-| [ ] | API-15 | Send and verify OTP, Turnstile, quotas, circuit breakers, session cookie | api | API-4, API-5, API-6, Q5 | 5.4 |
+| [ ] | API-15 | Send and verify 4-digit OTP (3 attempts, 5 minute expiry), Turnstile, quotas, circuit breakers, session cookie | api | API-4, API-5, API-6, Q5 | 5.4 |
 | [ ] | API-16 | Consent capture and immutable audit log | api | API-15, Q8 | 5.1 |
 | [ ] | PLY-3 | Slug loading, cafe theming with WCAG contrast, app state machine | player | PLY-1, SHR-3, API-14 | 6.4, 8.4 |
-| [ ] | PLY-4 | OTP bottom sheet with DPDP checkboxes over animated backdrop | player | PLY-3, API-15, SHR-6 | 5.1, 8.4 |
+| [ ] | PLY-4 | OTP bottom sheet (single autofill input, paste button) with DPDP checkboxes over animated backdrop | player | PLY-3, API-15, SHR-6 | 5.1, 8.4 |
 
 ### F6. Game: `perfect-pour`
 
@@ -132,9 +136,9 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [ ] | API-18 | Voucher issue, daily caps, expiry | api | API-17, Q7 | 5.4 |
-| [ ] | API-19 | Staff PIN redeem with 3-strike lockout; dashboard redeem by code | api | API-12, API-18 | 5.4 |
-| [ ] | PLY-9 | Win screen with live voucher (countdown, watermark, staff PIN entry); near-miss retry and consolation | player | PLY-8, API-18 | 8.4 |
-| [ ] | DSH-6 | Counter redeem page `/redeem` | dashboard | DSH-3, API-19 | 8.3 |
+| [ ] | API-19 | Staff PIN redeem with 3-strike lockout; dashboard redeem by code (typed or scanned) | api | API-12, API-18 | 5.4 |
+| [ ] | PLY-9 | Win screen with live voucher (QR code, countdown, watermark, staff PIN entry); near-miss retry and consolation | player | PLY-8, API-18 | 8.4 |
+| [ ] | DSH-6 | Counter redeem page `/redeem` with QR scanner and code entry | dashboard | DSH-3, API-19 | 8.3 |
 
 ### F8. Growth extras
 
@@ -222,6 +226,7 @@ Do not start. See spec 8.6 for the reason, unblock conditions and agreed design.
 | [ ] | QA-5 | State-overlap audit | all | features | 2.1 |
 | [ ] | QA-6 | Adversarial code and security review loop (score at least 9.0, max 4 rounds) | all | QA-2 | 2.2 |
 | [ ] | QA-7 | Full-stack QA and UI/UX loop (score at least 9.0, max 4 rounds) | all | QA-3 | 2.3 |
+| [ ] | QA-8 | Real-device check: 4-digit code accepted by Meta, iPhone keyboard suggestion on the web page, Android copy and paste, QR scan on iPhone and Android | all | PLY-4, PLY-9, DSH-6, Meta account | 5.4 |
 | [ ] | REL-1 | Setup docs and `.env.example` | docs | QA-7 | 11 |
 | [ ] | REL-2 | Promote to QA, then production | infra | QA-7, INF-4 | 4.1 |
 
@@ -233,7 +238,7 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | :-- | :-- | :-- |
 | [ ] | Domain `phirse.in` | INF-5 |
 | [ ] | Cloudflare and Neon accounts | INF-1, INF-2 |
-| [ ] | Meta WhatsApp Business account and approved authentication and marketing templates | OTP, blasts |
+| [ ] | Meta WhatsApp Business account and approved authentication (4-digit, copy-code button) and marketing templates | OTP, blasts |
 | [ ] | Razorpay account with KYC | billing |
 | [ ] | Sarvam API key | copy improver |
 | [ ] | Grievance Officer name and contact | `/privacy` |
