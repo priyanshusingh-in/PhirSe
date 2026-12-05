@@ -1,8 +1,9 @@
 # MASTER EXECUTION PROMPT FOR CLAUDE CODE — BUILD PHIRSE (END-TO-END, ONE REPO, INDEPENDENT APPS)
 
-> **Document Status:** `v4.2 (LOCKED — Ready for Claude Code Execution)`
+> **Document Status:** `v4.3 (LOCKED — Ready for Claude Code Execution)`
 > **v4.1 (2026-12-05, user-approved):** independently buildable apps replace the pnpm workspace + Turborepo monorepo; all hosting on Cloudflare; one Neon project per environment; three environment branches (Section 4.1). Progress and open questions: `docs/PROGRESS.md`.
 > **v4.2 (2026-12-05, user-approved):** database access through Cloudflare Hyperdrive with `pg`; rate-limit counters in Durable Objects instead of KV; added `admins` table, `consent_audit_logs.user_agent` and separate player and partner Coming Soon copy.
+> **v4.3 (2026-12-05, user-approved):** owner and admin passwords use peppered bcrypt inside Postgres instead of Argon2id/scrypt in the Worker, which did not fit the free CPU limit (spike results in `docs/PROGRESS.md`); staff PINs use a keyed HMAC.
 > **Platform Brand Name:** **PhirSe** (*"Once More / Again"* — Play again, visit again)
 > **Launch Game Module (`v1`):** `perfect-pour` (Built on a plug-and-play multi-game architecture)
 
@@ -156,6 +157,8 @@ One GitHub repository (`PhirSe`, private) holding **independently buildable apps
 ### 5.2 Cryptographic PII & Secret Hardening
 * **Peppered Phone Hashing:** Compute `phone_hmac` using **HMAC-SHA256** with server-side secret `PHONE_HMAC_PEPPER` (never plain SHA-256).
 * **Authenticated Encryption with Key Rotation:** Encrypt BOTH customer phone numbers AND Super-Admin-configured third-party API keys (`SARVAM_API_KEY`, Meta WABA token, Razorpay secrets stored in `platform_secrets`) using **AES-256-GCM** with `key_version`, random 12-byte IV, auth tag, and ciphertext. Never log raw secrets, phone numbers, or OTPs. Super-Admin UI displays only masked hints (e.g., `sk_sarv_••••9a4f`) after saving.
+* **Owner and admin passwords:** the Worker computes `base64(HMAC-SHA384(password, PASSWORD_PEPPER))` and passes it as a bind parameter to Postgres `pgcrypto` `crypt()` with `gen_salt('bf', cost)`, cost 10 or more (choose after measuring). The raw password never reaches the database. The pepper is a Worker secret, never stored in the database; changing it forces password resets.
+* **Staff PIN:** `staff_pin_hash` is `HMAC-SHA256(STAFF_PIN_PEPPER, tenant_id || pin)`. A 4-digit PIN cannot be protected by slow hashing, so protection is the secret key plus the 3-strike lockout.
 * **Strict Tenant Isolation (Anti-IDOR):** Derive `tenant_id` strictly from verified auth tokens—never from client request bodies or query strings. Super-Admin routes require `SUPER_ADMIN` RBAC and log every mutation to `admin_audit_logs`.
 
 ### 5.3 Sarvam 105B AI Integration & AI Security Guardrails
@@ -287,7 +290,7 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
 7. **Compliance & Audit:** DPDP `consent_audit_logs`, erasure requests, opt-out rates, Meta quality alerts, OTP circuit-breaker overrides, and `admin_audit_logs`.
 
 ### 8.3 Partner Cafe Website/PWA (`app.phirse.in`)
-* **Self-Serve Onboarding:** Email/password (Argon2id/scrypt) signup, cafe profile, unique URL slug (`play.phirse.in/<slug>`), brand accent color (with live WCAG contrast indicator), language (`en` / `hi` / `hinglish`), and 4-digit Staff Redemption PIN.
+* **Self-Serve Onboarding:** Email/password (peppered bcrypt, Section 5.2) signup, cafe profile, unique URL slug (`play.phirse.in/<slug>`), brand accent color (with live WCAG contrast indicator), language (`en` / `hi` / `hinglish`), and 4-digit Staff Redemption PIN.
 * **Smart Multi-Game Configurator:** Auto-opens the single game's editor when catalog size is 1; shows toggleable game cards when $> 1$. Zod-driven difficulty inputs + Reward Title, Optional Consolation Offer, Daily Redemption Limit, Player Daily Win Cap, and embedded **Live Mobile Preview**.
 * **Evergreen QR & Printable Poster Studio:** High-res SVG/PNG QR (`play.phirse.in/<slug>`) + client-side HTML5 Canvas + `jsPDF` **Poster Studio** (A4 Wall Poster, A3 Street Standee, A6 Table Tent).
 * **Touchless Counter Redemption (`/redeem`):** Large mobile-friendly 6-char code input + 1-tap redeem + live daily cap counter.

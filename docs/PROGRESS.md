@@ -51,7 +51,7 @@ Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementat
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [ ] | INF-1 | Cloudflare account; dev, QA, production Workers, Hyperdrive (caching disabled), Durable Objects, Queues | infra | | 4.1 |
 | [ ] | INF-2 | Three Neon projects (dev, QA, production) | infra | | 4.1 |
-| [ ] | INF-3 | Secrets per environment (pepper, encryption keys, DB URL) | infra | INF-1, INF-2 | 5.2 |
+| [ ] | INF-3 | Secrets per environment (phone, password and PIN peppers, encryption keys, DB URL) | infra | INF-1, INF-2 | 5.2 |
 | [ ] | INF-4 | Deploy pipeline per app per branch | infra | INF-1, FND-5 | 4.1 |
 | [ ] | INF-5 | Domains and hostnames per environment | infra | INF-1, Q1 | 3 |
 | [ ] | INF-6 | Free-tier usage monitoring | infra | INF-1, INF-2 | |
@@ -67,10 +67,10 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 | [ ] | API-1 | Hono Worker scaffold, `/health`, structured errors | api | SHR-1, SHR-2 | 4 |
 | [ ] | API-2 | Drizzle schema, migrations, `CHECK` constraints | api | API-1, Q2, Q8, Q14, Q16 | 9.1 |
 | [ ] | API-3 | Bootstrap seed (Super-Admin, `perfect-pour`, live = false, no pricing) | api | API-2, Q9 | 10.1 |
-| [ ] | API-4 | Phone HMAC and AES-256-GCM with key versions | api | API-1 | 5.2 |
+| [ ] | API-4 | Phone HMAC, AES-256-GCM with key versions, password pre-hash and PIN HMAC | api | API-1 | 5.2 |
 | [ ] | API-5 | Provider interfaces and mocks (WhatsApp, Razorpay, Turnstile, Sarvam), dev outbox | api | API-1 | 10 |
 | [ ] | API-6 | Rate limiter (Durable Object counters) | api | API-1, Q4 | 5.4 |
-| [ ] | SPK-1 | Spike: measure password hashing CPU time on a free Worker | api (throwaway) | Cloudflare login | 5.2 |
+| [x] | SPK-1 | Spike: measure password hashing CPU time on a free Worker | api (throwaway) | Cloudflare login | 5.2 |
 | [ ] | QA-1 | `docker-compose.test.yml` and orchestrator with guaranteed teardown | tests | API-2 | 10.1 |
 
 ### F2. Launch Gate and Coming Soon
@@ -225,13 +225,27 @@ Checked on 2026-12-05 against the [Cloudflare pricing page](https://developers.c
 
 | Limit | Effect on PhirSe |
 | :--- | :--- |
-| Workers: 100,000 requests/day, 10 ms CPU per request | Argon2id or scrypt password hashing is unlikely to fit (Q3) |
+| Workers: 100,000 requests/day, 10 ms CPU per request | OWASP-level password hashing does not fit inside the Worker (measured, see [spike results](#spike-results-password-hashing)), so hashing runs in Postgres (Q3) |
+| 10 ms CPU also applies to every other request (not yet measured) | Measure a normal Hono + Drizzle + `pg` request and the anti-cheat replay (API-17) when built; if they cannot fit, the paid plan is needed |
 | KV: 1,000 writes/day | Not used for rate limits (Q4) |
 | Durable Objects: 100,000 requests/day, SQLite-backed only | Caps rate-limit checks per day (confirm limits in INF-1) |
 | Queues: 10,000 operations/day, 24 hour retention | Caps daily blast volume; failed batches cannot wait longer than a day |
 | Hyperdrive: 100,000 queries/day | Caps database queries per day |
 | Neon: 1 GB storage and 100 compute-hours per project per month | Writes block when full; compute stops until next month when hours run out |
 | Neon: sleeps after 5 idle minutes, cannot be disabled | First request after idle is slower. Do not add keep-alive pings: they burn the monthly hours |
+
+## Spike results: password hashing
+
+SPK-1, 2026-12-05. Throwaway Worker on the free plan, requests sent one at a time from one location, then deleted. CPU times come from `wrangler tail`, which sampled only part of the requests.
+
+| Variant | Requests failed (503 or error) | CPU time seen |
+| :--- | :--- | :--- |
+| PBKDF2-SHA256, 100,000 iterations | 0 of 40, then 13 of 300 | median 16 ms |
+| PBKDF2-SHA256, 600,000 iterations | 40 of 40 | not supported: Workers refuses more than 100,000 iterations |
+| scrypt N=2^14, r=8, p=5 | 23 of 40 | up to 249 ms |
+| scrypt N=2^17, r=8, p=1 | 34 of 40 | up to 464 ms |
+
+Argon2id was not tested (needs a WebAssembly package).
 
 ## Open questions
 
@@ -241,7 +255,7 @@ Asked when the listed task is about to start. Q2, Q8 and Q12 to Q16 come from ga
 | :-- | :-- | :-- | :-- |
 | Q1 | Is `phirse.in` registered? What hostnames for dev and QA? | INF-5 | Planning to buy `phirse.ai`, after funding (user to arrange). Spec keeps `phirse.in` names until it is bought. |
 | Q2 | Database driver: spec says Neon HTTP, which cannot run the interactive `SELECT ... FOR UPDATE` the wallet needs. Hyperdrive with node-postgres, or Neon WebSocket pool? | API-2, API-22 | Hyperdrive with `pg`, caching disabled. |
-| Q3 | Password and PIN hashing under the 10 ms CPU limit: paid Workers plan, a lighter algorithm, or another approach? | API-8, API-12 | Measure first (SPK-1). |
+| Q3 | Password and PIN hashing under the 10 ms CPU limit: paid Workers plan, a lighter algorithm, or another approach? | API-8, API-12 | Peppered bcrypt in Neon through `pgcrypto` (spec 5.2). Staff PIN: keyed HMAC. Choose cost 10 or 12 after measuring. |
 | Q4 | Rate limit counters: Durable Objects, Postgres, or KV on a paid plan? | API-6 | Durable Objects. |
 | Q5 | OTP quota used up and wallet empty: block OTPs, or allow a debt? | API-15, API-24 | |
 | Q6 | Which app serves the `/privacy` page, and on which domain? | PLY-13 | |
