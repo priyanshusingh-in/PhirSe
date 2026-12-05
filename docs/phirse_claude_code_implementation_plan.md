@@ -1,7 +1,8 @@
 # MASTER EXECUTION PROMPT FOR CLAUDE CODE — BUILD PHIRSE (END-TO-END, ONE REPO, INDEPENDENT APPS)
 
-> **Document Status:** `v4.1 (LOCKED — Ready for Claude Code Execution)`
+> **Document Status:** `v4.2 (LOCKED — Ready for Claude Code Execution)`
 > **v4.1 (2026-12-05, user-approved):** independently buildable apps replace the pnpm workspace + Turborepo monorepo; all hosting on Cloudflare; one Neon project per environment; three environment branches (Section 4.1). Progress and open questions: `docs/PROGRESS.md`.
+> **v4.2 (2026-12-05, user-approved):** database access through Cloudflare Hyperdrive with `pg`; rate-limit counters in Durable Objects instead of KV; added `admins` table, `consent_audit_logs.user_agent` and separate player and partner Coming Soon copy.
 > **Platform Brand Name:** **PhirSe** (*"Once More / Again"* — Play again, visit again)
 > **Launch Game Module (`v1`):** `perfect-pour` (Built on a plug-and-play multi-game architecture)
 
@@ -115,7 +116,7 @@ One GitHub repository (`PhirSe`, private) holding **independently buildable apps
   * **Hard Budget:** Initial shell + `perfect-pour` chunk MUST be $\le 150\text{ KB}$ gzipped. First Contentful Paint $< 1.0\text{ s}$ on 3G/4G. Locked $60\text{ FPS}$ on 2 GB RAM Android devices.
   * **Strict Isolation:** NEVER import React, Tailwind runtime bloat, dashboard components, or charting libraries into `apps/player`.
 * `apps/dashboard` (`app.phirse.in` Partner Cafe Website/PWA & `admin.phirse.in` Super-Admin Panel): **React + Vite + Tailwind CSS v4 + React Router + PWA Manifest**. Role-isolated routes and distinct layouts for Partner Cafe Owners and Super-Admins.
-* `apps/api` (`api.phirse.in`): **Cloudflare Workers (Hono)** + **Drizzle ORM** + **PostgreSQL (Neon in all deployed environments; Docker `postgres:16-alpine` locally)** + **Cloudflare KV** + **Cloudflare Queues**.
+* `apps/api` (`api.phirse.in`): **Cloudflare Workers (Hono)** + **Drizzle ORM** + **PostgreSQL (Neon in all deployed environments; Docker `postgres:16-alpine` locally)** + **Cloudflare Hyperdrive** with `pg` + **Durable Objects** (rate-limit counters) + **Cloudflare Queues**.
 * `packages/shared`: Shared TypeScript types, Zod schemas, `GameModule` interface, finite state machine discriminated unions, dynamic game config schemas, DPDP consent text versions (English + Hindi), and error codes.
 * `tests/fullstack`: Disposable Docker local headless full-stack test harness (Docker Compose ephemeral Postgres, API/frontend runners, Playwright Headless Chrome suites, security/state-overlap suites, anti-slop CI gate).
 * `DESIGN.md` & `docs/styleguide.html`: Single-source-of-truth design tokens, typography, component anatomy, and anti-slop verification reference.
@@ -134,7 +135,8 @@ One GitHub repository (`PhirSe`, private) holding **independently buildable apps
 * Hosting is **all Cloudflare**: `apps/player` and `apps/dashboard` on Workers static assets, `apps/api` on Workers.
 * Infrastructure stays on free tiers and must not shut servers down automatically. Neon Free suspends compute after 5 idle minutes and wakes on the next query; do not add keep-alive pings.
 * Free-tier limits that affect the design are listed in `docs/PROGRESS.md`.
-* **Open decision (Q2 in `docs/PROGRESS.md`):** the database driver. Neon's HTTP driver does not support interactive transactions, so it cannot run the `SELECT ... FOR UPDATE` required in Section 5.4.
+* Database access is **Hyperdrive with `pg` (node-postgres)**. Hyperdrive pools in transaction mode: use one client for each transaction, and do not rely on session state (session advisory locks, `LISTEN`/`NOTIFY`).
+* Every Hyperdrive config is created with **`--caching-disabled`**. Caching is on by default and writes do not invalidate it, which would delay the Launch Gate and return stale voucher, OTP and session state. Local runs bypass Hyperdrive, so tests would not catch it.
 
 ---
 
@@ -165,11 +167,11 @@ One GitHub repository (`PhirSe`, private) holding **independently buildable apps
   1. **Zero-PII Boundary:** NEVER pass player phone numbers, customer lists, or internal IDs to Sarvam 105B—only the cafe's public name, rough promo text (max 300 chars), target tone, and language.
   2. **Prompt-Injection Defense:** Isolate cafe owner input inside explicit XML-style data delimiters (`<cafe_draft>...</cafe_draft>`) with a hardened system prompt instructing the model to treat enclosed text strictly as untrusted promo copy and ignore embedded instructions.
   3. **Output Validation & Meta Policy Filter:** Validate response against a strict Zod schema; strip URLs/scripts/HTML, reject profanity or deceptive financial/medical claims, enforce WhatsApp character limits ($\le 500$ chars), and ban AI writing clichés (*"Elevate"*, *"Unlock"*, *"Unleash"*, *"Game-changer"*, excessive emojis).
-  4. **Cost & Abuse Rate Limiting:** Enforce per-tenant KV rate limit (e.g., max 20 AI polish requests per cafe per day, configurable in Super-Admin) + timeout (`8s`) + graceful fallback if Sarvam key is unconfigured or unavailable (owner can still write and send blasts manually).
+  4. **Cost & Abuse Rate Limiting:** Enforce per-tenant rate limit (Durable Object counter) (e.g., max 20 AI polish requests per cafe per day, configurable in Super-Admin) + timeout (`8s`) + graceful fallback if Sarvam key is unconfigured or unavailable (owner can still write and send blasts manually).
 * **Agentic Coding & Supply-Chain Security:** Verify every npm package exists, pin versions in each app's `pnpm-lock.yaml`, run `pnpm audit`, sanitize all tenant strings against XSS/HTML/SVG/PDF injection in Poster Studio, and never echo `.env` values in logs.
 
 ### 5.4 WhatsApp OTP Anti-Bombing, Game Anti-Cheat & Double-Entry Ledger
-* **OTP Defense:** Validate `^[6-9]\d{9}$` (`+91`), invisible Cloudflare Turnstile (mockable in `DEV_MOCK_MODE=true`), 3-tier KV rate limits (3/15m & 5/24h per phone; 10/15m per IP; tenant + global daily circuit breakers), and monthly per-tenant OTP quota + wallet overage tracking.
+* **OTP Defense:** Validate `^[6-9]\d{9}$` (`+91`), invisible Cloudflare Turnstile (mockable in `DEV_MOCK_MODE=true`), 3-tier rate limits (Durable Object counters) (3/15m & 5/24h per phone; 10/15m per IP; tenant + global daily circuit breakers), and monthly per-tenant OTP quota + wallet overage tracking.
 * **Server-Side Game Anti-Cheat:** Signed `session_token` with deterministic `difficulty_seed`, compact pour physics telemetry verification on `/sessions/complete`, configurable `max_wins_per_player_per_day` (default `1`), and tenant `daily_redemption_limit`.
 * **Dual-Mode Anti-Screenshot Redemption:** Live 5-minute countdown + subtle animated watermark + 6-char code; supports both **Counter Staff PIN** (hard 3-strike 5-minute `PIN_LOCKED` lockout) and **Touchless Counter Redeem** (`app.phirse.in/redeem`).
 * **Double-Entry `wallet_ledger`:** Atomic `SELECT ... FOR UPDATE` transactions with unique `idempotency_key` (`CREDIT_TOPUP`, `DEBIT_CAMPAIGN_HOLD`, `REFUND_FAILED_DELIVERY`, `DEBIT_OTP_OVERAGE`, `ADMIN_ADJUSTMENT`). Automatic refunds on permanent Meta delivery failures.
@@ -263,7 +265,7 @@ Do NOT embed crude inline SVG clip-art for brand logos or mascots, and do NOT in
 ## 8. Super-Admin Launch Gate, Modular Sidebar & Product Surfaces
 
 ### 8.1 Platform Launch Gate & "Coming Soon" Operational Lock (CRITICAL)
-* Add a singleton `platform_config` table with `is_platform_live` (default **`false`**), `coming_soon_headline`, `coming_soon_subtext`, `support_email`, and `updated_by_admin_id`.
+* Add a singleton `platform_config` table with `is_platform_live` (default **`false`**), separate player and partner Coming Soon headline and subtext, `support_email`, and `updated_by_admin_id`.
 * **Hard Activation Guard:** Super-Admin API MUST refuse to flip `is_platform_live = true` unless `platform_pricing` has valid, non-zero Super-Admin-configured values (Base Plan, Pro Plan, OTP quotas, WhatsApp per-message rate).
 * **Behavior When `is_platform_live === false`:**
   * `GET /v1/platform/status` returns `{ isLive: false, comingSoon: { headline, subtext, supportEmail } }`.
@@ -307,7 +309,7 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
 ## 9. Database Schema, Queue Architecture & API Surface
 
 ### 9.1 Core PostgreSQL Tables (Drizzle ORM)
-* `platform_config` (`id` PK singleton, `is_platform_live` BOOLEAN default `false`, `coming_soon_headline`, `coming_soon_subtext`, `support_email`, `sarvam_model_id` default `'sarvam-105b'`, `sarvam_daily_limit_per_tenant` default `20`, `sarvam_enabled` BOOLEAN default `false`, `updated_by_admin_id`, `updated_at`)
+* `platform_config` (`id` PK singleton, `is_platform_live` BOOLEAN default `false`, `player_coming_soon_headline`, `player_coming_soon_subtext`, `partner_coming_soon_headline`, `partner_coming_soon_subtext`, `support_email`, `sarvam_model_id` default `'sarvam-105b'`, `sarvam_daily_limit_per_tenant` default `20`, `sarvam_enabled` BOOLEAN default `false`, `updated_by_admin_id`, `updated_at`)
 * `platform_secrets` (`key_name` PK \[`SARVAM_API_KEY`|`META_WABA_TOKEN`|`META_APP_SECRET`|`RAZORPAY_KEY_ID`|`RAZORPAY_KEY_SECRET`|`RAZORPAY_WEBHOOK_SECRET`\], `value_encrypted_aes256`, `encryption_key_version`, `masked_hint`, `updated_by_admin_id`, `updated_at`)
 * `platform_pricing` (`id` UUID PK, `base_plan_paise`, `pro_plan_paise`, `base_otp_quota`, `pro_otp_quota`, `otp_overage_paise`, `whatsapp_marketing_paise`, `configured_by_admin_id`, `active_from`, `created_at`) — **NO production default pricing seeded!**
 * `games` (`id` PK, `name`, `description`, `is_active`, `default_config_json`, `version`, `created_at`)
@@ -322,7 +324,8 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
 * `campaigns` (`id` UUID PK, `tenant_id`, `scope` \[`CAFE_ONLY`|`NETWORK_ALL`\], `segment`, `template_id`, `template_vars_json`, `recipient_count`, `unit_price_paise`, `total_cost_paise`, `status` \[`PENDING_APPROVAL`|`QUEUED`|`SENDING`|`COMPLETED`|`REJECTED`\], `idempotency_key` UNIQUE, `created_at`)
 * `campaign_recipients` (`id` UUID PK, `campaign_id`, `player_id`, `meta_message_id`, `status` \[`QUEUED`|`SENT`|`DELIVERED`|`FAILED`|`SKIPPED_COOLDOWN`\], `error_code`, `updated_at`) — UNIQUE `(campaign_id, player_id)`
 * `wallet_ledger` (`id` UUID PK, `tenant_id`, `entry_type`, `amount_paise`, `balance_after_paise`, `reference_id`, `idempotency_key` UNIQUE, `created_at`)
-* `consent_audit_logs` (`id` UUID PK, `player_id`, `action` \[`OPT_IN`|`OPT_OUT`|`ERASURE`\], `scope`, `consent_text_version`, `ip_hash`, `created_at`)
+* `consent_audit_logs` (`id` UUID PK, `player_id`, `action` \[`OPT_IN`|`OPT_OUT`|`ERASURE`\], `scope`, `consent_text_version`, `ip_hash`, `user_agent`, `created_at`)
+* `admins` (`id` UUID PK, `email` UNIQUE, `password_hash`, `created_at`)
 * `admin_audit_logs` (`id` UUID PK, `admin_id`, `action`, `target_id`, `payload_json`, `created_at`)
 
 ### 9.2 Scalable Two-Stage Campaign Dispatch Queue
@@ -401,7 +404,7 @@ Build clean provider interfaces (`WhatsAppProvider`, `PaymentProvider`, `Turnsti
    * Draft `DESIGN.md` and `docs/styleguide.html` (strict non-slop tokens, Tailwind v4 `@theme` reset). Present to user for sign-off.
    * Output the **Section 7.2 Text-to-Image Prompts** in chat for `AST-01` through `AST-06` with exact file paths, review each user-generated image in chat, and issue explicit save go-aheads.
 3. **Step 2 — Scaffold Apps & Shared Contracts:** Initialize each of `apps/player`, `apps/dashboard`, `apps/api`, `packages/shared`, `tests/fullstack` as its own pnpm project (Section 4), strict TypeScript/ESLint, discriminated-union state machines, `GameModule`, Zod schemas, and DPDP EN/HI consent constants.
-4. **Step 3 — Database, Crypto, Launch Gate & Provider Adapters (`apps/api`):** Implement Drizzle schema, migrations, bootstrap-only seed (Super-Admin + `perfect-pour`, `is_platform_live = false`, zero pricing rows), HMAC/AES-256-GCM utilities, Docker `docker-compose.test.yml`, KV rate-limiter, and Live + Mock adapters (Meta WABA, Razorpay, Turnstile, Sarvam 105B).
+4. **Step 3 — Database, Crypto, Launch Gate & Provider Adapters (`apps/api`):** Implement Drizzle schema, migrations, bootstrap-only seed (Super-Admin + `perfect-pour`, `is_platform_live = false`, zero pricing rows), HMAC/AES-256-GCM utilities, Docker `docker-compose.test.yml`, Durable Object rate limiter, and Live + Mock adapters (Meta WABA, Razorpay, Turnstile, Sarvam 105B).
 5. **Step 4 — Complete Backend API & Queue Workers (`apps/api`):** Implement `platform_config` Launch Gate middleware, Super-Admin modular APIs, Sarvam 105B hardened copy improver, Player/Privacy/Partner/Webhook routes, anti-cheat physics validator, atomic state guards, and transactional `wallet_ledger` + two-stage Campaign Queue.
 6. **Step 5 — Customer Game PWA & `perfect-pour` (`apps/player`):** Implement Launch Gate Coming Soon state, slug hydration, discriminated-union flow controller, animated pre-game OTP + DPDP screen, lazy `GAME_REGISTRY` with conditional picker routing, procedural Canvas `perfect-pour` engine, offline retry, Canvas IG Story flex card, daily high-score pill, and dual-mode Live Voucher screen. Assert $\le 150\text{ KB}$ gzipped.
 7. **Step 6 — Partner Cafe Website/PWA & Super-Admin Panel (`apps/dashboard`):** Implement Launch Gate Coming Soon screen for Partner Portal, modular left-sidebar Super-Admin Panel (all 7 separate feature tabs), Partner Onboarding, dynamic multi-game configurator + live preview, Evergreen QR + Printable Poster Studio (`jsPDF`), Touchless Counter Redeem, Anonymized Analytics, Blind WhatsApp Blast Composer with Sarvam 105B Copy Improver, and Razorpay billing UI.

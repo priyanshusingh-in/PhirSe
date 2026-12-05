@@ -49,7 +49,7 @@ Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementat
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | INF-1 | Cloudflare account; dev, QA, production Workers, KV, Queues | infra | | 4.1 |
+| [ ] | INF-1 | Cloudflare account; dev, QA, production Workers, Hyperdrive (caching disabled), Durable Objects, Queues | infra | | 4.1 |
 | [ ] | INF-2 | Three Neon projects (dev, QA, production) | infra | | 4.1 |
 | [ ] | INF-3 | Secrets per environment (pepper, encryption keys, DB URL) | infra | INF-1, INF-2 | 5.2 |
 | [ ] | INF-4 | Deploy pipeline per app per branch | infra | INF-1, FND-5 | 4.1 |
@@ -69,7 +69,8 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 | [ ] | API-3 | Bootstrap seed (Super-Admin, `perfect-pour`, live = false, no pricing) | api | API-2, Q9 | 10.1 |
 | [ ] | API-4 | Phone HMAC and AES-256-GCM with key versions | api | API-1 | 5.2 |
 | [ ] | API-5 | Provider interfaces and mocks (WhatsApp, Razorpay, Turnstile, Sarvam), dev outbox | api | API-1 | 10 |
-| [ ] | API-6 | Rate limiter | api | API-1, Q4 | 5.4 |
+| [ ] | API-6 | Rate limiter (Durable Object counters) | api | API-1, Q4 | 5.4 |
+| [ ] | SPK-1 | Spike: measure password hashing CPU time on a free Worker | api (throwaway) | Cloudflare login | 5.2 |
 | [ ] | QA-1 | `docker-compose.test.yml` and orchestrator with guaranteed teardown | tests | API-2 | 10.1 |
 
 ### F2. Launch Gate and Coming Soon
@@ -86,7 +87,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-8 | Super-Admin auth, RBAC, `admin_audit_logs` | api | API-3, Q3, Q9 | 5.2 |
+| [ ] | API-8 | Super-Admin auth, RBAC, `admin_audit_logs` | api | API-3, SPK-1, Q3, Q9 | 5.2 |
 | [ ] | API-9 | Platform config and pricing endpoints, activation guard, platform KPIs | api | API-7, API-8 | 8.1, 8.2 |
 | [ ] | API-10 | Encrypted integration secrets and connection tests | api | API-4, API-8 | 5.2, 8.2 |
 | [ ] | API-11 | Game catalog endpoints | api | API-8 | 8.2 |
@@ -100,7 +101,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-12 | Owner register and login, tenant scoping | api | API-2, API-7, Q3, Q15 | 5.2, 9.3 |
+| [ ] | API-12 | Owner register and login, tenant scoping | api | API-2, API-7, SPK-1, Q3, Q15 | 5.2, 9.3 |
 | [ ] | API-13 | Tenant profile and per-game config | api | API-11, API-12 | 9.3 |
 | [ ] | DSH-3 | Onboarding: signup, profile, slug, accent color, staff PIN | dashboard | DSH-1, API-12, Q15 | 8.3 |
 | [ ] | DSH-4 | Multi-game configurator and live mobile preview | dashboard | DSH-3, API-13 | 8.3 |
@@ -156,7 +157,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-22 | Double-entry `wallet_ledger`, idempotency, row locks | api | API-2, Q2 | 5.4 |
+| [ ] | API-22 | Double-entry `wallet_ledger`, idempotency, row locks (one client per transaction) | api | API-2, Q2 | 5.4 |
 | [ ] | API-23 | Razorpay top-up, plan subscribe, signed webhook | api | API-5, API-22, Q11, Q16 | 9.3 |
 | [ ] | API-24 | Monthly OTP quota and overage debit | api | API-15, API-22, Q5 | 5.4 |
 | [ ] | DSH-8 | Billing UI: wallet, plan switcher, OTP quota bar | dashboard | DSH-3, API-23 | 8.3 |
@@ -225,9 +226,10 @@ Checked on 2026-12-05 against the [Cloudflare pricing page](https://developers.c
 | Limit | Effect on PhirSe |
 | :--- | :--- |
 | Workers: 100,000 requests/day, 10 ms CPU per request | Argon2id or scrypt password hashing is unlikely to fit (Q3) |
-| KV: 1,000 writes/day | Too low for OTP rate limiting in KV at real traffic (Q4) |
+| KV: 1,000 writes/day | Not used for rate limits (Q4) |
+| Durable Objects: 100,000 requests/day, SQLite-backed only | Caps rate-limit checks per day (confirm limits in INF-1) |
 | Queues: 10,000 operations/day, 24 hour retention | Caps daily blast volume; failed batches cannot wait longer than a day |
-| Hyperdrive: 100,000 queries/day | Caps database traffic if Hyperdrive is used |
+| Hyperdrive: 100,000 queries/day | Caps database queries per day |
 | Neon: 1 GB storage and 100 compute-hours per project per month | Writes block when full; compute stops until next month when hours run out |
 | Neon: sleeps after 5 idle minutes, cannot be disabled | First request after idle is slower. Do not add keep-alive pings: they burn the monthly hours |
 
@@ -237,14 +239,14 @@ Asked when the listed task is about to start. Q2, Q8 and Q12 to Q16 come from ga
 
 | # | Question | Tasks | Answer |
 | :-- | :-- | :-- | :-- |
-| Q1 | Is `phirse.in` registered? What hostnames for dev and QA? | INF-5 | |
-| Q2 | Database driver: spec says Neon HTTP, which cannot run the interactive `SELECT ... FOR UPDATE` the wallet needs. Hyperdrive with node-postgres, or Neon WebSocket pool? | API-2, API-22 | |
-| Q3 | Password and PIN hashing under the 10 ms CPU limit: paid Workers plan, a lighter algorithm, or another approach? | API-8, API-12 | |
-| Q4 | Rate limit counters: Durable Objects, Postgres, or KV on a paid plan? | API-6 | |
+| Q1 | Is `phirse.in` registered? What hostnames for dev and QA? | INF-5 | Planning to buy `phirse.ai`, after funding (user to arrange). Spec keeps `phirse.in` names until it is bought. |
+| Q2 | Database driver: spec says Neon HTTP, which cannot run the interactive `SELECT ... FOR UPDATE` the wallet needs. Hyperdrive with node-postgres, or Neon WebSocket pool? | API-2, API-22 | Hyperdrive with `pg`, caching disabled. |
+| Q3 | Password and PIN hashing under the 10 ms CPU limit: paid Workers plan, a lighter algorithm, or another approach? | API-8, API-12 | Measure first (SPK-1). |
+| Q4 | Rate limit counters: Durable Objects, Postgres, or KV on a paid plan? | API-6 | Durable Objects. |
 | Q5 | OTP quota used up and wallet empty: block OTPs, or allow a debt? | API-15, API-24 | |
 | Q6 | Which app serves the `/privacy` page, and on which domain? | PLY-13 | |
 | Q7 | Voucher lifetime: is the 5 minute countdown the expiry itself, or only the on-screen anti-screenshot timer? | API-18 | |
-| Q8 | Schema gaps: no table for admin accounts; `consent_audit_logs` lacks `user_agent`; `platform_config` has one Coming Soon text but the panel edits separate player and partner texts. Confirm additions. | API-2, API-7, API-16 | |
+| Q8 | Schema gaps: no table for admin accounts; `consent_audit_logs` lacks `user_agent`; `platform_config` has one Coming Soon text but the panel edits separate player and partner texts. Confirm additions. | API-2, API-7, API-16 | Yes, add all three. |
 | Q9 | How is the first Super-Admin credential supplied? Is two-factor login needed? | API-3, API-8 | |
 | Q10 | Promotion between branches: pull requests only? Note branch protection on private free repos may need GitHub Pro. | FND-6 | |
 | Q11 | Plan subscription: automatic recurring charge, or manual monthly payment? | API-23 | |
