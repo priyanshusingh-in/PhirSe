@@ -20,7 +20,7 @@ Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementat
 | [x] | FND-3 | Progress tracker and lessons-learned file | docs | | 2.4, 11 |
 | [x] | FND-4 | Spec updated for independent apps, Cloudflare, environments | docs | | 4 |
 | [x] | FND-5 | First commit; push `release/dev`, `release/qa`, `release/production`; set default branch | repo | FND-2..4 | |
-| [ ] | FND-6 | Branch rules and promotion flow | repo | FND-5, Q10 | |
+| [x] | FND-6 | Branch rules and promotion flow | repo | FND-5, Q10 | |
 
 ## 1. Design system and brand (sign-off gate before any screen)
 
@@ -40,10 +40,12 @@ DES-2 and DES-3: [DESIGN.md](../DESIGN.md) and [styleguide.html](styleguide.html
 
 ## 2. Shared contracts
 
+SHR-1 and SHR-2: `packages/shared` ships TypeScript source (no build step). Apps depend on it as `link:../../packages/shared`, because pnpm copies a `file:` dependency and later changes would not reach the app until a reinstall (tested 2026-12-06). Error codes hold only what is used so far (`PLATFORM_NOT_LIVE`, `VALIDATION_ERROR`, `NOT_FOUND`, `INTERNAL_ERROR`); add a code in the task that needs it (for example `PIN_LOCKED` in API-19). The status contract carries both Coming Soon texts, as Q8 requires.
+
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | SHR-1 | Package scaffold, strict TypeScript, lint | shared | | 4 |
-| [ ] | SHR-2 | Error codes and platform status contract | shared | SHR-1 | 8.1 |
+| [x] | SHR-1 | Package scaffold, strict TypeScript, lint | shared | | 4 |
+| [x] | SHR-2 | Error codes and platform status contract | shared | SHR-1 | 8.1 |
 | [ ] | SHR-3 | State machine unions (player, voucher, session, campaign) | shared | SHR-1 | 2.1 |
 | [ ] | SHR-4 | Zod request and response schemas | shared | SHR-1 | 9.3 |
 | [ ] | SHR-5 | `GameModule` interface and game config schemas | shared | SHR-1 | 4, 8.4 |
@@ -66,9 +68,11 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 ### F1. API base, database and crypto
 
+API-1: Hono app with `/health`, a structured 404 and one error handler (`AppError` sends its own code; anything else is a generic `INTERNAL_ERROR` that never echoes the cause). Tests run the app with `app.request()` under Node, and `wrangler dev` served it in local workerd. pnpm 12 blocks dependency build scripts, so `apps/api/pnpm-workspace.yaml` allows `esbuild` and `workerd` (it holds settings only; it is not a workspace).
+
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-1 | Hono Worker scaffold, `/health`, structured errors | api | SHR-1, SHR-2 | 4 |
+| [x] | API-1 | Hono Worker scaffold, `/health`, structured errors | api | SHR-1, SHR-2 | 4 |
 | [ ] | API-2 | Drizzle schema, migrations, `CHECK` constraints | api | API-1, Q2, Q8, Q14, Q16 | 9.1 |
 | [ ] | API-3 | Bootstrap seed (`perfect-pour`, live = false, no pricing) and one-time `create-admin` script | api | API-2, Q9 | 10.1 |
 | [ ] | API-4 | Phone HMAC, AES-256-GCM with key versions, password pre-hash , PIN HMAC and OTP HMAC | api | API-1 | 5.2 |

@@ -4,7 +4,7 @@
 
 A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Cafes manage rewards and WhatsApp offers without ever seeing customer phone numbers.
 
-Status: **design system approved**. No application code yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
+Status: **design system approved**; shared contracts and the API scaffold are in place. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Layout
 
@@ -25,7 +25,7 @@ One GitHub repository, independently buildable apps.
 - Each app and package has its own `package.json`, lockfile and CI job.
 - No root workspace and no Turborepo.
 - Apps never import from each other.
-- Shared code is consumed only through `packages/shared`, as `"file:../../packages/shared"`. If an app moves to its own repository, only that one dependency line has to change.
+- Shared code is consumed only through `packages/shared`, as `"link:../../packages/shared"` (a symlink, so edits show up at once). If an app moves to its own repository, only that one dependency line has to change.
 
 ## Environments
 
@@ -35,7 +35,7 @@ One GitHub repository, independently buildable apps.
 | `release/qa` | QA | own Neon project |
 | `release/production` | production | own Neon project |
 
-Changes are promoted `release/dev` to `release/qa` to `release/production`.
+Changes are promoted `release/dev` to `release/qa` to `release/production` by pull request, merged by the owner. Branch protection is not enabled (free private repository).
 
 Hosting is Cloudflare (static assets for the frontends, Workers for the API) with Neon Postgres, on free tiers. Limits that affect the design are listed in [docs/PROGRESS.md](docs/PROGRESS.md#free-tier-limits-to-design-around).
 

@@ -116,7 +116,7 @@ Do not alter or second-guess any locked decision below:
 One GitHub repository (`PhirSe`, private) holding **independently buildable apps**, so any app can later move to its own repository:
 
 * Use **pnpm**. Each app and package has its own `package.json`, `pnpm-lock.yaml` and CI job. **No root pnpm workspace and no Turborepo.**
-* Apps never import from each other. Shared code is consumed only from `packages/shared` as `"file:../../packages/shared"`.
+* Apps never import from each other. Shared code is consumed only from `packages/shared` as `"link:../../packages/shared"` (a symlink; a `file:` dependency is copied, so changes in shared would not reach the app until the next install).
 
 
 * `apps/player` (`play.phirse.in` — Customer PWA): **Vite + TypeScript + Vanilla HTML5 Canvas + Web App Manifest + lightweight Service Worker**.
@@ -287,7 +287,7 @@ Do NOT embed crude inline SVG clip-art for brand logos or mascots, and do NOT in
 * **Hard Activation Guard:** Super-Admin API MUST refuse to flip `is_platform_live = true` unless `platform_pricing` has valid, non-zero Super-Admin-configured values (Base Plan, Pro Plan, OTP quotas, WhatsApp per-message rate).
 * **Behavior When `is_platform_live === false`:**
   * The public cafe directory (Section 8.5) shows Coming Soon.
-  * `GET /v1/platform/status` returns `{ isLive: false, comingSoon: { headline, subtext, supportEmail } }`.
+  * `GET /v1/platform/status` returns `{ isLive: false, comingSoon: { player: { headline, subtext }, partner: { headline, subtext }, supportEmail } }`, or `{ isLive: true }`.
   * **Customer PWA (`play.phirse.in/*`):** Renders a clean, fast, branded **PhirSe Coming Soon** screen (using `mascot-welcome` + friendly message) — NO game loading, NO OTP requests, NO errors.
   * **Partner Cafe Website/PWA (`app.phirse.in/*`):** Renders a clean, branded **Partner Portal Launching Soon** screen — NO registration, NO login ops, NO campaign dispatches.
   * **API Enforcement:** All operational player & partner endpoints (`/v1/play/*`, `/v1/owner/*`) return HTTP `503` with `{ code: "PLATFORM_NOT_LIVE", message: "..." }`.

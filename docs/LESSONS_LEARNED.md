@@ -6,6 +6,9 @@ Read this before writing or changing code. Add a row for every bug, state overla
 
 | Bug ID | Scope | Symptom | Root Cause | Fix Applied | Permanent Prevention Rule |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| BE-001 | Repo, `packages/shared` | A new or rewritten file in shared does not appear in an app: stale types, no error | pnpm copies a `file:` directory dependency; in the test only in-place edits showed up | Apps use `link:../../packages/shared` (spec 4) | Never use `file:` for `packages/shared`. After adding a dependency line, check `node_modules/@phirse/shared` is a symlink |
+| BE-002 | Repo, all apps | `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS` for `esbuild` and `workerd` | pnpm 12 does not run dependency install scripts until approved | `pnpm approve-builds esbuild workerd` writes `allowBuilds` to the app's `pnpm-workspace.yaml` | Approve builds by name, one package at a time; never `--all` |
+| BE-003 | Repo, tooling | `code-review-graph install` replaced `.claude/settings.json`, dropping the anti-slop hook | The installer writes its own hooks instead of merging | Merged both hook sets by hand | After any tool edits `.claude/settings.json`, diff it and confirm the anti-slop hook is still there |
 
 ## Frontend, PWA & Canvas (Player Client, Dashboard, UI/UX, State Machines)
 
