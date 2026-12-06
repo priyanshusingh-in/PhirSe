@@ -1,12 +1,13 @@
 # MASTER EXECUTION PROMPT FOR CLAUDE CODE — BUILD PHIRSE (END-TO-END, ONE REPO, INDEPENDENT APPS)
 
-> **Document Status:** `v4.6 (LOCKED — Ready for Claude Code Execution)`
+> **Document Status:** `v4.7 (LOCKED — Ready for Claude Code Execution)`
 > **v4.1 (2026-12-05, user-approved):** independently buildable apps replace the pnpm workspace + Turborepo monorepo; all hosting on Cloudflare; one Neon project per environment; three environment branches (Section 4.1). Progress and open questions: `docs/PROGRESS.md`.
 > **v4.2 (2026-12-05, user-approved):** database access through Cloudflare Hyperdrive with `pg`; rate-limit counters in Durable Objects instead of KV; added `admins` table, `consent_audit_logs.user_agent` and separate player and partner Coming Soon copy.
 > **v4.3 (2026-12-05, user-approved):** owner and admin passwords use peppered bcrypt inside Postgres instead of Argon2id/scrypt in the Worker, which did not fit the free CPU limit (spike results in `docs/PROGRESS.md`); staff PINs use a keyed HMAC.
 > **v4.4 (2026-12-05):** added the public cafe directory (Section 8.5, user-approved). Spotify song requests (Section 8.6) were requested by the product owner and are recorded as blocked by Spotify's terms, pending written permission.
 > **v4.5 (2026-12-05, user-approved):** neutral chalk canvas `#F7F7F6`; Plus Jakarta Sans with Noto Sans Devanagari for Hindi; text on a cafe's own colour is white or pure black (Sections 6.2, 6.4, 8.5). The tokens in `DESIGN.md` await the Section 6.2 sign-off.
 > **v4.6 (2026-12-05):** user-approved: customer OTP is 4 digits, sent on WhatsApp only (Section 5.4); the voucher also shows a QR code holding the redeem link, which the cafe owner scans (Sections 5.4, 8.3, 8.4). The expiry, attempt limit, hashing and QR format written there are proposed defaults, open to review.
+> **v4.7 (2026-12-06, user-approved):** answers to the open questions: voucher valid for the day and shown as Redeemed after owner redeem, OTP quota block, admin 2FA, manual monthly billing with grace, network blast pause, owner email verify and reset (Resend), R2 images, city list and listing rules, scan counts, PhirSe-paid erasure OTP. Details are in the sections they touch and in `docs/PROGRESS.md`. Limits and expiries written there are proposed defaults.
 > **Platform Brand Name:** **PhirSe** (*"Once More / Again"* — Play again, visit again)
 > **Launch Game Module (`v1`):** `perfect-pour` (Built on a plug-and-play multi-game architecture)
 
@@ -157,12 +158,15 @@ One GitHub repository (`PhirSe`, private) holding **independently buildable apps
 * **Immutable Consent Audit Trail:** Every `OPT_IN`, `OPT_OUT`, and `ERASURE` event MUST insert an append-only row into `consent_audit_logs` (`player_id`, `action`, `scope`, `consent_text_version`, `ip_hash`, `user_agent`, UTC timestamp).
 * **Self-Serve Rights Portal (`/privacy` — Always Accessible Even During Coming Soon Mode):**
   * Instant 1-tap opt-out link (signed token) + automatic webhook processing of `"STOP"` / `"Stop Promotions"` replies on WhatsApp.
-  * OTP-verified **Right to Erasure** flow permanently wiping `phone_encrypted_aes256`, nulling PII, setting `erased_at`, and preserving only anonymized aggregate/financial counts.
+  * OTP-verified **Right to Erasure** flow (the OTP is paid by PhirSe, not by any cafe) permanently wiping `phone_encrypted_aes256`, nulling PII, setting `erased_at`, and preserving only anonymized aggregate/financial counts.
 
 ### 5.2 Cryptographic PII & Secret Hardening
 * **Peppered Phone Hashing:** Compute `phone_hmac` using **HMAC-SHA256** with server-side secret `PHONE_HMAC_PEPPER` (never plain SHA-256).
 * **Authenticated Encryption with Key Rotation:** Encrypt BOTH customer phone numbers AND Super-Admin-configured third-party API keys (`SARVAM_API_KEY`, Meta WABA token, Razorpay secrets stored in `platform_secrets`) using **AES-256-GCM** with `key_version`, random 12-byte IV, auth tag, and ciphertext. Never log raw secrets, phone numbers, or OTPs. Super-Admin UI displays only masked hints (e.g., `sk_sarv_••••9a4f`) after saving.
 * **Owner and admin passwords:** the Worker computes `base64(HMAC-SHA384(password, PASSWORD_PEPPER))` and passes it as a bind parameter to Postgres `pgcrypto` `crypt()` with `gen_salt('bf', cost)`, cost 10 or more (choose after measuring). The raw password never reaches the database. The pepper is a Worker secret, never stored in the database; changing it forces password resets.
+* **Plan billing:** a plan is paid by hand each month through Razorpay (no automatic charge). Payment sets `plan_paid_until` one month ahead. After `plan_paid_until` there is a 7-day grace period; after that the cafe is **lapsed**: no new game sessions, OTPs or blasts, and the directory shows it as unavailable. Vouchers already won can still be redeemed, and the owner can still sign in to pay. Paying restores everything at once.
+* **Owner email verification and password reset:** signup sends a verification link and an owner must verify before the cafe can go live. "Forgot password" sends a single-use reset link (valid 30 minutes; verification links 24 hours). The reply is the same whether or not the email exists, sends are rate limited per email and per IP in Durable Objects, and a reset ends the owner's other sessions. Email is sent through Resend's free plan (`EmailProvider`, mock in dev).
+* **Super-Admin sign-in:** there is no admin sign-up. The first admin is created once by a command-line script that takes an email and password, and is not part of the repo or any secret store. Sign-in needs the password plus a 6-digit authenticator-app code (TOTP); the first sign-in enrols the app and shows one-time recovery codes. Failed attempts use the same rate limits as other logins.
 * **Staff PIN:** `staff_pin_hash` is `HMAC-SHA256(STAFF_PIN_PEPPER, tenant_id || pin)`. A 4-digit PIN cannot be protected by slow hashing, so protection is the secret key plus the 3-strike lockout.
 * **OTP:** `otp_hash` is `HMAC-SHA256(OTP_PEPPER, tenant_id || phone_hmac || otp)`. A 4-digit code cannot be protected by hashing alone; see the attempt limit in Section 5.4.
 * **Strict Tenant Isolation (Anti-IDOR):** Derive `tenant_id` strictly from verified auth tokens—never from client request bodies or query strings. Super-Admin routes require `SUPER_ADMIN` RBAC and log every mutation to `admin_audit_logs`.
@@ -180,11 +184,12 @@ One GitHub repository (`PhirSe`, private) holding **independently buildable apps
 * **Agentic Coding & Supply-Chain Security:** Verify every npm package exists, pin versions in each app's `pnpm-lock.yaml`, run `pnpm audit`, sanitize all tenant strings against XSS/HTML/SVG/PDF injection in Poster Studio, and never echo `.env` values in logs.
 
 ### 5.4 WhatsApp OTP Anti-Bombing, Game Anti-Cheat & Double-Entry Ledger
-* **OTP Defense:** Validate `^[6-9]\d{9}$` (`+91`), invisible Cloudflare Turnstile (mockable in `DEV_MOCK_MODE=true`), 3-tier rate limits (Durable Object counters) (3/15m & 5/24h per phone; 10/15m per IP; tenant + global daily circuit breakers), and monthly per-tenant OTP quota + wallet overage tracking.
+* **OTP Defense:** Validate `^[6-9]\d{9}$` (`+91`), invisible Cloudflare Turnstile (mockable in `DEV_MOCK_MODE=true`), 3-tier rate limits (Durable Object counters) (3/15m & 5/24h per phone; 10/15m per IP; tenant + global daily circuit breakers), and monthly per-tenant OTP quota + wallet overage tracking. When the quota is used up and the wallet cannot cover the overage, new OTPs are refused with a clear message and the owner is told to top up; players with a valid session are unaffected.
 * **OTP Code (4 digits, WhatsApp only):** numeric, from a cryptographically secure random source, valid for 5 minutes and usable once. After 3 wrong attempts the code is dead and a new one must be requested; a new code cancels the previous one. With the send limits above, this allows at most 15 guesses per phone per day out of 10,000 codes. No SMS channel.
 * **OTP Entry:** one input with `inputmode="numeric"`, `autocomplete="one-time-code"` and `maxlength="4"` (not one box per digit), which submits on the fourth digit and accepts a pasted message by taking its 4-digit run. A **Paste code** button is shown where the browser can read the clipboard. The code-entry step survives a reload, because the customer leaves the page to open WhatsApp.
 * **Autofill limits (do not promise more in the UI):** the WhatsApp `AUTHENTICATION` template carries a copy-code button. Meta documents a keyboard suggestion on iOS 26 and later, but does not say it works for web pages. WhatsApp one-tap and zero-tap autofill need an installed Android app, so Android customers copy and paste. Both behaviours, and that Meta accepts a 4-digit code, must be checked on real devices before launch.
 * **Server-Side Game Anti-Cheat:** Signed `session_token` with deterministic `difficulty_seed`, compact pour physics telemetry verification on `/sessions/complete`, configurable `max_wins_per_player_per_day` (default `1`), and tenant `daily_redemption_limit`.
+* **Voucher Lifetime:** a voucher expires at the end of the day it was won, India time. The 5-minute countdown below is only an on-screen liveness timer; reopening the voucher restarts it, and an owner scan works regardless of the timer.
 * **Anti-Screenshot Redemption:** Live 5-minute countdown + subtle animated watermark + 6-char code + QR code. Three ways to redeem: **Counter Staff PIN** on the customer's phone (hard 3-strike 5-minute `PIN_LOCKED` lockout), **QR scan** by the cafe owner, or **typing the code** at `app.phirse.in/redeem`. A screenshot gives nothing extra: a voucher is redeemed once, atomically.
 * **Voucher QR:** holds only `https://app.phirse.in/redeem#code=<code>`, with no ids or customer data, and the code sits in the fragment so it stays out of server logs. Opening the link never redeems: the owner must be signed in and press **Redeem**. The API takes the tenant from the owner's session, so another cafe cannot redeem it. QR and typed redemption both use `POST /v1/owner/vouchers/redeem-code` and are recorded as `DASHBOARD`.
 * **Double-Entry `wallet_ledger`:** Atomic `SELECT ... FOR UPDATE` transactions with unique `idempotency_key` (`CREDIT_TOPUP`, `DEBIT_CAMPAIGN_HOLD`, `REFUND_FAILED_DELIVERY`, `DEBIT_OTP_OVERAGE`, `ADMIN_ADJUSTMENT`). Automatic refunds on permanent Meta delivery failures.
@@ -296,7 +301,7 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
    * **Sarvam 105B AI Tab Section:** Encrypted `SARVAM_API_KEY` input (masked after save), model selector (`sarvam-105b` [reasoning off] / `sarvam-105b-conversations`), per-tenant daily AI copy-improve limit, enable/disable toggle, and **"Test Sarvam Connection"** button.
    * **Meta WhatsApp Cloud API & Razorpay Credentials:** Encrypted storage with masked previews + connection health checks.
 4. **Game Catalog:** Register, activate/deactivate, and version games in `games`.
-5. **Tenants & Cafes:** Inspect onboarded cafes, plan tiers, wallet balances, OTP usage, and suspend/activate controls (zero customer PII shown).
+5. **Tenants & Cafes:** Manage the city list; inspect onboarded cafes, plan tiers, wallet balances, OTP usage, and suspend/activate controls (zero customer PII shown).
 6. **Campaign Moderation:** Approval/rejection queue for Pro Plan `NETWORK_ALL` blasts before queue fan-out.
 7. **Compliance & Audit:** DPDP `consent_audit_logs`, erasure requests, opt-out rates, Meta quality alerts, OTP circuit-breaker overrides, and `admin_audit_logs`.
 
@@ -313,22 +318,22 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
   * Razorpay Prepaid Wallet top-up, Subscription Plan switcher, and Monthly OTP quota progress bar.
 
 ### 8.4 Customer Game PWA (`apps/player` — `play.phirse.in/<cafe-slug>`)
-* **Launch Gate Check First:** Checks `GET /v1/play/tenants/:slug` (which includes `platform_live` status). If not live, transitions finite state machine cleanly into `COMING_SOON`.
+* **Launch Gate Check First:** Calls `GET /v1/platform/status` first (always open). If not live, transitions the finite state machine cleanly into `COMING_SOON`; only when live does it call `GET /v1/play/tenants/:slug`, which like every `/v1/play/*` route returns `503 PLATFORM_NOT_LIVE` while not live.
 * **Pluggable `GAME_REGISTRY` + Conditional Routing:** Lazy-loads active game module; bypasses Game Picker when `enabled_games.length === 1`; shows clean 1-thumb picker when $> 1$.
 * **Launch Game #1 (`perfect-pour`):** Procedural HTML5 Canvas 2D kettle/kulhad physics, deterministic `difficulty_seed` progression, delta-time clamped to $\le 50\text{ ms}$, `100dvh`, `max-width: 430px` centered on desktop, DPR clamped to $\le 2$, `touch-action: none`, Web Audio API synth + mute toggle, Haptics API.
-* **Voucher Screen:** reward, QR code (black on white, 4-module quiet zone, nothing drawn over it), the 6-char code in text, countdown, and the staff PIN entry. The QR is generated on the phone by a small library (candidate `uqr`, about 8 KB gzipped as published) in a chunk loaded with this screen only, so it stays out of the initial shell plus `perfect-pour` budget.
+* **Voucher Screen:** reward, QR code (black on white, 4-module quiet zone, nothing drawn over it), the 6-char code in text, countdown, and the staff PIN entry. While the screen is open it asks `GET /v1/play/vouchers/:id/status` every 3 seconds and switches to **Redeemed** when the owner redeems; polling stops when the voucher is no longer `ACTIVE` or the tab is hidden. The QR is generated on the phone by a small library (candidate `uqr`, about 8 KB gzipped as published) in a chunk loaded with this screen only, so it stays out of the initial shell plus `perfect-pour` budget.
 * **Growth Mechanics:** Live animated steaming-chai pre-game backdrop behind clean bottom-sheet OTP card, near-miss retry + optional consolation upsell banner, 1-tap offscreen Canvas `1080x1920` Instagram Story/WhatsApp flex card via Web Share API, anonymized daily cafe high-score pill, and offline-resilient score submission retry with exponential backoff.
 
 ### 8.5 Public Cafe Directory (`play.phirse.in/`)
 * **Home page of the player app, no login needed to browse.** Header holds the PhirSe wordmark and a **Login** button. The list has search by cafe name and a city filter, is paginated, and has an empty state.
 * **Cafe card:** logo or photo, cafe name on a fill of its brand accent, area and city, full address, a map link, the current reward title and a **Play here** button that opens `play.phirse.in/<slug>`. The map link is built from the stored address; never render an owner-supplied URL.
-* **Which cafes:** every active (not suspended) cafe is listed by default; the owner can hide it. Onboarding tells the owner this. Only business information is shown, never player data.
+* **Which cafes:** a cafe is listed when it is active (not suspended), has a city (chosen from the Super-Admin city list) and an address, and the owner has not hidden it. A photo is optional. A lapsed cafe (plan billing, Section 5.2) stays listed but marked unavailable, without a Play here button. The card shows the reward of the cafe's first enabled game. Onboarding tells the owner this. Only business information is shown, never player data.
 * **Login:** an OTP is always tied to a cafe, which is billed for it. The header Login button first asks the customer to choose a cafe, then runs that cafe's OTP and consent screen. A valid 30-day session skips the OTP at every cafe, and the header offers logout.
 * **Consent stays per cafe (DPDP):** a logged-in customer opening a cafe for the first time still sees that cafe's two unticked checkboxes and the age affirmation before playing. Browsing or logging in never grants consent.
 * **Launch Gate:** while the platform is not live, the home page shows the Coming Soon screen.
 * **Performance:** the directory is a separate lazy chunk. It must not add to the game's 150 KB budget (initial shell plus `perfect-pour`).
 * **Reserved slugs:** a cafe cannot take a slug that collides with an app route (for example `privacy`).
-* **Partner Portal:** onboarding and settings collect city, area, full address, logo or photo, and the list-my-cafe toggle. The dashboard re-encodes the image on a canvas before upload (re-encoding does not fit the Worker CPU limit); the API checks the real file type from its leading bytes and enforces a size limit. SVG is refused.
+* **Partner Portal:** onboarding and settings collect city, area, full address, logo or photo, and the list-my-cafe toggle. The dashboard re-encodes the image on a canvas before upload (re-encoding does not fit the Worker CPU limit); the API checks the real file type from its leading bytes and enforces a 300 KB limit. Images are stored in Cloudflare R2 (one bucket per environment) and served through the API; `image_key` is the object key. SVG is refused.
 
 ### 8.6 Customer Song Requests via Spotify: `BLOCKED`, do not build
 > **Status (2026-12-05): requested by the product owner, blocked by Spotify's terms. No code, tables, credentials or UI until the unblock conditions are met.**
@@ -352,11 +357,14 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
 * `platform_secrets` (`key_name` PK \[`SARVAM_API_KEY`|`META_WABA_TOKEN`|`META_APP_SECRET`|`RAZORPAY_KEY_ID`|`RAZORPAY_KEY_SECRET`|`RAZORPAY_WEBHOOK_SECRET`\], `value_encrypted_aes256`, `encryption_key_version`, `masked_hint`, `updated_by_admin_id`, `updated_at`)
 * `platform_pricing` (`id` UUID PK, `base_plan_paise`, `pro_plan_paise`, `base_otp_quota`, `pro_otp_quota`, `otp_overage_paise`, `whatsapp_marketing_paise`, `configured_by_admin_id`, `active_from`, `created_at`) — **NO production default pricing seeded!**
 * `games` (`id` PK, `name`, `description`, `is_active`, `default_config_json`, `version`, `created_at`)
-* `tenants` (`id` UUID PK, `slug` UNIQUE, `name`, `owner_email` UNIQUE, `password_hash`, `plan_tier` \[`BASE`|`PRO`\], `branding_json`, `wallet_balance_paise`, `staff_pin_hash`, `status`, `city`, `area`, `address`, `image_key`, `is_listed` BOOLEAN default `true`, `created_at`)
+* `tenants` (`id` UUID PK, `slug` UNIQUE, `name`, `owner_email` UNIQUE, `password_hash`, `plan_tier` \[`BASE`|`PRO`\], `plan_paid_until` DATE, `branding_json`, `wallet_balance_paise`, `staff_pin_hash`, `status`, `city_id` FK, `area`, `address`, `image_key`, `is_listed` BOOLEAN default `true`, `created_at`)
 * `tenant_games` (`id` UUID PK, `tenant_id` FK, `game_id` FK, `is_enabled`, `display_order`, `reward_title`, `consolation_text`, `config_json`, `daily_redemption_limit`, `max_wins_per_player_per_day`, `updated_at`) — UNIQUE `(tenant_id, game_id)`
-* `players` (`id` UUID PK, `phone_hmac` UNIQUE, `phone_encrypted_aes256`, `encryption_key_version`, `global_opt_out`, `last_blasted_at`, `erased_at`, `created_at`)
-* `otp_verifications` (`id` UUID PK, `phone_hmac`, `tenant_id`, `otp_hash`, `expires_at`, `attempts`, `verified_at`, `created_at`)
+* `players` (`id` UUID PK, `phone_hmac` UNIQUE, `phone_encrypted_aes256`, `encryption_key_version`, `global_opt_out`, `last_blasted_at`, `last_network_blast_at`, `erased_at`, `created_at`)
+* `otp_verifications` (`id` UUID PK, `phone_hmac`, `tenant_id` (null for privacy-page OTPs, which PhirSe pays and which use no cafe quota), `otp_hash`, `expires_at`, `attempts`, `verified_at`, `created_at`)
+* `tenant_daily_scans` (`tenant_id`, `day` DATE, `scans` INT) — PK `(tenant_id, day)`. "Scans" are cafe page opens: `GET /v1/play/tenants/:slug` adds 1 for that cafe and day. No phone, cookie or device id is stored, so reloads count again.
+* `tenants.email_verified_at` TIMESTAMPTZ (nullable) and `email_tokens` (`id` UUID PK, `tenant_id`, `purpose` \[`VERIFY`|`RESET`\], `token_hash`, `expires_at`, `used_at`, `created_at`) — a token is 32 random bytes, only its SHA-256 is stored.
 * `otp_usage_monthly` (`tenant_id`, `year_month`, `otps_sent`, `overage_charged_paise`) — PK `(tenant_id, year_month)`
+* `cities` (`id` UUID PK, `name` UNIQUE, `is_active` BOOLEAN default `true`) — managed by Super-Admin; no cities are seeded.
 * `tenant_players` (`tenant_id`, `player_id`, `total_attempts`, `total_wins`, `best_score`, `last_blasted_by_tenant_at`, `consent_cafe_marketing`, `consent_network_marketing`, `consent_version`, `consent_timestamp`) — PK `(tenant_id, player_id)`
 * `game_sessions` (`id` UUID PK, `tenant_id`, `player_id`, `game_id`, `difficulty_seed`, `status` \[`ACTIVE`|`COMPLETED`|`REJECTED_CHEAT`\], `score`, `won`, `telemetry_json`, `started_at`, `completed_at`)
 * `vouchers` (`id` UUID PK, `tenant_id`, `player_id`, `game_id`, `session_id` UNIQUE, `code` UNIQUE, `reward_title`, `status` \[`ACTIVE`|`REDEEMED`|`EXPIRED`|`PIN_LOCKED`\], `pin_failed_attempts`, `pin_locked_until`, `expires_at`, `redeemed_at`, `redeemed_by_mode` \[`PIN`|`DASHBOARD`\])
@@ -364,12 +372,12 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
 * `campaign_recipients` (`id` UUID PK, `campaign_id`, `player_id`, `meta_message_id`, `status` \[`QUEUED`|`SENT`|`DELIVERED`|`FAILED`|`SKIPPED_COOLDOWN`\], `error_code`, `updated_at`) — UNIQUE `(campaign_id, player_id)`
 * `wallet_ledger` (`id` UUID PK, `tenant_id`, `entry_type`, `amount_paise`, `balance_after_paise`, `reference_id`, `idempotency_key` UNIQUE, `created_at`)
 * `consent_audit_logs` (`id` UUID PK, `player_id`, `action` \[`OPT_IN`|`OPT_OUT`|`ERASURE`\], `scope`, `consent_text_version`, `ip_hash`, `user_agent`, `created_at`)
-* `admins` (`id` UUID PK, `email` UNIQUE, `password_hash`, `created_at`)
+* `admins` (`id` UUID PK, `email` UNIQUE, `password_hash`, `totp_secret_encrypted` (AES-256-GCM), `totp_enabled_at`, `recovery_code_hashes` TEXT[], `created_at`)
 * `admin_audit_logs` (`id` UUID PK, `admin_id`, `action`, `target_id`, `payload_json`, `created_at`)
 
 ### 9.2 Scalable Two-Stage Campaign Dispatch Queue
-1. **Stage 1 (Audience Snapshot & Enqueue):** Query eligible `players` strictly enforcing `global_opt_out = false`, `erased_at IS NULL`, matching scope consent, and **Option A Cooldowns** (`last_blasted_at` $> 7$ days ago AND `last_blasted_by_tenant_at` $> 14$ days ago). Insert into `campaign_recipients` in chunks of 100 and enqueue batches to Cloudflare Queues.
-2. **Stage 2 (Throttled Delivery Consumer):** Re-check cooldown atomically, decrypt phone *in memory only*, call Meta Cloud API, update cooldown timestamps, record `meta_message_id`, and handle transient 429/5xx with exponential backoff + DLQ.
+1. **Stage 1 (Audience Snapshot & Enqueue):** Query eligible `players` strictly enforcing `global_opt_out = false`, `erased_at IS NULL`, matching scope consent, and **Option A Cooldowns**: for every blast `last_blasted_at` $> 7$ days ago; for `CAFE_ONLY` also `last_blasted_by_tenant_at` $> 14$ days ago; for `NETWORK_ALL` also `last_network_blast_at` $> 14$ days ago, one pause per player across all cafes, because most recipients have no record with the sending cafe. Insert into `campaign_recipients` in chunks of 100 and enqueue batches to Cloudflare Queues.
+2. **Stage 2 (Throttled Delivery Consumer):** Re-check cooldown atomically, decrypt phone *in memory only*, call Meta Cloud API, update cooldown timestamps (`last_network_blast_at` for network blasts), record `meta_message_id`, and handle transient 429/5xx with exponential backoff + DLQ.
 3. **Webhook Reconciliation:** Process Meta delivery updates, auto-execute `"STOP"` opt-outs (logging to `consent_audit_logs`), and auto-credit `REFUND_FAILED_DELIVERY` on permanent failures.
 
 ### 9.3 Core API Surface (`apps/api`)
@@ -380,11 +388,11 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
   * `POST /v1/play/tenants/:slug/consent` (logged-in player, new cafe), `POST /v1/play/auth/logout`
   * `POST /v1/play/auth/send-otp`, `POST /v1/play/auth/verify-otp`
   * `POST /v1/play/sessions/start`, `POST /v1/play/sessions/complete`
-  * `POST /v1/play/vouchers/:id/redeem-pin`
+  * `POST /v1/play/vouchers/:id/redeem-pin`, `GET /v1/play/vouchers/:id/status`
 * **Privacy Rights (`/privacy` — Always Active):**
   * `POST /v1/privacy/opt-out`, `POST /v1/privacy/erase/request`, `POST /v1/privacy/erase/confirm`
 * **Partner Cafe (`app.phirse.in` — Auth + Tenant-Scoped + Gated by `is_platform_live`):**
-  * `POST /v1/owner/auth/register`, `POST /v1/owner/auth/login`
+  * `POST /v1/owner/auth/register`, `POST /v1/owner/auth/login`, `POST /v1/owner/auth/verify-email`, `POST /v1/owner/auth/forgot-password`, `POST /v1/owner/auth/reset-password`
   * `GET/PATCH /v1/owner/tenant`, `GET/PATCH /v1/owner/games/:gameId`
   * `PUT /v1/owner/tenant/image`
   * `POST /v1/owner/vouchers/redeem-code`
@@ -397,14 +405,14 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
   * `GET/POST /v1/admin/pricing` (Exclusive pricing setup)
   * `GET/PUT /v1/admin/integrations/secrets` & `POST /v1/admin/integrations/sarvam/test`
   * `GET/POST/PATCH /v1/admin/games`
-  * `GET /v1/admin/tenants`, `GET/POST /v1/admin/campaigns/:id/review`, `GET /v1/admin/compliance/logs`
+  * `GET /v1/admin/tenants`, `GET/POST/PATCH /v1/admin/cities`, `GET/POST /v1/admin/campaigns/:id/review`, `GET /v1/admin/compliance/logs`
 * **Webhooks (Signature-Verified):** `GET/POST /v1/webhooks/meta-whatsapp`, `POST /v1/webhooks/razorpay`
 
 ---
 
 ## 10. Disposable Docker Local Headless Full-Stack Testing & Exit Gates
 
-Build clean provider interfaces (`WhatsAppProvider`, `PaymentProvider`, `TurnstileVerifier`, `SarvamAIProvider`) with `DEV_MOCK_MODE=true` implementations (`GET /v1/dev/outbox`, mock Razorpay webhooks, deterministic mock Sarvam 105B responses for offline CI, plus optional live Sarvam smoke test when a key is entered in Super-Admin).
+Build clean provider interfaces (`WhatsAppProvider`, `PaymentProvider`, `TurnstileVerifier`, `SarvamAIProvider`, `EmailProvider`) with `DEV_MOCK_MODE=true` implementations (`GET /v1/dev/outbox`, mock Razorpay webhooks, deterministic mock Sarvam 105B responses for offline CI, plus optional live Sarvam smoke test when a key is entered in Super-Admin).
 
 ### 10.1 Disposable Docker Desktop Full-Stack Harness (`pnpm test:fullstack:headless`, run from `tests/fullstack`)
 1. Provide `docker-compose.test.yml` spinning up a **throwaway `postgres:16-alpine`** container with:

@@ -29,14 +29,14 @@ Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementat
 | [x] | DES-1 | Set up anti-slop skills and scanner | tooling | | 6.1 |
 | [x] | DES-2 | `DESIGN.md` with tokens and type | design | | 6.2, 6.4 |
 | [x] | DES-3 | `docs/styleguide.html` including Coming Soon state | design | DES-2 | 6.2 |
-| [ ] | DES-4 | **User sign-off** on design system | design | DES-3 | 6.2 |
+| [x] | DES-4 | **User sign-off** on design system | design | DES-3 | 6.2 |
 | [ ] | DES-5 | AST-01 brand mark (user generates, review in chat) | assets | DES-4 | 7 |
 | [ ] | DES-6 | AST-02 to AST-04 mascot states | assets | DES-5 | 7 |
 | [ ] | DES-7 | AST-05 PWA icons and AST-06 OpenGraph card | assets | DES-5 | 7 |
 
-DES-1: the `avoid-ai-design` scanner is vendored in [tooling/anti-slop](../tooling/anti-slop/); `frontend-design` was used as written guidance; `impeccable` is not installed (spec 6.1 allows either). The optional edit-time hook is not set up. The CI gate is QA-4.
+DES-1: the `avoid-ai-design` scanner is vendored in [tooling/anti-slop](../tooling/anti-slop/); `frontend-design` was used as written guidance; `impeccable` is not installed (spec 6.1 allows either). The edit-time hook is set up in `.claude/settings.json` (it runs `tooling/anti-slop/hook.mjs` after edits to UI files under `apps/` and to the styleguide; exit 2 shows findings). The CI gate is QA-4.
 
-DES-2 and DES-3: [DESIGN.md](../DESIGN.md) and [styleguide.html](styleguide.html) are ready for DES-4.
+DES-2 and DES-3: [DESIGN.md](../DESIGN.md) and [styleguide.html](styleguide.html) were approved as is (DES-4, 2026-12-06).
 
 ## 2. Shared contracts
 
@@ -70,7 +70,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [ ] | API-1 | Hono Worker scaffold, `/health`, structured errors | api | SHR-1, SHR-2 | 4 |
 | [ ] | API-2 | Drizzle schema, migrations, `CHECK` constraints | api | API-1, Q2, Q8, Q14, Q16 | 9.1 |
-| [ ] | API-3 | Bootstrap seed (Super-Admin, `perfect-pour`, live = false, no pricing) | api | API-2, Q9 | 10.1 |
+| [ ] | API-3 | Bootstrap seed (`perfect-pour`, live = false, no pricing) and one-time `create-admin` script | api | API-2, Q9 | 10.1 |
 | [ ] | API-4 | Phone HMAC, AES-256-GCM with key versions, password pre-hash , PIN HMAC and OTP HMAC | api | API-1 | 5.2 |
 | [ ] | API-5 | Provider interfaces and mocks (WhatsApp, Razorpay, Turnstile, Sarvam), dev outbox | api | API-1 | 10 |
 | [ ] | API-6 | Rate limiter (Durable Object counters) | api | API-1, Q4 | 5.4 |
@@ -91,7 +91,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-8 | Super-Admin auth, RBAC, `admin_audit_logs` | api | API-3, SPK-1, Q3, Q9 | 5.2 |
+| [ ] | API-8 | Super-Admin auth with authenticator-app 2FA and recovery codes, RBAC, `admin_audit_logs` | api | API-3, SPK-1, Q3, Q9 | 5.2 |
 | [ ] | API-9 | Platform config and pricing endpoints, activation guard, platform KPIs | api | API-7, API-8 | 8.1, 8.2 |
 | [ ] | API-10 | Encrypted integration secrets and connection tests | api | API-4, API-8 | 5.2, 8.2 |
 | [ ] | API-11 | Game catalog endpoints | api | API-8 | 8.2 |
@@ -105,7 +105,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-12 | Owner register and login, tenant scoping | api | API-2, API-7, SPK-1, Q3, Q15 | 5.2, 9.3 |
+| [ ] | API-12 | Owner register and login, tenant scoping, email verification and password reset | api | API-2, API-7, SPK-1, Q3, Q15, Resend account | 5.2, 9.3 |
 | [ ] | API-13 | Tenant profile and per-game config | api | API-11, API-12 | 9.3 |
 | [ ] | DSH-3 | Onboarding: signup, profile, slug, accent color, staff PIN | dashboard | DSH-1, API-12, Q15 | 8.3 |
 | [ ] | DSH-4 | Multi-game configurator and live mobile preview | dashboard | DSH-3, API-13 | 8.3 |
@@ -137,7 +137,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [ ] | API-18 | Voucher issue, daily caps, expiry | api | API-17, Q7 | 5.4 |
 | [ ] | API-19 | Staff PIN redeem with 3-strike lockout; dashboard redeem by code (typed or scanned) | api | API-12, API-18 | 5.4 |
-| [ ] | PLY-9 | Win screen with live voucher (QR code, countdown, watermark, staff PIN entry); near-miss retry and consolation | player | PLY-8, API-18 | 8.4 |
+| [ ] | PLY-9 | Win screen with live voucher (QR code, countdown, watermark, staff PIN entry, status polling to Redeemed); near-miss retry and consolation | player | PLY-8, API-18 | 8.4 |
 | [ ] | DSH-6 | Counter redeem page `/redeem` with QR scanner and code entry | dashboard | DSH-3, API-19 | 8.3 |
 
 ### F8. Growth extras
@@ -154,8 +154,8 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-21 | Opt-out by signed link; erasure request and confirm | api | API-15 | 5.1 |
-| [ ] | PLY-13 | `/privacy` portal, English and Hindi | per Q6 | API-21, SHR-6, Q6 | 5.1 |
+| [ ] | API-21 | Opt-out by signed link; erasure request and confirm (OTP paid by PhirSe, no cafe) | api | API-15 | 5.1 |
+| [ ] | PLY-13 | `/privacy` portal, English and Hindi | player | API-21, SHR-6, Q6 | 5.1 |
 
 ### F10. Wallet and billing
 
@@ -188,7 +188,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-31 | Tenant list, suspend and activate | api | API-8, API-12 | 8.2 |
+| [ ] | API-31 | Tenant list, suspend and activate, city list | api | API-8, API-12 | 8.2 |
 | [ ] | API-32 | Campaign moderation queue | api | API-8, API-27 | 8.2 |
 | [ ] | API-33 | Compliance and audit log endpoints, OTP breaker override | api | API-8, API-16 | 8.2 |
 | [ ] | ADM-6 | Tab: Tenants and Cafes | dashboard | ADM-1, API-31 | 8.2 |
@@ -238,6 +238,8 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | :-- | :-- | :-- |
 | [ ] | Domain `phirse.in` | INF-5 |
 | [ ] | Cloudflare and Neon accounts | INF-1, INF-2 |
+| [ ] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
+| [ ] | Resend account (free plan) with your sending domain verified | owner email verify and reset |
 | [ ] | Meta WhatsApp Business account and approved authentication (4-digit, copy-code button) and marketing templates | OTP, blasts |
 | [ ] | Razorpay account with KYC | billing |
 | [ ] | Sarvam API key | copy improver |
@@ -285,19 +287,19 @@ Asked when the listed task is about to start. Q2, Q8 and Q12 to Q16 come from ga
 | Q2 | Database driver: spec says Neon HTTP, which cannot run the interactive `SELECT ... FOR UPDATE` the wallet needs. Hyperdrive with node-postgres, or Neon WebSocket pool? | API-2, API-22 | Hyperdrive with `pg`, caching disabled. |
 | Q3 | Password and PIN hashing under the 10 ms CPU limit: paid Workers plan, a lighter algorithm, or another approach? | API-8, API-12 | Peppered bcrypt in Neon through `pgcrypto` (spec 5.2). Staff PIN: keyed HMAC. Choose cost 10 or 12 after measuring. |
 | Q4 | Rate limit counters: Durable Objects, Postgres, or KV on a paid plan? | API-6 | Durable Objects. |
-| Q5 | OTP quota used up and wallet empty: block OTPs, or allow a debt? | API-15, API-24 | |
-| Q6 | Which app serves the `/privacy` page, and on which domain? | PLY-13 | |
-| Q7 | Voucher lifetime: is the 5 minute countdown the expiry itself, or only the on-screen anti-screenshot timer? | API-18 | |
+| Q5 | OTP quota used up and wallet empty: block OTPs, or allow a debt? | API-15, API-24 | Block new OTPs (2026-12-06). Players with a valid session still play. |
+| Q6 | Which app serves the `/privacy` page, and on which domain? | PLY-13 | Player app, `play.phirse.in/privacy` (2026-12-06), in its own lazy chunk. |
+| Q7 | Voucher lifetime: is the 5 minute countdown the expiry itself, or only the on-screen anti-screenshot timer? | API-18 | A voucher is valid until 23:59:59 India time on the day it is won (2026-12-06). The 5 minute countdown only proves the screen is live; reopening restarts it. |
 | Q8 | Schema gaps: no table for admin accounts; `consent_audit_logs` lacks `user_agent`; `platform_config` has one Coming Soon text but the panel edits separate player and partner texts. Confirm additions. | API-2, API-7, API-16 | Yes, add all three. |
-| Q9 | How is the first Super-Admin credential supplied? Is two-factor login needed? | API-3, API-8 | |
-| Q10 | Promotion between branches: pull requests only? Note branch protection on private free repos may need GitHub Pro. | FND-6 | |
-| Q11 | Plan subscription: automatic recurring charge, or manual monthly payment? | API-23 | |
-| Q12 | A `NETWORK_ALL` blast has no relationship with the sending cafe for most recipients. How does the 14 day per-cafe cooldown apply, and where is it stored? | API-28 | |
-| Q13 | Section 8.4 has the player read `platform_live` from `/v1/play/tenants/:slug`, but section 8.1 returns 503 for every `/v1/play/*` route while not live. Should the player call `/v1/platform/status` first? | API-7, API-14, PLY-2 | |
-| Q14 | The analytics funnel starts at "Scans" (section 8.3), but no table in section 9.1 stores scans. How are scans recorded and counted? | API-2, API-14, API-25 | |
-| Q15 | Cafe owners can register and log in, but the spec has no password reset or email verification. Add them, and with which email provider? | API-12, DSH-3 | |
-| Q16 | `tenants` has a plan tier but no paid-until date, so an unpaid plan never lapses. What is the billing period and what happens on non-payment? | API-2, API-23 | |
-| Q17 | Where are cafe images stored (for example Cloudflare R2), with what size limit? Check whether enabling it needs a payment method. | API-35 | |
+| Q9 | How is the first Super-Admin credential supplied? Is two-factor login needed? | API-3, API-8 | Created once by a command-line script (email and password, nothing stored in the repo). Login needs password plus authenticator-app code (TOTP) with recovery codes (2026-12-06). |
+| Q10 | Promotion between branches: pull requests only? Note branch protection on private free repos may need GitHub Pro. | FND-6 | Pull requests, merged by you, no branch protection (2026-12-06). Revisit if the team grows. |
+| Q11 | Plan subscription: automatic recurring charge, or manual monthly payment? | API-23 | Manual monthly payment through Razorpay (2026-12-06). |
+| Q12 | A `NETWORK_ALL` blast has no relationship with the sending cafe for most recipients. How does the 14 day per-cafe cooldown apply, and where is it stored? | API-28 | Network blasts: the existing 7 day global cap plus one 14 day pause per player across all cafes (`players.last_network_blast_at`). Own-cafe blasts keep the per-cafe 14 days (2026-12-06). |
+| Q13 | Section 8.4 has the player read `platform_live` from `/v1/play/tenants/:slug`, but section 8.1 returns 503 for every `/v1/play/*` route while not live. Should the player call `/v1/platform/status` first? | API-7, API-14, PLY-2 | Yes: status first, cafe endpoint only when live (2026-12-06). |
+| Q14 | The analytics funnel starts at "Scans" (section 8.3), but no table in section 9.1 stores scans. How are scans recorded and counted? | API-2, API-14, API-25 | Count cafe page opens per cafe per day in `tenant_daily_scans`, no personal data (2026-12-06). |
+| Q15 | Cafe owners can register and log in, but the spec has no password reset or email verification. Add them, and with which email provider? | API-12, DSH-3 | Yes: email verification and reset link, sent through Resend free plan (2026-12-06). Needs the domain first. Until then owners are reset by hand. Plan limits (reported 3,000 a month, 100 a day) to be re-checked on resend.com. |
+| Q16 | `tenants` has a plan tier but no paid-until date, so an unpaid plan never lapses. What is the billing period and what happens on non-payment? | API-2, API-23 | Monthly. `plan_paid_until`, 7 day grace, then lapsed: no new sessions, OTPs or blasts, listed as unavailable; won vouchers still redeemable (2026-12-06). |
+| Q17 | Where are cafe images stored (for example Cloudflare R2), with what size limit? Check whether enabling it needs a payment method. | API-35 | Cloudflare R2, one bucket per environment, 300 KB limit after resize (2026-12-06). Sources say a card on file is needed; you accepted that. Re-check limits on Cloudflare's pricing page before enabling. |
 | Q18 | Song requests: how close must a customer be, and how does the cafe set its location? | API-37 | |
-| Q19 | A cafe card shows the current reward. Which one if the cafe has several games? | API-34 | |
-| Q20 | Is a cafe that has not yet filled in city, address or image still listed? Should city come from a fixed list, so spellings do not split the filter? | API-34 | |
+| Q19 | A cafe card shows the current reward. Which one if the cafe has several games? | API-34 | The first enabled game's reward (2026-12-06). |
+| Q20 | Is a cafe that has not yet filled in city, address or image still listed? Should city come from a fixed list, so spellings do not split the filter? | API-34 | Listed only when city and address are filled; photo optional. City is chosen from a Super-Admin managed list (`cities` table, none seeded) (2026-12-06). |

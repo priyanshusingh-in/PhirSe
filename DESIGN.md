@@ -135,7 +135,7 @@ components:
 
 # PhirSe design system
 
-Preview: [docs/styleguide.html](docs/styleguide.html). Status: **awaiting sign-off (DES-4)**.
+Preview: [docs/styleguide.html](docs/styleguide.html). Status: **approved by the product owner (DES-4), 2026-12-06**.
 
 ## Overview
 

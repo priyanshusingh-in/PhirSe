@@ -4,7 +4,7 @@
 
 A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Cafes manage rewards and WhatsApp offers without ever seeing customer phone numbers.
 
-Status: **design system awaiting sign-off**. No application code yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
+Status: **design system approved**. No application code yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Layout
 
