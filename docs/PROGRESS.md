@@ -90,7 +90,7 @@ API-1: Hono app with `/health`, a structured 404 and one error handler (`AppErro
 | [x] | API-1 | Hono Worker scaffold, `/health`, structured errors | api | SHR-1, SHR-2 | 4 |
 | [x] | API-2 | Drizzle schema, migrations, `CHECK` constraints | api | API-1, Q2, Q8, Q14, Q16 | 9.1 |
 | [~] | API-3 | Bootstrap seed (`perfect-pour`, live = false, no pricing) and one-time `create-admin` script | api | API-2, Q9 | 10.1 |
-| [x] | API-4 | Phone HMAC, AES-256-GCM with key versions, password pre-hash , PIN HMAC and OTP HMAC | api | API-1 | 5.2 |
+| [x] | API-4 | Phone HMAC, AES-256-GCM with key versions, password pre-hash, PIN HMAC and OTP HMAC | api | API-1 | 5.2 |
 | [x] | API-5 | Provider interfaces and mocks (WhatsApp, Razorpay, Turnstile, Sarvam), dev outbox | api | API-1 | 10 |
 | [x] | API-6 | Rate limiter (Durable Object counters) | api | API-1, Q4 | 5.4 |
 | [x] | SPK-1 | Spike: measure password hashing CPU time on a free Worker | api (throwaway) | Cloudflare login | 5.2 |
