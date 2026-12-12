@@ -72,6 +72,10 @@ API-2: all spec 9.1 tables in `apps/api/src/db/schema.ts`, migrations in `apps/a
 
 API-3 (partly done): `pnpm db:seed` creates the closed `platform_config` row and the `perfect-pour` game (needs `SUPPORT_EMAIL`). The `create-admin` script waits for API-4 (password hashing).
 
+API-5: interfaces in `apps/api/src/providers/types.ts` (`WhatsAppProvider` with `sendOtp` and `sendTemplate`, `TurnstileVerifier`, `PaymentProvider` with `createOrder` and `parseWebhook`, `SarvamAIProvider.improveCopy`, `EmailProvider`) and mocks that write to a dev outbox, served at `GET /v1/dev/outbox` only when `DEV_MOCK_MODE=true` (otherwise 404). Outside mock mode `createProviders` throws, because the live adapters are built with the feature that needs each one (API-15 WhatsApp and Turnstile, API-23 Razorpay, API-26 Sarvam, API-12 email). The outbox lives in the Worker's memory, which is enough for local runs and tests but is not shared between instances. Interfaces hold only the calls the spec needs today; extend them with the feature.
+
+API-6: `RateLimiter` Durable Object (SQLite-backed, one instance per limited key, `env.RATE_LIMITER.getByName(key).hit(rules)`). `hit` counts one hit against several windows at once (for example 3 per 15 minutes and 5 per 24 hours) or refuses it with the seconds to wait; a refused hit counts nothing. The logic is in `src/rate-limit/hit-log.ts` and is tested in Node with `node:sqlite`; the real class was also run in local workerd (two hits allowed, third refused). Each hit is one Durable Object request against the free 100,000 a day.
+
 API-4: `apps/api/src/crypto.ts` (Web Crypto, so it runs in Workers and Node). The spec's `HMAC-SHA384(password, PASSWORD_PEPPER)` does not say which is the key; I used the pepper as the key and the password as the message. AES keys come as a key ring (`current` version plus older ones for reading), stored as `base64(iv).base64(ciphertext + tag)` with the version in the table's version column. Tests compare the HMACs with Node's own implementation. The `create-admin` script (API-3) and the Postgres `crypt()` call (API-8, API-12) come next.
 
 API-7: the gate covers `/v1/play/*` and `/v1/owner/*`, fails closed when no config row exists, and leaves `/health`, `/v1/platform/status`, `/v1/admin/*` and `/v1/privacy/*` open. The Hyperdrive binding in `wrangler.jsonc` is added in INF-1 (it needs the Hyperdrive id); until then only routes that need no database work in `wrangler dev`.
@@ -86,8 +90,8 @@ API-1: Hono app with `/health`, a structured 404 and one error handler (`AppErro
 | [x] | API-2 | Drizzle schema, migrations, `CHECK` constraints | api | API-1, Q2, Q8, Q14, Q16 | 9.1 |
 | [~] | API-3 | Bootstrap seed (`perfect-pour`, live = false, no pricing) and one-time `create-admin` script | api | API-2, Q9 | 10.1 |
 | [x] | API-4 | Phone HMAC, AES-256-GCM with key versions, password pre-hash , PIN HMAC and OTP HMAC | api | API-1 | 5.2 |
-| [ ] | API-5 | Provider interfaces and mocks (WhatsApp, Razorpay, Turnstile, Sarvam), dev outbox | api | API-1 | 10 |
-| [ ] | API-6 | Rate limiter (Durable Object counters) | api | API-1, Q4 | 5.4 |
+| [x] | API-5 | Provider interfaces and mocks (WhatsApp, Razorpay, Turnstile, Sarvam), dev outbox | api | API-1 | 10 |
+| [x] | API-6 | Rate limiter (Durable Object counters) | api | API-1, Q4 | 5.4 |
 | [x] | SPK-1 | Spike: measure password hashing CPU time on a free Worker | api (throwaway) | Cloudflare login | 5.2 |
 | [~] | QA-1 | `docker-compose.test.yml` and orchestrator with guaranteed teardown | tests | API-2 | 10.1 |
 

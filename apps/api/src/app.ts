@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { AppError } from './errors';
 import type { AppDeps, Env } from './env';
 import { loadPlatformStatus } from './platform';
+import { devOutbox, isMockMode } from './providers';
 
 export function createApp(deps: AppDeps): Hono<{ Bindings: Env }> {
   const app = new Hono<{ Bindings: Env }>();
@@ -21,6 +22,12 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env }> {
 
   app.get('/health', (c) => c.json({ ok: true }));
   app.get('/v1/platform/status', async (c) => c.json(await deps.openDb(c.env)(loadPlatformStatus)));
+
+  // Only exists in mock mode; in any other mode it is a plain 404.
+  app.get('/v1/dev/outbox', (c) => {
+    if (!isMockMode(c.env)) throw new AppError('NOT_FOUND', 'Route not found');
+    return c.json(devOutbox.list());
+  });
 
   app.notFound((c) => c.json(new AppError('NOT_FOUND', 'Route not found').toBody(), 404));
 

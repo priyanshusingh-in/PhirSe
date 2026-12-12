@@ -1,8 +1,12 @@
 import type { OpenDb } from './db/client';
+import type { RateLimiter } from './rate-limit/durable';
 
 /** Bindings the Worker receives from wrangler.jsonc. */
 export interface Env {
   HYPERDRIVE: Hyperdrive;
+  RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
+  /** "true" swaps every provider for a mock and turns on `/v1/dev/outbox`. Never set in production. */
+  DEV_MOCK_MODE?: string;
 }
 
 /** What `createApp` needs from the outside; tests pass their own. */
