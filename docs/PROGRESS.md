@@ -68,24 +68,34 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 ### F1. API base, database and crypto
 
+API-2: all spec 9.1 tables in `apps/api/src/db/schema.ts`, migrations in `apps/api/migrations` (`0001` makes `wallet_ledger`, `consent_audit_logs` and `admin_audit_logs` refuse UPDATE and DELETE). Enum-like columns are text with CHECK constraints. Where the spec lists no values I chose: `tenants.status` is `ACTIVE` or `SUSPENDED`; `wallet_ledger.entry_type` is the five types named in the spec (`CREDIT_TOPUP`, `DEBIT_OTP_OVERAGE`, `DEBIT_CAMPAIGN_HOLD`, `REFUND_FAILED_DELIVERY`, `ADMIN_ADJUSTMENT`); `games.id` is text (`perfect-pour`); `tenant_games.is_enabled` defaults to false. Change them in a new migration if they are wrong.
+
+API-3 (partly done): `pnpm db:seed` creates the closed `platform_config` row and the `perfect-pour` game (needs `SUPPORT_EMAIL`). The `create-admin` script waits for API-4 (password hashing).
+
+API-4: `apps/api/src/crypto.ts` (Web Crypto, so it runs in Workers and Node). The spec's `HMAC-SHA384(password, PASSWORD_PEPPER)` does not say which is the key; I used the pepper as the key and the password as the message. AES keys come as a key ring (`current` version plus older ones for reading), stored as `base64(iv).base64(ciphertext + tag)` with the version in the table's version column. Tests compare the HMACs with Node's own implementation. The `create-admin` script (API-3) and the Postgres `crypt()` call (API-8, API-12) come next.
+
+API-7: the gate covers `/v1/play/*` and `/v1/owner/*`, fails closed when no config row exists, and leaves `/health`, `/v1/platform/status`, `/v1/admin/*` and `/v1/privacy/*` open. The Hyperdrive binding in `wrangler.jsonc` is added in INF-1 (it needs the Hyperdrive id); until then only routes that need no database work in `wrangler dev`.
+
+QA-1 (partly done): `tests/fullstack/with-db.mjs` starts the throwaway Postgres, runs a command with `DATABASE_URL`, and always removes the container (`pnpm test:db` in `apps/api`). The full-stack orchestrator (API, frontends, Playwright) is still to do.
+
 API-1: Hono app with `/health`, a structured 404 and one error handler (`AppError` sends its own code; anything else is a generic `INTERNAL_ERROR` that never echoes the cause). Tests run the app with `app.request()` under Node, and `wrangler dev` served it in local workerd. pnpm 12 blocks dependency build scripts, so `apps/api/pnpm-workspace.yaml` allows `esbuild` and `workerd` (it holds settings only; it is not a workspace).
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [x] | API-1 | Hono Worker scaffold, `/health`, structured errors | api | SHR-1, SHR-2 | 4 |
-| [ ] | API-2 | Drizzle schema, migrations, `CHECK` constraints | api | API-1, Q2, Q8, Q14, Q16 | 9.1 |
-| [ ] | API-3 | Bootstrap seed (`perfect-pour`, live = false, no pricing) and one-time `create-admin` script | api | API-2, Q9 | 10.1 |
-| [ ] | API-4 | Phone HMAC, AES-256-GCM with key versions, password pre-hash , PIN HMAC and OTP HMAC | api | API-1 | 5.2 |
+| [x] | API-2 | Drizzle schema, migrations, `CHECK` constraints | api | API-1, Q2, Q8, Q14, Q16 | 9.1 |
+| [~] | API-3 | Bootstrap seed (`perfect-pour`, live = false, no pricing) and one-time `create-admin` script | api | API-2, Q9 | 10.1 |
+| [x] | API-4 | Phone HMAC, AES-256-GCM with key versions, password pre-hash , PIN HMAC and OTP HMAC | api | API-1 | 5.2 |
 | [ ] | API-5 | Provider interfaces and mocks (WhatsApp, Razorpay, Turnstile, Sarvam), dev outbox | api | API-1 | 10 |
 | [ ] | API-6 | Rate limiter (Durable Object counters) | api | API-1, Q4 | 5.4 |
 | [x] | SPK-1 | Spike: measure password hashing CPU time on a free Worker | api (throwaway) | Cloudflare login | 5.2 |
-| [ ] | QA-1 | `docker-compose.test.yml` and orchestrator with guaranteed teardown | tests | API-2 | 10.1 |
+| [~] | QA-1 | `docker-compose.test.yml` and orchestrator with guaranteed teardown | tests | API-2 | 10.1 |
 
 ### F2. Launch Gate and Coming Soon
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-7 | `platform_config`, gate middleware, `503 PLATFORM_NOT_LIVE`, `/v1/platform/status` | api | API-2, Q8, Q13 | 8.1 |
+| [x] | API-7 | `platform_config`, gate middleware, `503 PLATFORM_NOT_LIVE`, `/v1/platform/status` | api | API-2, Q8, Q13 | 8.1 |
 | [ ] | PLY-1 | Player scaffold with 150 KB budget check | player | SHR-1, DES-4 | 4 |
 | [ ] | PLY-2 | Coming Soon screen | player | PLY-1, SHR-2, Q13 | 8.1 |
 | [ ] | DSH-1 | Dashboard scaffold, Tailwind `@theme` reset, role-isolated routes | dashboard | SHR-1, DES-4 | 4, 6.2 |

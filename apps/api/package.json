@@ -7,15 +7,24 @@
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run --exclude \"**/*.db.test.ts\"",
+    "test:db": "node ../../tests/fullstack/with-db.mjs vitest run db.test",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node src/db/migrate.ts",
+    "db:seed": "node src/db/seed-cli.ts"
   },
   "dependencies": {
     "@phirse/shared": "link:../../packages/shared",
-    "hono": "4.13.23"
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.23",
+    "pg": "8.23.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261203.1",
     "@eslint/js": "10.0.1",
+    "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11",
     "eslint": "10.16.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",

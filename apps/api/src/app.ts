@@ -1,10 +1,26 @@
 import { Hono } from 'hono';
 import { AppError } from './errors';
+import type { AppDeps, Env } from './env';
+import { loadPlatformStatus } from './platform';
 
-export function createApp(): Hono {
-  const app = new Hono();
+export function createApp(deps: AppDeps): Hono<{ Bindings: Env }> {
+  const app = new Hono<{ Bindings: Env }>();
+
+  // Launch Gate (spec 8.1): operational routes stop while the platform is not live.
+  // Always open: /health, /v1/platform/status, /v1/admin/*, /v1/privacy/*, webhooks.
+  app.use('/v1/play/*', async (c, next) => {
+    const status = await deps.openDb(c.env)(loadPlatformStatus);
+    if (!status.isLive) throw new AppError('PLATFORM_NOT_LIVE', 'PhirSe is launching soon');
+    await next();
+  });
+  app.use('/v1/owner/*', async (c, next) => {
+    const status = await deps.openDb(c.env)(loadPlatformStatus);
+    if (!status.isLive) throw new AppError('PLATFORM_NOT_LIVE', 'The partner portal is launching soon');
+    await next();
+  });
 
   app.get('/health', (c) => c.json({ ok: true }));
+  app.get('/v1/platform/status', async (c) => c.json(await deps.openDb(c.env)(loadPlatformStatus)));
 
   app.notFound((c) => c.json(new AppError('NOT_FOUND', 'Route not found').toBody(), 404));
 

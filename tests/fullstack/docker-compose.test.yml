@@ -1,0 +1,17 @@
+# Throwaway Postgres for tests. Started and removed by with-db.mjs; do not run by hand.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: phirse
+    ports:
+      - "127.0.0.1:${PG_PORT}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d phirse"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
