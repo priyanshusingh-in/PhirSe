@@ -270,8 +270,8 @@ The master adds tasks below, newest last.
 
 | | |
 | :-- | :-- |
-| Status | OPEN |
-| Assignee | any worker |
+| Status | REPORTED |
+| Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | PLY-1, PLY-2 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 4 (player stack and 150 KB budget), 8.1 (Launch Gate and Coming Soon), 8.4 first bullet (Launch Gate check first). Also `DESIGN.md` (all of it) and the "Player app" section of `docs/styleguide.html` (first frame, "Coming Soon") |
 | Owns | everything under `apps/player/` (including its `README.md`), and rows in `docs/LESSONS_LEARNED.md`. Nothing else |
@@ -337,15 +337,45 @@ Real run (do these by hand and paste the output):
 **Do not:** import React, Tailwind or any UI library; add a router; fetch anything except `/v1/platform/status`; use a font CDN or any other external request; copy the font files; add CORS or change anything in `apps/api`; touch `packages/shared`; add the game, OTP, directory or privacy pages; use `innerHTML` with server text; invent copy beyond what is written above; edit `docs/PROGRESS.md`; leave any process running.
 
 **Worker reply:** (worker fills in)
-- Summary:
-- Files changed (must match `git show --stat`):
+- Summary: `apps/player` is now a real Vite 8.4.2 + TypeScript 6.0.3 + plain-DOM app (no React, Tailwind, router or UI library). It renders one of four states: `loading`, `coming-soon`, `live`, `unavailable`. `loadStatus()` calls `GET {VITE_API_URL}/v1/platform/status` with an 8 second `AbortSignal.timeout(8000)`, validates the body with `platformStatusSchema.safeParse`, and returns `unavailable` for every network error, timeout, non-200 and invalid body; it never throws and never shows raw error text. Rendering uses `textContent` and DOM methods only. Fonts are the two styleguide `@font-face` rules (latin and latin-ext) with relative URLs into `packages/shared/assets/fonts/`; no copies and no CDN. `scripts/check-budget.mjs` gzips the built `.js`/`.css`, adds the raw latin font size and fails above 153600 bytes. Every real-run check passed on a headless Chrome, including the live toggle and a real API stop/start retry that changed the screen without a page reload.
+- Files changed (must match `git show --stat`): `apps/player/{README.md,eslint.config.js,index.html,package.json,pnpm-lock.yaml,pnpm-workspace.yaml,scripts/check-budget.mjs,src/api.test.ts,src/api.ts,src/main.ts,src/render.test.ts,src/render.ts,src/state.ts,src/styles.css,src/vite-env.d.ts,tsconfig.json,vite.config.ts}`, `docs/LESSONS_LEARNED.md` (FE-001, FE-002, BE-007, QA-003), `docs/AGENT_CONVERSATION.md` (this reply and status).
 - Evidence (commands and real output):
-- Tests added, and the red-then-green proof for each:
-- Not run, and why:
-- Needs owner check (Windows or other):
-- Deviations from the task:
-- Questions or follow-ups:
-- Commit:
+  - Install and symlink (clean state): `pnpm install` in `packages/shared` → `Done in 193ms`; in `apps/player` → `Packages: +155`, `Done in 2.3s`; `ls -l node_modules/@phirse/shared` → `.../@phirse/shared -> ../../../../packages/shared`.
+  - `pnpm typecheck` → `$ tsc --noEmit`, exit 0. `pnpm lint` → `$ eslint .`, exit 0.
+  - `pnpm test` → `Test Files 2 passed (2)`, `Tests 17 passed (17)`, exit 0.
+  - `pnpm build` → `dist/index.html 0.42 kB │ gzip: 0.27 kB`, `dist/assets/index-*.css 2.47 kB │ gzip: 1.08 kB`, `dist/assets/index-*.js 84.99 kB │ gzip: 24.77 kB`, `✓ built in 979ms`.
+  - `pnpm check:budget` (limit 153600):
+    ```
+    file	raw bytes	gzipped bytes
+    assets/index-D4Vz0OHj.css	2477	1079
+    assets/index-OeS16H8L.js	84997	24572
+    plus-jakarta-sans-latin-wght-normal.woff2 (raw)	27348	27348
+    Total	52999 bytes
+    ```
+    exit 0.
+  - Coming Soon against the real API (360x640): `GET /v1/platform/status` returned player text `{"headline":"Launching shortly","subtext":"PhirSe is almost ready. Come back soon to play and win."}` with `supportEmail: dev@example.com`; page printed `{"screen":"coming-soon","h1":"Launching shortly","subtext":"PhirSe is almost ready. Come back soon to play and win.","href":"mailto:dev@example.com","scrollWidth":360,"innerWidth":360,"h1Font":"\"Plus Jakarta Sans\", sans-serif","fontCheck":true}`.
+  - Network: 14 requests, all on `localhost:5173`: `/`, `/@vite/client`, `/src/{main.ts,styles.css,api.ts,render.ts,state.ts}`, the four `/@fs/.../packages/shared/src/*` files, `/node_modules/.vite/deps/zod.js`, `/node_modules/.pnpm/.../vite/dist/client/env.mjs`, `/v1/platform/status`, and `/@fs/.../packages/shared/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2`. No other host. Console: only `[vite] connecting...` and `[vite] connected.` (debug), no errors or warnings.
+  - Widths: `layout@360: {"width":360,"left":0,"right":360,"scrollWidth":360}`; `layout@430: {"width":430,"left":0,"right":430,"scrollWidth":430}`; `layout@1280: {"width":430,"left":425,"right":855,"scrollWidth":1280}` (430px column, centred).
+  - Live toggle: with `is_platform_live = true`, reload → `{"screen":"live","h1":"Welcome to PhirSe","text":"Scan the QR code at your cafe to start playing."}`; set back to `false` → `/v1/platform/status` returned `"isLive":false`.
+  - Unavailable and tap target: with `GET /v1/platform/status` blocked → `{"screen":"unavailable","h1":"We could not reach PhirSe","button":"Try again","buttonHeight":48}`.
+  - Real stop/start retry (browser kept open, API killed then restarted by the shell):
+    ```
+    step 1 (API up, page loaded): {"screen":"coming-soon",...,"marker":null}
+    step 3 (reload with API down): {"screen":"unavailable","h1":"We could not reach PhirSe","button":"Try again","buttonDisabled":false,"marker":null}
+    step 4 (Try again while API down): {"screen":"unavailable",...,"buttonDisabled":false,"marker":"kept-across-retries"}
+    step 5 (Try again after API restarted, no reload): {"screen":"coming-soon","h1":"Launching shortly",...,"marker":"kept-across-retries"}
+    ```
+    The `window` marker survived, so the page did not reload.
+  - Anti-slop from the repo root: `node tooling/anti-slop/detect.mjs apps/player/index.html` → `0 findings P0 0 · P1 0 · P2 0`, exit 0; same for `apps/player/src/styles.css`, exit 0.
+  - Cleanup: `pnpm dev:db:down` → container and network removed; `docker ps -a` empty; no `wrangler[.]js`, `workerd` or `vite[.]js` processes; ports 8787 and 5173 closed. `git status --short` lists only the 17 player files plus the two docs files above; `git check-ignore` confirms `node_modules/`, `dist/` and `.wrangler/` are ignored, and nothing of those is staged. No screenshots were saved.
+- Tests added, and the red-then-green proof for each: `src/api.test.ts` (9 tests: live; coming-soon with player text only; network error, timeout, 503, 500, invalid JSON, missing `comingSoon`, `isLive: "yes"` → unavailable; request URL and `AbortSignal`) and `src/render.test.ts` (8 tests: one `[data-screen]` with the right value for each state; injection text stays text and creates no `img`/`script`; `mailto:` href; one `main`, one `h1`, no empty/`#` link; retry once per click and disabled while busy).
+  - Invalid body: temporarily replaced `platformStatusSchema.safeParse(body)` with a forced success → `Tests 2 failed | 7 passed` (`expected { kind: 'live' } to deeply equal { kind: 'unavailable' }`), `red-exit=1`; restored → `Tests 9 passed (9)`, `green-exit=0`.
+  - Injection: temporarily changed the headline/subtext assignments to `innerHTML` → `Tests 1 failed | 7 passed` (`expected '' to be '<img src=x onerror=alert(1)>'`), `red-exit=1`; restored → `Tests 8 passed (8)`, `green-exit=0`.
+- Not run, and why: `pnpm test:db` (no database, schema, migration or SQL change in this task). No Windows machine here. `pnpm audit` was not run because the task's gate does not ask for it.
+- Needs owner check (Windows or other): run `apps/player/README.md` on Windows once (the commands are plain `pnpm`/`node`; the budget script uses `node:fs`, `node:path`, `node:url` and `node:zlib`, and the Vite `@font-face` URLs use forward slashes, so nothing is shell-specific, but it was not executed there). Headless-browser checks were done with Puppeteer and a stock Chrome in `/tmp`; the machine had no system fontconfig, so Chrome was given a temporary fontconfig (FE-002) before the font checks passed.
+- Deviations from the task: none in scope. Two small additions: `src/vite-env.d.ts` (types for `VITE_API_URL`) and `pnpm-workspace.yaml`, which pnpm 12 created for its supply-chain config (BE-007). The font checks first failed because this machine has no `/etc/fonts`; after giving Chrome a local font stack, `document.fonts.check` is `true` (FE-002).
+- Questions or follow-ups: the local `PlayerState` union is temporary as the task says; SHR-3 should move it into `packages/shared` and `apps/player/src/state.ts` should then import it. The privacy link stays out until `/privacy` exists (PLY-13), and the mascot box stays labelled `AST-02`.
+- Commit: `feat: scaffold player app with launch gate and coming soon screen` on `release/dev` (hash reported to the owner after push).
 
 **Master review:** (master fills in)
 
