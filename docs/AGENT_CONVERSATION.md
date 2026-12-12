@@ -400,8 +400,8 @@ Checked: `git show --stat d0e2110` lists exactly the 17 player files and 2 docs 
 
 | | |
 | :-- | :-- |
-| Status | OPEN |
-| Assignee | any worker |
+| Status | REPORTED |
+| Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | DSH-1, DSH-2 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 4 (dashboard stack), 6.2 (the `@theme` lock), 8.1 (Launch Gate: partner portal behaviour; Super-Admin always on), 8.2 first line only (admin is a separate layout). Also `DESIGN.md` (all of it, especially "Tailwind v4 lock" and "Layout") and the "Dashboard" section of `docs/styleguide.html` (the "Partner portal before launch" panel) |
 | Owns | everything under `apps/dashboard/` (including its `README.md`), and rows in `docs/LESSONS_LEARNED.md`. Nothing else |
@@ -465,16 +465,22 @@ Real run (by hand; paste the output):
 
 **Do not:** use a Tailwind colour that is not in the `@theme` block; use arbitrary colour values; import from `apps/player` or `apps/api`; add sign-in, forms, tables, charts or a PWA manifest; call any endpoint except `/v1/platform/status`; add CORS or change `apps/api`; touch `packages/shared`; use `dangerouslySetInnerHTML`; use a font CDN or copy the font files; edit `docs/PROGRESS.md`; leave any process running.
 
-**Worker reply:** (worker fills in)
-- Summary:
-- Files changed (must match `git show --stat`):
-- Evidence (commands and real output):
-- Tests added, and the red-then-green proof for each:
-- Not run, and why:
-- Needs owner check (Windows or other):
-- Deviations from the task:
-- Questions or follow-ups:
-- Commit:
+**Worker reply (2026-12-13):**
+- **Summary:** Scaffolded the React/Vite/Tailwind v4 dashboard with isolated partner and Super-Admin areas. Partner route fetches and validates the shared status contract; `/admin/*` is independent of the Launch Gate. Added the exact locked theme, fonts from shared assets, responsive admin navigation, tests and run instructions.
+- **Files changed (matches `git show --stat`):** `apps/dashboard/README.md`, `apps/dashboard/eslint.config.js`, `apps/dashboard/index.html`, `apps/dashboard/package.json`, `apps/dashboard/pnpm-lock.yaml`, `apps/dashboard/tsconfig.json`, `apps/dashboard/vite.config.ts`; `apps/dashboard/src/App.test.tsx`, `apps/dashboard/src/App.tsx`, `apps/dashboard/src/main.tsx`, `apps/dashboard/src/styles.css`, `apps/dashboard/src/theme-lock.test.ts`, `apps/dashboard/src/vite-env.d.ts`; `apps/dashboard/src/admin/AdminLayout.tsx`, `apps/dashboard/src/admin/AdminOverview.tsx`; `apps/dashboard/src/partner/PartnerArea.tsx`, `apps/dashboard/src/partner/PartnerLayout.tsx`; `apps/dashboard/src/shared/MascotPlaceholder.tsx`, `apps/dashboard/src/shared/TopBar.tsx`, `apps/dashboard/src/shared/status.test.ts`, `apps/dashboard/src/shared/status.ts`; `apps/dashboard/src/test/setup.ts`; rows in `docs/LESSONS_LEARNED.md` and this reply/status in `docs/AGENT_CONVERSATION.md`.
+- **Clean-state commands/output:** removed `apps/dashboard/node_modules` and `apps/dashboard/dist`; `pnpm install` in `packages/shared` → `Already up to date`, exit 0; `pnpm install` in `apps/dashboard` → `Packages: +194 (100% reused)`, `Lockfile passes supply-chain policies`, exit 0; `node_modules/@phirse/shared` is a symlink to `../../../../packages/shared`. Then from `apps/dashboard`: `pnpm typecheck` → `tsc --noEmit`, exit 0; `pnpm lint` → `eslint .`, exit 0; `pnpm test` → `Test Files 3 passed (3)`, `Tests 23 passed (23)`, exit 0; `pnpm build` → Vite 8.4.2, 198 modules, JS `344.52 kB │ gzip: 106.70 kB`, CSS `8.84 kB │ gzip: 2.93 kB`, exit 0. Grepping built CSS for `--color-indigo`, `--color-slate` or `--color-purple`: `0 matches`.
+- **Automated coverage:** 23 tests cover live/closed/error status responses (partner copy, timeout, network, 503, 500, invalid JSON/body/schema), all four partner screens, route fallthrough, admin fetch isolation, injection as text, mailto, retry/busy state, one `main`/`h1`, Tailwind compile output, and arbitrary-colour source scan.
+- **Red → green:** theme-lock with `--color-*: initial;` deleted → `Tests 1 failed | 1 passed`, expected failure at `output` containing `.bg-indigo-500`; restored → `Tests 2 passed (2)`, exit 0. Admin-never-fetch with a temporary `fetch('/v1/platform/status')` in `AdminOverview` → expected `fetchMock` not to be called, but called once; `Tests 1 failed | 10 skipped`, exit 1. Restored → `Tests 1 passed | 10 skipped`, exit 0. Isolation: a temporary `../admin/AdminOverview` import in partner code failed ESLint with `no-restricted-imports`: “The partner area must not import from the admin area”; after removing it `pnpm lint` exited 0.
+- **Real API/browser evidence (Puppeteer outside repo; Chrome used the scratch fontconfig/libs):** seeded API returned `{"isLive":false,"comingSoon":{"player":{"headline":"Launching shortly","subtext":"PhirSe is almost ready. Come back soon to play and win."},"partner":{"headline":"Partner portal launching soon","subtext":"We are getting ready for cafes. Check back shortly."},"supportEmail":"dev@example.com"}`. At 360×640 `/`: `screens=["coming-soon"]`, `h1="Partner portal launching soon"`, subtext `"We are getting ready for cafes. Check back shortly."`, `href="mailto:dev@example.com"`, `scrollWidth=360`, `innerWidth=360`, computed h1 family `"Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif`, body `rgb(247, 247, 246)`, requests same-origin `true`, status requests `1`, console warnings/errors `[]`.
+  - `/admin` at 1280: `h1="Super-Admin"`, sidebar `block`, top menu `none`, status requests `0`; at 360: sidebar `none`, top menu `flex`, status requests `0`. Every request was same-origin. `/admin/does-not-exist` still showed `Super-Admin`; `/some/random/path` showed partner Coming Soon. No console warnings/errors.
+  - Set DB `is_platform_live=true`: `/` → `data-screen=live`, “Sign-in opens soon”; `/admin` unchanged and status requests `0`; restored `false`.
+  - Stopped API: `/` → `unavailable`, “We could not reach PhirSe”, “Check your connection and try again.”, “Try again”; `/admin` still rendered and made `0` status requests. Restarted API and clicked retry: Coming Soon with partner copy and support mailto returned without page reload (`main-frame navigations after click: 0`). Stopped API again.
+  - Build and default-colour grep as recorded above. Anti-slop: `index.html` 0 findings/exit 0; `src/styles.css` 0 findings/exit 0; every `.tsx` file under `src/` exit 0.
+- **Cleanup/status:** API and Vite stopped; dev DB container and network removed; `docker ps -a` empty; ports 8787/5173 closed. No screenshots saved. `git status` contains only the owned dashboard files and the two permitted docs; no generated `node_modules`, `dist`, `.wrangler` or screenshots staged.
+- **Not run / owner check:** No required test-plan item skipped. Windows-specific rendering/install check remains for owner review.
+- **Deviations:** None. No API, shared package, player app, or progress tracker files changed.
+- **Questions/follow-ups:** None.
+- **Commit:** `feat: scaffold dashboard with locked theme and partner launch gate` on `release/dev` (hash reported after push).
 
 **Master review:** (master fills in)
 
