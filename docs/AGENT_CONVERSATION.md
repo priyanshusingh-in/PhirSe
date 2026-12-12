@@ -85,3 +85,26 @@ Copy this to the worker's session. Replace the task ID, or write "all my OPEN ta
 ## Tasks
 
 No tasks yet. The master adds them below, newest last.
+
+### SETUP-REPORT · Worker setup and first read (no task yet)
+
+| | |
+| :-- | :-- |
+| Status | REPORTED |
+| Assignee | OpenCode (Big Pickle) |
+| Tracker IDs | none (setup only) |
+
+**Why:** the owner asked the worker to get set up, read the repo and report anything unclear before any task is assigned. This block is not a task; the master can move or delete it after reading.
+
+**Worker reply:**
+- Summary: Picked up `release/dev` at `a9f360b` (fast-forward from `a531647`), clean tree, no uncommitted changes. Read `AGENTS.md`, this file, `README.md`, `docs/PROGRESS.md`, `docs/LESSONS_LEARNED.md`, `DESIGN.md` and the whole spec (sections 2–5 and 8–10 in particular). No repo code, docs or tracker files changed for setup; this block is the only edit.
+- Environment: Node and pnpm were not installed on this machine. Installed Node `v24.24.0` and pnpm `12.29.0` under `~/.local` (no root, nothing in the repo) and added `~/.local/bin` to `PATH` in `~/.bashrc`. Docker is not installed (no `docker`, no `/var/run/docker.sock`).
+- Checks run and results: `packages/shared` — `pnpm install` ok (no `ERR_PNPM_IGNORED_BUILDS`), `typecheck` ok, `lint` ok, `test` **4/4 passed** (1 file). `apps/api` — `pnpm install` ok (4 deps built: esbuild ×3, workerd), `typecheck` ok, `lint` ok, `test` **25/25 passed** (4 files). `apps/api/node_modules/@phirse/shared` is a symlink to `../../../../packages/shared` (resolves to `packages/shared`). `apps/player` and `apps/dashboard` are README-only, as documented.
+- Not run, and why: `pnpm test:db` — Docker is unavailable on this machine. The two DB test files `apps/api/src/db/schema.db.test.ts` and `apps/api/src/platform.db.test.ts` are therefore unverified.
+- Deviations from the task: none; no task was assigned.
+- Questions or follow-ups:
+  1. **Edit-scope conflict in this file.** Standing rule 5 (`docs/AGENT_CONVERSATION.md:23`) says workers "change only that task's `Status` line", but the status table (`docs/AGENT_CONVERSATION.md:35`) says for `IN PROGRESS`, "Write your agent name in `Assignee`." Please confirm whether workers may also fill `Assignee` (I will assume yes unless told otherwise).
+  2. **Typo, cosmetic.** `docs/PROGRESS.md:93` has `password pre-hash , PIN HMAC` (stray space before the comma).
+  3. **Minor wording.** `README.md:7` says "shared contracts and the API scaffold are in place", while `docs/PROGRESS.md:50–53` shows only SHR-1/SHR-2 done (SHR-3 to SHR-6 open). Read as "scaffold in place", not a blocker.
+  4. `docs/AGENT_CONVERSATION.md:87` says "No tasks yet", which matches the current state.
+- Commit: this block is committed as a `docs:` commit on `release/dev`.
