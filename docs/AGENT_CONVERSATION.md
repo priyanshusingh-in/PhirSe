@@ -203,7 +203,7 @@ The master adds tasks below, newest last.
 
 | | |
 | :-- | :-- |
-| Status | REPORTED |
+| Status | ACCEPTED |
 | Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | none (finishes A-001) |
 | Spec | none; read `apps/api/README.md` ("Run the API locally") and `tests/fullstack/dev-db.mjs` |
@@ -264,4 +264,4 @@ The master adds tasks below, newest last.
 - Questions or follow-ups: none blocking. Follow-up for the master: the README now has the install steps, so A-001's "anyone can follow it" claim holds on Linux; the Windows re-check is the only gap left.
 - Commit: `docs: fix local dev README and record dev server shutdown lesson` on `release/dev`.
 
-**Master review:** (master fills in)
+**Master review:** accepted 2026-12-12. Light check: `git show --stat a17f35c` lists exactly the three files the reply names, all inside **Owns** (plus the reply itself); `dev-db.mjs`, the compose file and `package.json` are untouched. Every line of the test plan has real output in the reply (two runs of `up`, repeat `migrate` and `seed`, default and overridden email, data surviving `down`, `reset` wiping, unknown action exit 2, busy port exit 1 with the cause shown, end-to-end curls, red-then-green with `git diff` empty after restore, cleanup). Good catches: the README had no install step, and its `cp` broke the Windows rule. Spot-check on the master's Windows machine: the new `node -e "...copyFileSync..."` line copies `.dev.vars.example` to `.dev.vars` correctly, and `.dev.vars` is gitignored (file removed again afterwards). The SSH clone instead of HTTPS is fine: the worker has an SSH key and no HTTPS login. Lesson QA-002 (stopping `pnpm dev` leaves `wrangler` running) is noted.
