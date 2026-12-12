@@ -265,3 +265,169 @@ The master adds tasks below, newest last.
 - Commit: `docs: fix local dev README and record dev server shutdown lesson` on `release/dev`.
 
 **Master review:** accepted 2026-12-12. Light check: `git show --stat a17f35c` lists exactly the three files the reply names, all inside **Owns** (plus the reply itself); `dev-db.mjs`, the compose file and `package.json` are untouched. Every line of the test plan has real output in the reply (two runs of `up`, repeat `migrate` and `seed`, default and overridden email, data surviving `down`, `reset` wiping, unknown action exit 2, busy port exit 1 with the cause shown, end-to-end curls, red-then-green with `git diff` empty after restore, cleanup). Good catches: the README had no install step, and its `cp` broke the Windows rule. Spot-check on the master's Windows machine: the new `node -e "...copyFileSync..."` line copies `.dev.vars.example` to `.dev.vars` correctly, and `.dev.vars` is gitignored (file removed again afterwards). The SSH clone instead of HTTPS is fine: the worker has an SSH key and no HTTPS login. Lesson QA-002 (stopping `pnpm dev` leaves `wrangler` running) is noted.
+
+### A-003 · Player app scaffold and the Coming Soon screen (PLY-1, PLY-2)
+
+| | |
+| :-- | :-- |
+| Status | OPEN |
+| Assignee | any worker |
+| Tracker IDs | PLY-1, PLY-2 |
+| Spec | `docs/phirse_claude_code_implementation_plan.md`: section 4 (player stack and 150 KB budget), 8.1 (Launch Gate and Coming Soon), 8.4 first bullet (Launch Gate check first). Also `DESIGN.md` (all of it) and the "Player app" section of `docs/styleguide.html` (first frame, "Coming Soon") |
+| Owns | everything under `apps/player/` (including its `README.md`), and rows in `docs/LESSONS_LEARNED.md`. Nothing else |
+| Commit and push | yes |
+
+**Goal:** `apps/player` becomes a real app that you can build and run. It asks the API whether the platform is live. While it is not live it shows the branded Coming Soon screen with the text the API returns; if the API cannot be reached it shows a "try again" screen. No game, OTP or cafe pages yet. A hard check keeps the shipped size under the 150 KB budget.
+
+**Context (decisions already made, do not reopen them):**
+- Stack: **Vite + TypeScript + plain DOM**. No React, no Tailwind, no UI framework, no router yet (spec section 4: "NEVER import React, Tailwind runtime bloat, dashboard components, or charting libraries into `apps/player`").
+- The API contract is already in `packages/shared`: `platformStatusSchema` (a Zod schema) and the type `PlatformStatus`. `GET /v1/platform/status` returns either `{ "isLive": true }` or `{ "isLive": false, "comingSoon": { "player": { "headline", "subtext" }, "partner": { "headline", "subtext" }, "supportEmail" } }`. The player shows the **player** texts only. Validate every response with `platformStatusSchema`.
+- Apps never import from other apps. This app uses `packages/shared` only through `"@phirse/shared": "link:../../packages/shared"` (a symlink, not `file:`; see lesson BE-001).
+- Fonts already exist as files in `packages/shared/assets/fonts/`. Use them from there: **no copies of the font files, no CDN**. The `@font-face` rules with the correct `unicode-range` values are in `docs/styleguide.html` lines 8 and 9 (Plus Jakarta Sans, latin and latin-ext). Copy those two rules and fix the `url(...)` paths. Do not declare fonts this screen does not use.
+- Colours, type sizes, radii and spacing: only the tokens in `DESIGN.md`. Player body text is 16px, buttons are at least 48px tall, one column, `max-width: 430px`, `min-height: 100dvh`, background `canvas`. Primary buttons have the 3px solid `ink` bottom edge described under "Shapes" in `DESIGN.md`.
+- Mascot and brand mark are not drawn yet. Where the mascot goes, show a dashed-border empty box labelled "Mascot goes here (AST-02)", exactly like the styleguide. No stand-in art, no emoji, no illustrations.
+- The privacy link from the styleguide frame is **left out** for now: `/privacy` does not exist yet and a dead link is worse than none (task PLY-13 adds it). "Write to support" is a `mailto:` link to `supportEmail`.
+- API address: the app reads `import.meta.env.VITE_API_URL` (default empty string, meaning the same origin). In development, Vite proxies `/v1` to `http://localhost:8787` (the API dev server from `apps/api/README.md`), so there is no CORS to deal with. Cross-origin access for the deployed domains is added later (INF-5); do not add it.
+- **Never put server text into the page with `innerHTML`.** Use `textContent` and DOM methods only (the API text is data, not markup).
+
+**Steps:**
+1. `git pull --rebase origin release/dev`. Read `AGENTS.md`, this file's standing rules and testing standard, `docs/LESSONS_LEARNED.md`, `DESIGN.md`, and the Coming Soon frame in `docs/styleguide.html` (open it in a browser or read the markup around lines 265 to 281).
+2. Look up current docs before using a library (context7, or the official docs): Vite (`vite.config.ts`, `server.proxy`, `server.fs.allow`, `resolve.alias`, `build`), Vitest with the `jsdom` environment. Use the latest stable versions available on the npm registry at the time and pin them exactly (no `^`), as the other two packages do. Dependencies: `vite`, `typescript` (6.0.3, because typescript-eslint does not support 7 yet), `vitest`, `jsdom`, `eslint`, `@eslint/js`, `typescript-eslint` (copy the lint setup from `apps/api/eslint.config.js`), and `zod` through `@phirse/shared`. If `pnpm install` stops with `ERR_PNPM_IGNORED_BUILDS`, approve the named packages only (`pnpm approve-builds <name>`), never `--all`.
+3. Create the project in `apps/player`: `package.json` (private, `"type": "module"`, scripts `dev`, `build`, `preview`, `typecheck`, `lint`, `test`, `check:budget`), `tsconfig.json` (same strict options as `apps/api/tsconfig.json`, with the `DOM` lib instead of Workers types), `eslint.config.js`, `vite.config.ts`, `index.html`, `src/main.ts`, `src/styles.css`, and the other small files you need. Keep it small: plain functions, small files, no framework.
+4. **State.** `src/state.ts` holds one discriminated union, exactly these four kinds, so two screens can never show at once: `{ kind: 'loading' }`, `{ kind: 'coming-soon'; headline: string; subtext: string; supportEmail: string }`, `{ kind: 'live' }`, `{ kind: 'unavailable' }`. One function turns a `PlatformStatus` into a state. (The shared state machine is a later task, SHR-3; this local type is temporary and the follow-ups line in your reply should say so.)
+5. **Fetching.** `src/api.ts`: `loadStatus()` calls `GET {VITE_API_URL}/v1/platform/status` with an 8 second timeout (`AbortSignal.timeout(8000)`), checks the response with `platformStatusSchema.safeParse`, and returns a state. Any network error, timeout, non-200 status or response that fails validation returns `{ kind: 'unavailable' }`. It must never throw and never show raw error text.
+6. **Rendering.** `src/render.ts`: one function `render(root, state, onRetry)` that clears the root and builds the screen for the state with DOM methods:
+   - `loading`: the top bar and a short "Loading" text; nothing else.
+   - `coming-soon`: top bar with the "PhirSe" wordmark (text, colour `brand`), the mascot placeholder box, an `h1` with the headline, a paragraph with the subtext, and a "Write to support" `mailto:` link.
+   - `live`: the top bar, an `h1` "Welcome to PhirSe" and a paragraph "Scan the QR code at your cafe to start playing." (Cafe pages are a later task.)
+   - `unavailable`: the top bar, an `h1` "We could not reach PhirSe", a paragraph "Check your connection and try again.", and a primary button "Try again" that calls `onRetry`. The button shows "Trying again" and is disabled while the request runs.
+   Mark each screen's container with a `data-screen` attribute set to the state kind so tests can find it. Use semantic elements: `header`, `main`, one `h1`, `button`, `a`. Keyboard focus must be visible. Text must wrap and never overflow at a 360px viewport.
+7. `src/main.ts`: render `loading`, call `loadStatus()`, render the result; `onRetry` repeats that. No polling, no timers.
+8. `src/styles.css`: the two `@font-face` rules, the token variables from `DESIGN.md` (only the ones used), the layout and the components above. No gradients, shadows, glass blur, emoji or animation (the one allowed motion is the 120ms button press from `DESIGN.md`; respect `prefers-reduced-motion`).
+9. **Budget check.** `scripts/check-budget.mjs` (plain Node, works on Windows, macOS and Linux): after `pnpm build` it reads `dist/`, gzips every `.js` and `.css` file with `node:zlib`, adds the size of the Plus Jakarta Sans **latin** font file (already compressed, count its raw size), prints a table, and exits 1 if the total is over 150 KB (153600 bytes). `pnpm check:budget` runs it. Report the real numbers.
+10. **Tests (Vitest, jsdom).** Cover everything in the test plan below. Tests for `loadStatus` mock `fetch`; tests for `render` call it with each state.
+11. `apps/player/README.md`: replace "Not scaffolded yet" with: what the app is, how to run it (`pnpm install` in `packages/shared` first, then in `apps/player`; start the API as in `apps/api/README.md`; `pnpm dev`; the address it prints), and the scripts. Mention the proxy and `VITE_API_URL`.
+12. Run the whole test plan. Fix what fails. Add a row to `docs/LESSONS_LEARNED.md` for anything surprising.
+
+**Test plan:**
+Automated (these must exist as Vitest tests):
+- [ ] `loadStatus` with `{ "isLive": true }` returns `live`.
+- [ ] `loadStatus` with a valid not-live body returns `coming-soon` carrying the **player** headline and subtext and the support email (and not the partner text).
+- [ ] `loadStatus` returns `unavailable` for: a network error, a timeout, HTTP 503, HTTP 500, a 200 with invalid JSON, a 200 with a body that fails `platformStatusSchema` (for example `{ "isLive": false }` with no `comingSoon`), and `{ "isLive": "yes" }`.
+- [ ] `render` shows exactly one `[data-screen]` for each of the four states, and the correct `data-screen` value.
+- [ ] Text injection: a headline of `<img src=x onerror=alert(1)>` and a subtext of `<script>alert(1)</script>` appear as visible text and create no `img` or `script` element in the page.
+- [ ] The support link's `href` is exactly `mailto:` plus the email.
+- [ ] The "Try again" button calls `onRetry` once per click and is disabled while busy.
+- [ ] The coming-soon screen has exactly one `h1`, one `main`, and no link whose `href` is empty or `#`.
+- [ ] Red-then-green: for the injection test and for the "invalid body returns unavailable" test, temporarily break the code (use `innerHTML`; skip the `safeParse`), confirm the test fails, restore.
+Real run (do these by hand and paste the output):
+- [ ] Start the dev database and the API as in `apps/api/README.md` (platform closed). Run `pnpm dev` in `apps/player`. In a headless browser (install `playwright-core` or Puppeteer in a scratch folder **outside** the repo; do not add it to the repo) at a 360 x 640 viewport, load the player address and print: the `data-screen` value, the `h1` text, the subtext, the support link `href`. They must match what `GET /v1/platform/status` returns for the **player**.
+- [ ] Same page: `document.documentElement.scrollWidth <= window.innerWidth` (no sideways scroll); the computed font family of the `h1` starts with "Plus Jakarta Sans" and `document.fonts.check('16px "Plus Jakarta Sans"')` is true; the list of all network requests the page made, each with its host (every request must be to the dev server's own origin; none to any other host); and the console messages (there must be no errors or warnings).
+- [ ] Open the page at 430px and at 1280px wide: the content column is at most 430px wide and centred on the wide one.
+- [ ] Set `is_platform_live = true` in the database (via `docker exec` and `psql`), reload: `data-screen` is `live`. Set it back to false.
+- [ ] Stop the API dev server, reload: `data-screen` is `unavailable`; start the API again, press "Try again": the screen changes to `coming-soon` without a page reload.
+- [ ] Tap target: the "Try again" button's height is at least 48px (measure it in the browser).
+- [ ] `pnpm build` then `pnpm check:budget`: paste the table and the total.
+- [ ] `node tooling/anti-slop/detect.mjs apps/player/index.html` and the same for `apps/player/src/styles.css` (run from the repo root): exit code 0 (no P0 or P1, fewer than 6 findings).
+- [ ] From a clean state: delete `apps/player/node_modules` and `apps/player/dist`, then follow your own README from the top: `pnpm install`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, `pnpm check:budget` all pass.
+- [ ] `git status` shows no `node_modules`, `dist`, `.wrangler` or screenshot files staged.
+
+**Evidence to paste in your reply:** the last lines of `pnpm typecheck`, `pnpm lint`, `pnpm test` (with counts), `pnpm build`, `pnpm check:budget` (the table), the browser output for each real-run item above (values, not pictures), the anti-slop scan results, the red-then-green output for the two tests, and `git show --stat`. If you also save screenshots, keep them outside the repo and say where; the master will not look at them.
+
+**Do not:** import React, Tailwind or any UI library; add a router; fetch anything except `/v1/platform/status`; use a font CDN or any other external request; copy the font files; add CORS or change anything in `apps/api`; touch `packages/shared`; add the game, OTP, directory or privacy pages; use `innerHTML` with server text; invent copy beyond what is written above; edit `docs/PROGRESS.md`; leave any process running.
+
+**Worker reply:** (worker fills in)
+- Summary:
+- Files changed (must match `git show --stat`):
+- Evidence (commands and real output):
+- Tests added, and the red-then-green proof for each:
+- Not run, and why:
+- Needs owner check (Windows or other):
+- Deviations from the task:
+- Questions or follow-ups:
+- Commit:
+
+**Master review:** (master fills in)
+
+### A-004 · Dashboard scaffold, locked theme, and the Partner Launching Soon screen (DSH-1, DSH-2)
+
+| | |
+| :-- | :-- |
+| Status | OPEN |
+| Assignee | any worker |
+| Tracker IDs | DSH-1, DSH-2 |
+| Spec | `docs/phirse_claude_code_implementation_plan.md`: section 4 (dashboard stack), 6.2 (the `@theme` lock), 8.1 (Launch Gate: partner portal behaviour; Super-Admin always on), 8.2 first line only (admin is a separate layout). Also `DESIGN.md` (all of it, especially "Tailwind v4 lock" and "Layout") and the "Dashboard" section of `docs/styleguide.html` (the "Partner portal before launch" panel) |
+| Owns | everything under `apps/dashboard/` (including its `README.md`), and rows in `docs/LESSONS_LEARNED.md`. Nothing else |
+| Commit and push | yes |
+
+**Goal:** `apps/dashboard` becomes a real app that you can build and run, with two separate areas that cannot import each other: the **partner** area (what cafe owners see) and the **admin** area (Super-Admin). Tailwind's default colours are switched off, so only PhirSe's colours exist. While the platform is not live, the partner area shows the "Partner portal launching soon" screen with the text from the API. The admin area is never blocked by the gate.
+
+**Context (decisions already made, do not reopen them):**
+- Stack: **React + Vite + Tailwind CSS v4 + React Router**, TypeScript strict. The scaffold has no sign-in, no tables and no forms; those are later tasks (ADM-1, DSH-3 and so on).
+- The API contract is in `packages/shared`: `platformStatusSchema` and `PlatformStatus`. `GET /v1/platform/status` returns `{ "isLive": true }` or `{ "isLive": false, "comingSoon": { "player": {...}, "partner": { "headline", "subtext" }, "supportEmail" } }`. The partner screen uses the **partner** texts only. Validate every response with `platformStatusSchema`.
+- Apps never import from other apps. Use shared only through `"@phirse/shared": "link:../../packages/shared"`.
+- **Routes:** everything under `/admin` (`/admin`, `/admin/*`) is the admin area. Every other path is the partner area. (Deciding by hostname, `admin.phirse.in` against `app.phirse.in`, is a deployment step in INF-5 and comes later; do not add it.)
+- **Gate:** the partner area asks `GET /v1/platform/status` and shows Coming Soon while not live. The admin area never calls the status endpoint and always renders (spec 8.1: Super-Admin is always on).
+- **Isolation rule, enforced by lint:** files under `src/partner/` must not import anything from `src/admin/`, and files under `src/admin/` must not import anything from `src/partner/`. Both may import from `src/shared/` (small things like the status loader, the top bar and the font setup). Enforce it with ESLint `no-restricted-imports` (or `no-restricted-paths`) so a violation fails `pnpm lint`.
+- **Theme lock:** `src/styles.css` starts with `@import "tailwindcss";` and then the `@theme` block from `DESIGN.md` under "Tailwind v4 lock", copied exactly (it begins with `--color-*: initial;`). Components use only those token utilities (`bg-canvas`, `text-ink`, `bg-brand`, `rounded-md`, and so on). No arbitrary values such as `bg-[#123456]`, no `style` attributes with colours.
+- Fonts: the files are in `packages/shared/assets/fonts/`. Use them from there, no copies, no CDN. The `@font-face` rules with the right `unicode-range` values are in `docs/styleguide.html` lines 8 to 14; copy only the ones the screens use today (Plus Jakarta Sans latin and latin-ext). Body text is 15px on the dashboard; tap targets at least 44px.
+- Mascot is not drawn yet: show the dashed empty box "Mascot goes here (AST-02)" as in the styleguide. No stand-in art, no emoji.
+- API address: `import.meta.env.VITE_API_URL` (default empty = same origin). In development, Vite proxies `/v1` to `http://localhost:8787` (the API dev server). Do not add CORS.
+- **Never put server text into the page with `dangerouslySetInnerHTML`.** Render it as normal React text.
+- The player app (A-003) does the same status call; do **not** import from it. Write the small loader again here in `src/shared/` (about 15 lines; independence matters more than avoiding that repetition).
+
+**Steps:**
+1. `git pull --rebase origin release/dev`. Read `AGENTS.md`, this file's standing rules and testing standard, `docs/LESSONS_LEARNED.md`, `DESIGN.md`, and the styleguide panel named above. If task A-003 is not `ACCEPTED` yet, you can still do this task: the two tasks touch different folders.
+2. Look up current docs before using each library (context7, or the official docs): Vite, `@vitejs/plugin-react`, Tailwind CSS v4 with `@tailwindcss/vite`, React Router in **declarative mode** (`BrowserRouter`, `Routes`, `Route`, from the `react-router` package), Vitest with `jsdom`, `@testing-library/react`. Use the latest stable versions on the npm registry and pin them exactly (no `^`). Check each package's peer requirements before installing. TypeScript stays at 6.0.3. If `pnpm install` stops with `ERR_PNPM_IGNORED_BUILDS`, approve named packages only.
+3. Create the project: `package.json` (private, `"type": "module"`, scripts `dev`, `build`, `preview`, `typecheck`, `lint`, `test`), `tsconfig.json` (strict like `apps/api/tsconfig.json`, with `DOM` lib and `"jsx": "react-jsx"`), `eslint.config.js` (copy the setup from `apps/api/eslint.config.js`, add the isolation rule), `vite.config.ts` (react plugin, tailwind plugin, dev proxy, and whatever `resolve.alias` and `server.fs.allow` you need to reach the fonts in `packages/shared`), `index.html`, `src/main.tsx`, `src/App.tsx`, `src/styles.css`.
+4. Folder layout: `src/shared/` (status loader, top bar, mascot placeholder), `src/partner/` (partner layout and screens), `src/admin/` (admin layout and screens). `App.tsx` holds the routes: `/admin/*` renders the admin area, `*` renders the partner area.
+5. **Status state.** `src/shared/status.ts` exports one discriminated union, exactly: `{ kind: 'loading' }`, `{ kind: 'coming-soon'; headline: string; subtext: string; supportEmail: string }`, `{ kind: 'live' }`, `{ kind: 'unavailable' }`, and `loadPartnerStatus()` (8 second timeout with `AbortSignal.timeout(8000)`; validates with `platformStatusSchema.safeParse`; any network error, timeout, non-200 or invalid body returns `unavailable`; it never throws). It uses the **partner** texts.
+6. **Partner area** (`src/partner/`): a layout with the top bar (wordmark "PhirSe" in `brand`, and the label "Partner portal") and a `main`. Screens by state: `loading` shows "Loading"; `coming-soon` shows the mascot placeholder, an `h1` with the API headline, the API subtext, and a "Write to support" `mailto:` link (match the "Partner portal before launch" panel in the styleguide); `live` shows an `h1` "Sign-in opens soon" and a paragraph "Your cafe account will be available here shortly."; `unavailable` shows an `h1` "We could not reach PhirSe", the text "Check your connection and try again." and a primary "Try again" button (disabled and labelled "Trying again" while it runs). Mark each screen with `data-screen`.
+7. **Admin area** (`src/admin/`): a layout with the top bar (wordmark and the label "Super-Admin"), a left sidebar from 900px wide and a wrapping top menu below that (as `DESIGN.md` "Layout" says; the only link for now is "Overview"), and one page at `/admin` with an `h1` "Super-Admin" and the paragraph "Sign-in is not available yet." No status call, no gate.
+8. **Theme-lock test.** An automated test proves the lock works: building CSS for the class `bg-indigo-500` (or `bg-slate-950`) produces nothing, while `bg-brand` and `text-ink-muted` produce rules. Use Tailwind's `compile` API if it works for you, or build with Vite and read the generated CSS. Also add a test that fails if any `.tsx` file under `src/` contains an arbitrary colour value such as `[#` or `#` followed by hex digits inside a `className`.
+9. **Tests** (Vitest + jsdom + Testing Library): everything in the test plan below.
+10. `apps/dashboard/README.md`: replace "Not scaffolded yet" with what the app is, how to run it (`pnpm install` in `packages/shared`, then in `apps/dashboard`; start the API as in `apps/api/README.md`; `pnpm dev`), the two areas and the isolation rule, and the scripts.
+11. Run the whole test plan. Fix what fails. Add a row to `docs/LESSONS_LEARNED.md` for anything surprising.
+
+**Test plan:**
+Automated (these must exist as Vitest tests):
+- [ ] `loadPartnerStatus`: `{ "isLive": true }` gives `live`; a valid not-live body gives `coming-soon` with the **partner** headline and subtext (not the player ones); network error, timeout, HTTP 503, HTTP 500, invalid JSON, a body missing `comingSoon`, and `{ "isLive": "yes" }` each give `unavailable`.
+- [ ] Rendering `/` (a `MemoryRouter` at `/`) shows exactly one `[data-screen]`, with the right value, for each of the four states.
+- [ ] Rendering `/admin` shows the admin page **without calling fetch at all** (assert the mock was never called), even when the status would be not live.
+- [ ] Rendering `/admin/anything` shows the admin area; rendering `/anything` shows the partner area.
+- [ ] Text injection: a headline `<img src=x onerror=alert(1)>` appears as visible text and creates no `img` element.
+- [ ] The support link `href` is exactly `mailto:` plus the email.
+- [ ] "Try again" calls the loader again and is disabled while busy.
+- [ ] Exactly one `h1` per screen, and the page has one `main`.
+- [ ] Theme lock tests from step 8.
+- [ ] Isolation: a lint test or a documented command shows the rule works. Add a temporary import of `src/admin/...` inside a `src/partner/...` file, run `pnpm lint`, show it fails with the rule's message, remove the import, show lint passes.
+- [ ] Red-then-green for the theme-lock test (temporarily delete `--color-*: initial;`, confirm the test fails, restore) and for the "admin never fetches" test (temporarily make the admin page call fetch, confirm it fails, restore).
+Real run (by hand; paste the output):
+- [ ] Start the dev database and the API as in `apps/api/README.md` (platform closed). Run `pnpm dev` in `apps/dashboard`. In a headless browser (playwright-core or Puppeteer installed in a scratch folder **outside** the repo) at 360 x 640: load `/`; print `data-screen`, the `h1`, the subtext and the support link `href`; they must match the **partner** text from `GET /v1/platform/status`.
+- [ ] Same page: no sideways scroll (`scrollWidth <= innerWidth`); the `h1` computed font family starts with "Plus Jakarta Sans"; computed background colour of `body` is `rgb(247, 247, 246)`; every network request is to the dev server's own origin; no console errors or warnings.
+- [ ] Load `/admin` at 1280 wide: the sidebar is visible and the `h1` is "Super-Admin"; at 360 wide the sidebar is gone and the top menu shows. Confirm in the network list that `/admin` made no request to `/v1/platform/status`.
+- [ ] Set `is_platform_live = true` in the database, reload `/`: `data-screen` is `live`; reload `/admin`: unchanged. Set it back to false.
+- [ ] Stop the API, reload `/`: `unavailable`; start it again, press "Try again": `coming-soon` without a page reload; `/admin` still renders while the API is down.
+- [ ] A direct visit to `/admin/does-not-exist` and `/some/random/path`: the first shows the admin area, the second the partner area; no blank page.
+- [ ] `pnpm build`: paste the output sizes (gzipped) of the JS and CSS files. (There is no budget for the dashboard yet; this is for the record.) Check the built CSS contains none of the Tailwind default colour variables (for example search it for `--color-indigo` or `--color-slate`): zero matches.
+- [ ] `node tooling/anti-slop/detect.mjs` for `apps/dashboard/index.html` and `apps/dashboard/src/styles.css` (from the repo root): exit code 0. For `.tsx` files, run it on each file under `apps/dashboard/src` and report any non-zero exit.
+- [ ] From a clean state: delete `apps/dashboard/node_modules` and `apps/dashboard/dist`, follow your README from the top: `pnpm install`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` all pass.
+- [ ] `git status` shows no `node_modules`, `dist`, `.wrangler` or screenshot files staged.
+
+**Evidence to paste in your reply:** the last lines of `pnpm typecheck`, `pnpm lint`, `pnpm test` (with counts), `pnpm build` (with sizes), the browser output for each real-run item (values, not pictures), the anti-slop results, the lint failure output for the isolation check, the red-then-green output for the named tests, and `git show --stat`.
+
+**Do not:** use a Tailwind colour that is not in the `@theme` block; use arbitrary colour values; import from `apps/player` or `apps/api`; add sign-in, forms, tables, charts or a PWA manifest; call any endpoint except `/v1/platform/status`; add CORS or change `apps/api`; touch `packages/shared`; use `dangerouslySetInnerHTML`; use a font CDN or copy the font files; edit `docs/PROGRESS.md`; leave any process running.
+
+**Worker reply:** (worker fills in)
+- Summary:
+- Files changed (must match `git show --stat`):
+- Evidence (commands and real output):
+- Tests added, and the red-then-green proof for each:
+- Not run, and why:
+- Needs owner check (Windows or other):
+- Deviations from the task:
+- Questions or follow-ups:
+- Commit:
+
+**Master review:** (master fills in)
+
