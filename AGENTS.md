@@ -21,7 +21,7 @@ Run inside `apps/api` or `packages/shared`:
 - One unit test: `pnpm exec vitest run src/app.test.ts`
 - `pnpm test:db` (needs Docker; starts a throwaway Postgres and runs every `*.db.test.ts`)
 - One DB test: `node ../../tests/fullstack/with-db.mjs vitest run src/db/schema.db.test.ts`
-- API dev server: `pnpm dev` (`wrangler dev`; `.dev.vars` is gitignored). Set `DEV_MOCK_MODE=true` there to use mock providers and `GET /v1/dev/outbox`; outside mock mode `createProviders` throws. Until INF-1 adds the Hyperdrive binding, DB-backed routes only run under tests.
+- API dev server: `pnpm dev` (`wrangler dev`; `.dev.vars` is gitignored). Set `DEV_MOCK_MODE=true` there to use mock providers and `GET /v1/dev/outbox`; outside mock mode `createProviders` throws. Local database: `pnpm dev:db:up`, `pnpm dev:db:migrate`, `pnpm dev:db:seed` (see `apps/api/README.md`); `pnpm dev` then serves every route against it. No inline `VAR=value command` in scripts: it fails on Windows (BE-006).
 - API schema/migrations: edit `src/db/schema.ts` → `pnpm db:generate` (commit the generated `migrations/*.sql` and `migrations/meta/*`) → `DATABASE_URL=... pnpm db:migrate`; seed with `DATABASE_URL=... SUPPORT_EMAIL=... pnpm db:seed`. Env is not auto-loaded, pass it inline.
 - `db:migrate`/`db:seed` run `.ts` files directly on Node (type stripping) and use `import.meta.dirname`. Keep such Node-only helpers out of the Worker import graph (BE-004).
 
@@ -49,7 +49,7 @@ Before marking work done, run `pnpm typecheck && pnpm lint && pnpm test` in ever
 
 ## Workflow
 
-- **Several agents work here at once.** A master agent (the Claude Code session the owner works with) writes tasks in `docs/AGENT_CONVERSATION.md`; worker agents do them and reply in that same file. If you were told to do a task, read that file first and follow its standing rules: stay inside the task's owned paths, never edit `docs/PROGRESS.md`, never guess (set `BLOCKED` and ask), and commit and push only when the task says so.
+- **Several agents work here at once, and the worker does the heavy work.** A master agent (the Claude Code session on the owner's main machine, which has little spare memory) writes detailed step-by-step tasks in `docs/AGENT_CONVERSATION.md` and only spot-checks the result. Worker agents implement, install what is needed (Docker, browsers, packages), test rigorously and reply in that same file with real command output as evidence. If you were told to do a task, read that file first and follow its standing rules and testing standard: stay inside the task's owned paths, never edit `docs/PROGRESS.md`, never guess (set `BLOCKED` and ask), and commit and push only when the task says so.
 - Work from task IDs (`API-*`, `SHR-*`, `PLY-*`, …) in `docs/PROGRESS.md`, which point to spec sections. Answer any open question that lists a task before starting it.
 - Mark a task `[x]` only after its checks pass. Add a row to `docs/LESSONS_LEARNED.md` for every bug, state overlap, security flaw or UX defect found.
 - Default branch is `release/dev`. Promotion is PR-only: `release/dev` → `release/qa` → `release/production`, merged by the repo owner.

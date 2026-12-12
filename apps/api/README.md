@@ -16,11 +16,11 @@ Needs Docker and pnpm 12. Run every command below from `apps/api`.
    pnpm dev:db:up
    ```
 
-2. Apply the migrations and seed the bootstrap rows (the platform starts closed):
+2. Apply the migrations and seed the bootstrap rows (the platform starts closed; the support email is `dev@example.com`, or set `SUPPORT_EMAIL` first):
 
    ```sh
-   DATABASE_URL=postgres://postgres:dev@127.0.0.1:54329/phirse pnpm db:migrate
-   SUPPORT_EMAIL=dev@example.com DATABASE_URL=postgres://postgres:dev@127.0.0.1:54329/phirse pnpm db:seed
+   pnpm dev:db:migrate
+   pnpm dev:db:seed
    ```
 
 3. Create the local env file (gitignored) from the example:

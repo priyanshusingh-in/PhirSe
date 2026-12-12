@@ -83,6 +83,8 @@ API-7: the gate covers `/v1/play/*` and `/v1/owner/*`, fails closed when no conf
 
 QA-1 (partly done): `tests/fullstack/with-db.mjs` starts the throwaway Postgres, runs a command with `DATABASE_URL`, and always removes the container (`pnpm test:db` in `apps/api`). The full-stack orchestrator (API, frontends, Playwright) is still to do.
 
+Local development (task A-001, no tracker ID): `pnpm dev:db:up`, `dev:db:migrate` and `dev:db:seed` in `apps/api` run a persistent Postgres on port 54329; `pnpm dev` reaches it through a local Hyperdrive connection string. The Hyperdrive `id` in `wrangler.jsonc` is a placeholder (Wrangler requires one) until INF-1.
+
 API-1: Hono app with `/health`, a structured 404 and one error handler (`AppError` sends its own code; anything else is a generic `INTERNAL_ERROR` that never echoes the cause). Tests run the app with `app.request()` under Node, and `wrangler dev` served it in local workerd. pnpm 12 blocks dependency build scripts, so `apps/api/pnpm-workspace.yaml` allows `esbuild` and `workerd` (it holds settings only; it is not a workspace).
 
 | St | ID | Task | Area | Needs | Spec |

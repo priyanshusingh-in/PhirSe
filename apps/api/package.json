@@ -12,9 +12,11 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node src/db/migrate.ts",
     "db:seed": "node src/db/seed-cli.ts",
-    "dev:db:up": "docker compose -f ../../tests/fullstack/docker-compose.dev.yml up -d --wait",
-    "dev:db:down": "docker compose -f ../../tests/fullstack/docker-compose.dev.yml down",
-    "dev:db:reset": "docker compose -f ../../tests/fullstack/docker-compose.dev.yml down -v && pnpm dev:db:up && DATABASE_URL=postgres://postgres:dev@127.0.0.1:54329/phirse pnpm db:migrate && SUPPORT_EMAIL=dev@example.com DATABASE_URL=postgres://postgres:dev@127.0.0.1:54329/phirse pnpm db:seed"
+    "dev:db:up": "node ../../tests/fullstack/dev-db.mjs up",
+    "dev:db:down": "node ../../tests/fullstack/dev-db.mjs down",
+    "dev:db:reset": "node ../../tests/fullstack/dev-db.mjs reset",
+    "dev:db:migrate": "node ../../tests/fullstack/dev-db.mjs migrate",
+    "dev:db:seed": "node ../../tests/fullstack/dev-db.mjs seed"
   },
   "dependencies": {
     "@phirse/shared": "link:../../packages/shared",
