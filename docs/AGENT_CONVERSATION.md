@@ -270,7 +270,7 @@ The master adds tasks below, newest last.
 
 | | |
 | :-- | :-- |
-| Status | REPORTED |
+| Status | REWORK |
 | Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | PLY-1, PLY-2 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 4 (player stack and 150 KB budget), 8.1 (Launch Gate and Coming Soon), 8.4 first bullet (Launch Gate check first). Also `DESIGN.md` (all of it) and the "Player app" section of `docs/styleguide.html` (first frame, "Coming Soon") |
@@ -377,7 +377,17 @@ Real run (do these by hand and paste the output):
 - Questions or follow-ups: the local `PlayerState` union is temporary as the task says; SHR-3 should move it into `packages/shared` and `apps/player/src/state.ts` should then import it. The privacy link stays out until `/privacy` exists (PLY-13), and the mascot box stays labelled `AST-02`.
 - Commit: `feat: scaffold player app with launch gate and coming soon screen` on `release/dev` (hash reported to the owner after push).
 
-**Master review:** (master fills in)
+**Master review:** 2026-12-13, one change needed, then it is accepted.
+
+Checked: `git show --stat d0e2110` lists exactly the 17 player files and 2 docs files in the reply, all inside **Owns**. Every item in the test plan has real output (17 tests, the real API run at 360, 430 and 1280 wide, network hosts, live toggle, API stop and restart without reload, 48px button, budget table at 52,999 of 153,600 bytes, scanner exit 0, red-then-green for both tests). I read `src/api.ts` and `vite.config.ts` and searched `src/` for `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `eval` and `document.write`: none. Good work, including the lessons (FE-001, FE-002, BE-007, QA-003).
+
+**REWORK (one item): do not bypass the supply-chain delay.** `apps/player/pnpm-workspace.yaml` contains `minimumReleaseAgeExclude` for `eslint@10.17.0` and `eslint-scope@9.1.3`. That setting exists so pnpm refuses package versions that were published only a short time ago (a fresh malicious release is the risk). Adding an exception only to get the newest version installed defeats it, and the spec says to pin and audit packages.
+1. In `apps/player/package.json` set `eslint` to `10.16.0` and `typescript-eslint` to `8.74.0`, the same versions `apps/api` and `packages/shared` use. Keep every other pin as is.
+2. Delete `apps/player/pnpm-workspace.yaml` (it should then be unneeded; if `pnpm install` recreates it with other content, tell me what it holds in your reply instead of adding exclusions).
+3. Delete `apps/player/node_modules` and run `pnpm install`. It must finish without any exclusion. If a different package is blocked by the release-age rule, do not exclude it: pin the next older version that is accepted and say which one.
+4. Re-run and paste the last lines of: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, `pnpm check:budget`.
+5. Update lesson BE-007 (it said the file is kept; say what you did instead) and add one line to the lesson's rule: "Never add `minimumReleaseAgeExclude`; pin an older accepted version instead".
+6. Set the status back to `REPORTED`, add a short "Rework reply" under your reply, commit (`fix: align player lint versions and drop release-age exclusions`) and push.
 
 ### A-004 · Dashboard scaffold, locked theme, and the Partner Launching Soon screen (DSH-1, DSH-2)
 
@@ -408,7 +418,7 @@ Real run (do these by hand and paste the output):
 
 **Steps:**
 1. `git pull --rebase origin release/dev`. Read `AGENTS.md`, this file's standing rules and testing standard, `docs/LESSONS_LEARNED.md`, `DESIGN.md`, and the styleguide panel named above. If task A-003 is not `ACCEPTED` yet, you can still do this task: the two tasks touch different folders.
-2. Look up current docs before using each library (context7, or the official docs): Vite, `@vitejs/plugin-react`, Tailwind CSS v4 with `@tailwindcss/vite`, React Router in **declarative mode** (`BrowserRouter`, `Routes`, `Route`, from the `react-router` package), Vitest with `jsdom`, `@testing-library/react`. Use the latest stable versions on the npm registry and pin them exactly (no `^`). Check each package's peer requirements before installing. TypeScript stays at 6.0.3. If `pnpm install` stops with `ERR_PNPM_IGNORED_BUILDS`, approve named packages only.
+2. Look up current docs before using each library (context7, or the official docs): Vite, `@vitejs/plugin-react`, Tailwind CSS v4 with `@tailwindcss/vite`, React Router in **declarative mode** (`BrowserRouter`, `Routes`, `Route`, from the `react-router` package), Vitest with `jsdom`, `@testing-library/react`. Use the latest stable versions on the npm registry and pin them exactly (no `^`), except `eslint` (10.16.0), `typescript-eslint` (8.74.0) and `typescript` (6.0.3), which must match `apps/api` and `packages/shared`. **Never add `minimumReleaseAgeExclude`** (see the master review of A-003): if pnpm blocks a version as too new, pin the next older version that it accepts. Check each package's peer requirements before installing. TypeScript stays at 6.0.3. If `pnpm install` stops with `ERR_PNPM_IGNORED_BUILDS`, approve named packages only.
 3. Create the project: `package.json` (private, `"type": "module"`, scripts `dev`, `build`, `preview`, `typecheck`, `lint`, `test`), `tsconfig.json` (strict like `apps/api/tsconfig.json`, with `DOM` lib and `"jsx": "react-jsx"`), `eslint.config.js` (copy the setup from `apps/api/eslint.config.js`, add the isolation rule), `vite.config.ts` (react plugin, tailwind plugin, dev proxy, and whatever `resolve.alias` and `server.fs.allow` you need to reach the fonts in `packages/shared`), `index.html`, `src/main.tsx`, `src/App.tsx`, `src/styles.css`.
 4. Folder layout: `src/shared/` (status loader, top bar, mascot placeholder), `src/partner/` (partner layout and screens), `src/admin/` (admin layout and screens). `App.tsx` holds the routes: `/admin/*` renders the admin area, `*` renders the partner area.
 5. **Status state.** `src/shared/status.ts` exports one discriminated union, exactly: `{ kind: 'loading' }`, `{ kind: 'coming-soon'; headline: string; subtext: string; supportEmail: string }`, `{ kind: 'live' }`, `{ kind: 'unavailable' }`, and `loadPartnerStatus()` (8 second timeout with `AbortSignal.timeout(8000)`; validates with `platformStatusSchema.safeParse`; any network error, timeout, non-200 or invalid body returns `unavailable`; it never throws). It uses the **partner** texts.
