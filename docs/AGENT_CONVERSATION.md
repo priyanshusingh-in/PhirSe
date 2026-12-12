@@ -203,8 +203,8 @@ The master adds tasks below, newest last.
 
 | | |
 | :-- | :-- |
-| Status | OPEN |
-| Assignee | any worker (the Linux machine with Docker) |
+| Status | REPORTED |
+| Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | none (finishes A-001) |
 | Spec | none; read `apps/api/README.md` ("Run the API locally") and `tests/fullstack/dev-db.mjs` |
 | Owns | `tests/fullstack/dev-db.mjs`, `tests/fullstack/docker-compose.dev.yml`, `apps/api/package.json` (the `dev:db:*` scripts only), `apps/api/README.md`, `docs/LESSONS_LEARNED.md` (rows only) |
@@ -241,14 +241,27 @@ The master adds tasks below, newest last.
 **Do not:** change anything under `apps/api/src`, the schema or migrations, the compose port or password, or `wrangler.jsonc`; add bash-only syntax; edit `docs/PROGRESS.md`; run `pnpm test:db` as part of this (it is already proven) unless you changed something it depends on.
 
 **Worker reply:** (worker fills in)
-- Summary:
-- Files changed (must match `git show --stat`, or "none"):
+- Summary: Followed `apps/api/README.md` literally from a fresh clone of `release/dev` at `bcea4b9`. The master's `tests/fullstack/dev-db.mjs` works on Linux: every test-plan item passed, including the red-then-green prove-it-can-fail check. Two README defects were found and fixed: it never said to install dependencies (a fresh clone has no `node_modules`, so `pnpm dev:db:up` and `pnpm dev` fail immediately), and its `.dev.vars` step used `cp`, which the master's own rule (line 200) bans because package/README steps must work on Windows too. Also added the port-conflict troubleshooting line. No changes to `dev-db.mjs`, the compose file or `package.json` were needed.
+- Files changed (must match `git show --stat`, or "none"): `apps/api/README.md` (install steps, cross-platform `.dev.vars` copy, port-conflict note), `docs/LESSONS_LEARNED.md` (QA-002), `docs/AGENT_CONVERSATION.md` (this reply and status). `tests/fullstack/dev-db.mjs`, `tests/fullstack/docker-compose.dev.yml` and `apps/api/package.json` are unchanged (`git diff` empty for them).
 - Evidence (commands and real output):
-- Tests added, and the red-then-green proof for each:
-- Not run, and why:
-- Needs owner check (Windows or other):
-- Deviations from the task:
-- Questions or follow-ups:
-- Commit:
+  - Docker works through the existing `docker` group (see QA-001): `sg docker -c 'docker --version'` → `Docker version 29.10.2`.
+  - `pnpm dev:db:reset` from nothing (fresh clone, no volume yet) → `Volume phirse_dev_phirse_dev_pgdata Removed`, `Creating`/`Healthy`, then `migrations applied`, `seeded`, `reset-exit=0`.
+  - `pnpm dev:db:up` twice → `up1=0`, `up2=0`, and `docker ps` showed `1 phirse_dev-postgres-1`.
+  - `pnpm dev:db:migrate` on an already-migrated DB → `migrations applied`, `migrate-exit=0`. `pnpm dev:db:seed` again → `seeded`, `seed-exit=0`; `SELECT count(*), max(support_email) FROM platform_config` → `1|dev@example.com`.
+  - Default email after `reset` → `SELECT support_email FROM platform_config` → `dev@example.com`. Override with `export SUPPORT_EMAIL=ops@example.com` then `pnpm dev:db:reset` → `ops@example.com`; unset afterwards (`${SUPPORT_EMAIL:-<unset>}` → `<unset>`).
+  - Marker survives `down`/`up`: `INSERT INTO cities (name) VALUES ('marker')` → `down-exit=0`, `up-exit=0`, marker count `1`.
+  - `reset` wipes: after `pnpm dev:db:reset` → marker count `0`.
+  - Unknown action: `node ../../tests/fullstack/dev-db.mjs bogus` → `usage: node dev-db.mjs up|down|migrate|seed|reset`, `exit=2`.
+  - Port already used: with `port-blocker` holding `127.0.0.1:54329`, `pnpm dev:db:up` → `Bind for 127.0.0.1:54329 failed: port is already allocated`, `[ELIFECYCLE] Command failed with exit code 1`, `up-exit=1`. Removed `port-blocker`; the next `up` recovered (`recover-exit=0`).
+  - End to end: `.dev.vars` from the example, `pnpm dev` → ready in 3s; `curl -s localhost:8787/v1/platform/status` → `{"isLive":false,"comingSoon":{"player":{"headline":"Launching shortly",...},"partner":{"headline":"Partner portal launching soon",...},"supportEmail":"dev@example.com"}}`; `curl -si localhost:8787/v1/play/x` → `HTTP/1.1 503 Service Unavailable` with `{"code":"PLATFORM_NOT_LIVE","message":"PhirSe is launching soon"}`. Server stopped; port 8787 closed.
+  - Red then green: changed the `DATABASE_URL` port in `dev-db.mjs` to `54330` → `pnpm dev:db:migrate` fails with `ECONNREFUSED 127.0.0.1:54330`, `red-exit=1`. `git checkout -- tests/fullstack/dev-db.mjs` → `git diff` lines `0`; re-run → `migrations applied`, `green-exit=0`.
+  - Cleanup: `pnpm dev:db:down` → container and network removed, `down-exit=0`; fresh clone deleted; `docker ps -a` has no `phirse_dev` row; `ps` shows no `wrangler`/`workerd` processes.
+  - Repo checks: `pnpm typecheck` → exit 0; `pnpm lint` → exit 0; `pnpm test` → **25 passed** (4 files).
+- Tests added, and the red-then-green proof for each: none added (the task only asked to prove the master's script). Red-then-green: the port-change above fails at the database connection (`ECONNREFUSED`) and passes again after restoring the file.
+- Not run, and why: `pnpm test:db` (the task says to skip it), Windows (no Windows machine here; the README fixes were made specifically so the steps are Windows-safe). Nothing requiring Cloudflare login or a real Hyperdrive id.
+- Needs owner check (Windows or other): the corrected README still needs a run on the owner's Windows machine, especially the `node -e "...copyFileSync..."` line and `pnpm dev:db:*` under PowerShell/cmd.
+- Deviations from the task: the clone was made over SSH (`git clone git@github.com:priyanshusingh-in/PhirSe.git`) instead of the HTTPS URL in the task, because HTTPS prompted for credentials (`fatal: could not read Username for 'https://github.com'`; the repo is private and only the SSH key is set up here). The content is identical: `git log --oneline -1` → `bcea4b9 ...`, branch `release/dev`.
+- Questions or follow-ups: none blocking. Follow-up for the master: the README now has the install steps, so A-001's "anyone can follow it" claim holds on Linux; the Windows re-check is the only gap left.
+- Commit: `docs: fix local dev README and record dev server shutdown lesson` on `release/dev`.
 
 **Master review:** (master fills in)

@@ -8,29 +8,40 @@ So far: `/health`, `/v1/platform/status`, the Launch Gate, structured errors and
 
 ## Run the API locally
 
-Needs Docker and pnpm 12. Run every command below from `apps/api`.
+Needs Docker and pnpm 12. Run every command below from `apps/api`, except step 1, which visits `packages/shared` and comes back.
 
-1. Start the dev database. It is a `postgres:16-alpine` container on `127.0.0.1:54329` with its data in a named volume, so it survives restarts:
+1. Install dependencies. The API links to the shared package, so install that first, then the API:
+
+   ```sh
+   cd ../../packages/shared
+   pnpm install
+   cd ../../apps/api
+   pnpm install
+   ```
+
+2. Start the dev database. It is a `postgres:16-alpine` container on `127.0.0.1:54329` with its data in a named volume, so it survives restarts:
 
    ```sh
    pnpm dev:db:up
    ```
 
-2. Apply the migrations and seed the bootstrap rows (the platform starts closed; the support email is `dev@example.com`, or set `SUPPORT_EMAIL` first):
+3. Apply the migrations and seed the bootstrap rows (the platform starts closed; the support email is `dev@example.com`, or set `SUPPORT_EMAIL` first):
 
    ```sh
    pnpm dev:db:migrate
    pnpm dev:db:seed
    ```
 
-3. Create the local env file (gitignored) from the example:
+4. Create the local env file (gitignored) from the example:
 
    ```sh
-   cp .dev.vars.example .dev.vars
+   node -e "require('node:fs').copyFileSync('.dev.vars.example', '.dev.vars')"
    ```
 
-4. Start the Worker: `pnpm dev`. It serves `http://localhost:8787` (Wrangler prints the port if it differs). `pnpm dev` reads the database through the `localConnectionString` on the `HYPERDRIVE` binding in `wrangler.jsonc`; its `id` is a placeholder until INF-1 creates the real Hyperdrive config.
+5. Start the Worker: `pnpm dev`. It serves `http://localhost:8787` (Wrangler prints the port if it differs). `pnpm dev` reads the database through the `localConnectionString` on the `HYPERDRIVE` binding in `wrangler.jsonc`; its `id` is a placeholder until INF-1 creates the real Hyperdrive config.
 
 To start over from an empty database, run `pnpm dev:db:reset`. It removes the volume, starts the database again, migrates and seeds it.
 
 Stop the Worker with Ctrl-C. `pnpm dev:db:down` stops the database but keeps its data; `pnpm dev:db:reset` wipes it.
+
+If `pnpm dev:db:up` fails with `port is already allocated`, another program or container is using `127.0.0.1:54329`; stop it and run the command again.
