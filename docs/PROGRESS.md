@@ -10,6 +10,7 @@ Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementat
 - Mark a task `[x]` only when it is verified (typecheck and tests pass, where they exist).
 - Before starting a task, answer any [open question](#open-questions) that lists it.
 - Read [LESSONS_LEARNED.md](LESSONS_LEARNED.md) before writing code.
+- Several agents can work at once through [AGENT_CONVERSATION.md](AGENT_CONVERSATION.md). Only the master agent edits this tracker, after reviewing a worker's reply.
 
 ## 0. Foundation
 

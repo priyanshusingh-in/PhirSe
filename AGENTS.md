@@ -49,6 +49,7 @@ Before marking work done, run `pnpm typecheck && pnpm lint && pnpm test` in ever
 
 ## Workflow
 
+- **Several agents work here at once.** A master agent (the Claude Code session the owner works with) writes tasks in `docs/AGENT_CONVERSATION.md`; worker agents do them and reply in that same file. If you were told to do a task, read that file first and follow its standing rules: stay inside the task's owned paths, never edit `docs/PROGRESS.md`, never guess (set `BLOCKED` and ask), and commit and push only when the task says so.
 - Work from task IDs (`API-*`, `SHR-*`, `PLY-*`, …) in `docs/PROGRESS.md`, which point to spec sections. Answer any open question that lists a task before starting it.
 - Mark a task `[x]` only after its checks pass. Add a row to `docs/LESSONS_LEARNED.md` for every bug, state overlap, security flaw or UX defect found.
 - Default branch is `release/dev`. Promotion is PR-only: `release/dev` → `release/qa` → `release/production`, merged by the repo owner.

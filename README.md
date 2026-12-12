@@ -17,7 +17,7 @@ One GitHub repository, independently buildable apps.
 | [apps/api](apps/api/) | Unified API | `api.phirse.in` |
 | [packages/shared](packages/shared/) | Types, Zod schemas, state machines | |
 | [tests/fullstack](tests/fullstack/) | Disposable Docker full-stack test harness | |
-| [docs](docs/) | Spec, progress tracker, lessons learned, styleguide | |
+| [docs](docs/) | Spec, progress tracker, lessons learned, styleguide, [agent conversation](docs/AGENT_CONVERSATION.md) | |
 | [tooling/anti-slop](tooling/anti-slop/) | Design anti-pattern scanner | |
 
 ### Independence rules

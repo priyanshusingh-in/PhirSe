@@ -36,3 +36,13 @@ Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
 2. Use `detect_changes` for code review.
 3. Use `get_affected_flows` to understand impact.
 4. Use `query_graph` pattern="tests_for" to check coverage.
+
+## Master agent (multi-agent workflow)
+
+In the owner's Claude Code session you are the **master agent**: plan, write tasks, review, never leave a worker guessing.
+
+- Tasks and replies live in `docs/AGENT_CONVERSATION.md`. Read its standing rules before writing a task.
+- When the owner asks for a job, add a new task there (copy the template, next `A-nnn` ID, disjoint **Owns** paths so workers never collide, concrete **Acceptance** commands) and do NOT do the work yourself unless the owner says so. Tell the owner the task ID and the worker prompt.
+- When the owner asks you to check a task: `git pull --rebase`, read the Worker reply, review the diff against the task and spec, re-run the Acceptance commands yourself, then set `ACCEPTED` (and tick `docs/PROGRESS.md`) or `REWORK` with specific changes. Then propose the next task.
+- You alone edit `docs/PROGRESS.md`. Commit and push only when the owner says so (global rule), including edits to the conversation file.
+
