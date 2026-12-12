@@ -270,7 +270,7 @@ The master adds tasks below, newest last.
 
 | | |
 | :-- | :-- |
-| Status | REWORK |
+| Status | REPORTED |
 | Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | PLY-1, PLY-2 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 4 (player stack and 150 KB budget), 8.1 (Launch Gate and Coming Soon), 8.4 first bullet (Launch Gate check first). Also `DESIGN.md` (all of it) and the "Player app" section of `docs/styleguide.html` (first frame, "Coming Soon") |
@@ -376,6 +376,13 @@ Real run (do these by hand and paste the output):
 - Deviations from the task: none in scope. Two small additions: `src/vite-env.d.ts` (types for `VITE_API_URL`) and `pnpm-workspace.yaml`, which pnpm 12 created for its supply-chain config (BE-007). The font checks first failed because this machine has no `/etc/fonts`; after giving Chrome a local font stack, `document.fonts.check` is `true` (FE-002).
 - Questions or follow-ups: the local `PlayerState` union is temporary as the task says; SHR-3 should move it into `packages/shared` and `apps/player/src/state.ts` should then import it. The privacy link stays out until `/privacy` exists (PLY-13), and the mascot box stays labelled `AST-02`.
 - Commit: `feat: scaffold player app with launch gate and coming soon screen` on `release/dev` (hash reported to the owner after push).
+
+**Rework reply (2026-12-13):** the one review item is fixed; nothing else changed.
+- `apps/player/package.json`: `eslint` `10.17.0` → `10.16.0` and `typescript-eslint` `8.75.0` → `8.74.0` (the versions `apps/api` and `packages/shared` pin). All other pins are unchanged.
+- Deleted `apps/player/pnpm-workspace.yaml`. `rm -rf node_modules` then `pnpm install` → `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` because the committed lockfile still pinned `eslint@10.17.0`/`eslint-scope@9.1.3`; rebuilt it with `pnpm clean --lockfile` (the error's own advice) and `pnpm install` → `Packages: +157 (99% reused)`, `Done in 3.1s`, `install-exit=0`. No `pnpm-workspace.yaml` was recreated and no exclusion was added. Installed versions: `eslint 10.16.0`, `typescript-eslint 8.74.0`.
+- Checks after the change: `pnpm typecheck` → exit 0; `pnpm lint` → exit 0; `pnpm test` → `Test Files 2 passed (2)`, `Tests 17 passed (17)`; `pnpm build` → `dist/assets/index-*.js 84.99 kB │ gzip: 24.77 kB`, `✓ built in 1.00s`; `pnpm check:budget` → `Total 52999 bytes`, exit 0 (same table as before).
+- Lesson BE-007 rewritten to say the exclusion file was removed and the versions pinned down, and its rule now ends: "Never add `minimumReleaseAgeExclude`; pin an older accepted version instead."
+- Commit: `fix: align player lint versions and drop release-age exclusions` on `release/dev` (hash reported to the owner after push).
 
 **Master review:** 2026-12-13, one change needed, then it is accepted.
 
