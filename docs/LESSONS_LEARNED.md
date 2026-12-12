@@ -10,6 +10,7 @@ Read this before writing or changing code. Add a row for every bug, state overla
 | BE-002 | Repo, all apps | `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS` for `esbuild` and `workerd` | pnpm 12 does not run dependency install scripts until approved | `pnpm approve-builds esbuild workerd` writes `allowBuilds` to the app's `pnpm-workspace.yaml` | Approve builds by name, one package at a time; never `--all` |
 | BE-003 | Repo, tooling | `code-review-graph install` replaced `.claude/settings.json`, dropping the anti-slop hook | The installer writes its own hooks instead of merging | Merged both hook sets by hand | After any tool edits `.claude/settings.json`, diff it and confirm the anti-slop hook is still there |
 | BE-004 | `apps/api` | `new URL(import.meta.url)` fails typecheck once `node` types are loaded next to `@cloudflare/workers-types` | The two packages declare different global `URL` types | Node-only files use `import.meta.dirname` and `node:path` | Keep URL-based path code out of Node-only files; keep Node-only files (migrations, test helpers, seeds) out of the Worker import graph |
+| BE-005 | `apps/api`, `wrangler.jsonc` | `wrangler deploy --dry-run` rejects a Hyperdrive binding with `"hyperdrive[0]" bindings must have a "id" field` | Wrangler requires an `id` on every Hyperdrive binding, even when `localConnectionString` supplies the local database | Added a clearly fake `phirse-dev-placeholder` id with `TODO(INF-1): replace with the real Hyperdrive id`, plus `localConnectionString` for `pnpm dev` | Keep the placeholder and TODO until INF-1; never commit a real-looking id or a secret in Wrangler config |
 
 ## Frontend, PWA & Canvas (Player Client, Dashboard, UI/UX, State Machines)
 
@@ -30,3 +31,4 @@ Read this before writing or changing code. Add a row for every bug, state overla
 
 | Bug ID | Scope | Symptom | Root Cause | Fix Applied | Permanent Prevention Rule |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| QA-001 | Local dev machine (Linux) | `docker` commands fail with `permission denied while trying to connect to the Docker API at unix:///var/run/docker.sock`, although the user is listed in the `docker` group | The `docker` group was added after the login session started, so the current process lacks that supplementary group | Ran the commands through `sg docker -c '...'`, which needs no root because the membership already exists | After adding a user to `docker`, start a fresh login shell (or use `sg docker`) before running Docker; do not reach for `sudo` |

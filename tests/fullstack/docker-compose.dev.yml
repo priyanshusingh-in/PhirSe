@@ -1,0 +1,21 @@
+# Persistent Postgres for local API development. Started by `pnpm dev:db:up` in apps/api.
+# Data lives in a named volume so it survives `pnpm dev:db:down`; `pnpm dev:db:reset` wipes it.
+name: phirse_dev
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: phirse
+    ports:
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - phirse_dev_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d phirse"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  phirse_dev_pgdata:

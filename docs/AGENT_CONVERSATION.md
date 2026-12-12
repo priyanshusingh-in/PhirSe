@@ -115,8 +115,8 @@ The master adds tasks below, newest last.
 
 | | |
 | :-- | :-- |
-| Status | OPEN |
-| Assignee | any worker (the Linux machine with OpenCode) |
+| Status | REPORTED |
+| Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | none (supports every later task; the master will note it under INF-1) |
 | Spec | 4.1 (Hyperdrive, local runs), 10.1 (disposable test database) |
 | Owns | `apps/api/package.json`, `apps/api/wrangler.jsonc`, `apps/api/.dev.vars.example`, `apps/api/README.md`, `tests/fullstack/docker-compose.dev.yml`, `docs/LESSONS_LEARNED.md` (rows only) |
@@ -144,12 +144,21 @@ The master adds tasks below, newest last.
 **Do not:** create a Cloudflare account or Hyperdrive resource, run `wrangler login` or `wrangler deploy`, change anything under `apps/api/src`, change the database schema or migrations, install anything with root without the owner saying so, or edit `docs/PROGRESS.md`. If the Worker code needs a change for this to work, stop and ask in your reply instead of making it.
 
 **Worker reply:** (worker fills in)
-- Summary:
-- Files changed:
+- Summary: Docker and the dev stack work on this machine. `docker --version` reports `29.10.2`, `docker compose version` reports `v5.8.1`, and `docker run --rm hello-world` printed the standard success message. One environment catch: the user is in the `docker` group in `/etc/group`, but the running shell predates that change, so Docker needed `sg docker -c '...'` (no root; `sudo -n` is not available). `pnpm test:db` passed **13/13** on this machine and removed its container. Added a persistent dev Postgres, the three dev scripts, `.dev.vars.example`, a local Hyperdrive connection and the README section.
+- Files changed: `apps/api/package.json` (three `dev:db:*` scripts), `apps/api/wrangler.jsonc` (`HYPERDRIVE` binding with placeholder id and `localConnectionString`), `apps/api/.dev.vars.example` (new), `apps/api/README.md` ("Run the API locally"), `tests/fullstack/docker-compose.dev.yml` (new), `docs/LESSONS_LEARNED.md` (BE-005, QA-001). No `src/`, schema or migration changes.
 - Checks run and results:
-- Not run, and why:
-- Deviations from the task:
-- Questions or follow-ups:
-- Commit:
+  - `docker --version` → `Docker version 29.10.2`; `docker compose version` → `v5.8.1`; `docker run --rm hello-world` → success.
+  - `pnpm dev:db:reset` from a clean state → volume removed and recreated, container healthy, `migrations applied`, `seeded`.
+  - `pnpm typecheck` → exit 0; `pnpm lint` → exit 0; `pnpm test` → **25 passed** (4 files).
+  - `pnpm test:db` → **13 passed** (2 files); `docker ps -a` afterwards showed no `phirse_qa_*` container.
+  - With the dev DB up/migrated/seeded and `pnpm dev` running on 8787: `GET /health` → `{"ok":true}`; `GET /v1/platform/status` → `{"isLive":false,"comingSoon":{"player":{"headline":"Launching shortly",...},"partner":{"headline":"Partner portal launching soon",...},"supportEmail":"dev@example.com"}}`; `GET /v1/play/anything` → `HTTP/1.1 503 Service Unavailable` with `{"code":"PLATFORM_NOT_LIVE",...}`; `GET /v1/dev/outbox` → `[]`.
+  - After `UPDATE platform_config SET is_platform_live = true` (via `docker exec ... psql`): `/v1/platform/status` → `{"isLive":true}` and `/v1/play/anything` → `HTTP/1.1 404 Not Found` with `NOT_FOUND`. Restored to `false`; status returned `isLive:false` again.
+  - Named volume persistence: after `dev:db:down` then `dev:db:up`, `SELECT count(*) FROM platform_config` returned `1`, so data survives restarts.
+  - `pnpm exec wrangler deploy --dry-run` → exit 0, `Total Upload: 1288.62 KiB / gzip: 221.60 KiB`, binds `env.HYPERDRIVE (phirse-dev-placeholder)` and `env.RATE_LIMITER`.
+  - `git check-ignore` confirms `.dev.vars` and `.wrangler/` are ignored; `git status` shows no `.dev.vars`, `node_modules` or `.wrangler` staged. Dev server and dev database stopped; no containers remain.
+- Not run, and why: a real `wrangler deploy`, `wrangler login` and any Cloudflare/Hyperdrive resource creation, because the task forbids them (INF-1).
+- Deviations from the task: none. Two findings worth knowing: (1) Wrangler refuses a Hyperdrive binding without an `id` (`"hyperdrive[0]" bindings must have a "id" field but got {...}`), so a placeholder id with `TODO(INF-1)` was the simplest working setup; (2) Docker had to run through the existing `docker` group via `sg docker` because the login session is older than the group membership.
+- Questions or follow-ups: replace `phirse-dev-placeholder` with the real Hyperdrive id in INF-1. Other agents on this machine may need a fresh login shell (or `sg docker`) before Docker works; recorded as QA-001. The untracked `.dev.vars` here contains only `DEV_MOCK_MODE=true`.
+- Commit: `feat: add persistent local dev database and Hyperdrive local binding` on `release/dev`.
 
 **Master review:** (master fills in)
