@@ -100,13 +100,17 @@ API-1: Hono app with `/health`, a structured 404 and one error handler (`AppErro
 
 ### F2. Launch Gate and Coming Soon
 
+PLY-1, PLY-2 (task A-003): `apps/player` is Vite, TypeScript and plain DOM. It asks `/v1/platform/status` first and shows one of four screens (`loading`, `coming-soon`, `live`, `unavailable`); the shipped size is 53 KB against the 150 KB budget, checked by `pnpm check:budget`. In dev, Vite proxies `/v1` to the API on port 8787; cross-origin access for the deployed domains (CORS) is still to do with INF-5. The privacy link is left out until PLY-13. The state union in `apps/player/src/state.ts` is temporary until SHR-3.
+
+DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and React Router. `/admin/*` is the Super-Admin area and never calls the gate; every other path is the partner area and shows Coming Soon while not live. The two areas cannot import each other (lint rule), and the `@theme` colour lock is tested. Choosing the area by hostname (`admin.phirse.in`) waits for INF-5.
+
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [x] | API-7 | `platform_config`, gate middleware, `503 PLATFORM_NOT_LIVE`, `/v1/platform/status` | api | API-2, Q8, Q13 | 8.1 |
-| [ ] | PLY-1 | Player scaffold with 150 KB budget check | player | SHR-1, DES-4 | 4 |
-| [ ] | PLY-2 | Coming Soon screen | player | PLY-1, SHR-2, Q13 | 8.1 |
-| [ ] | DSH-1 | Dashboard scaffold, Tailwind `@theme` reset, role-isolated routes | dashboard | SHR-1, DES-4 | 4, 6.2 |
-| [ ] | DSH-2 | Partner "Launching Soon" screen | dashboard | DSH-1 | 8.1 |
+| [x] | PLY-1 | Player scaffold with 150 KB budget check | player | SHR-1, DES-4 | 4 |
+| [x] | PLY-2 | Coming Soon screen | player | PLY-1, SHR-2, Q13 | 8.1 |
+| [x] | DSH-1 | Dashboard scaffold, Tailwind `@theme` reset, role-isolated routes | dashboard | SHR-1, DES-4 | 4, 6.2 |
+| [x] | DSH-2 | Partner "Launching Soon" screen | dashboard | DSH-1 | 8.1 |
 
 ### F3. Super-Admin
 

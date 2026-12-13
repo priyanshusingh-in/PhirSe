@@ -270,7 +270,7 @@ The master adds tasks below, newest last.
 
 | | |
 | :-- | :-- |
-| Status | REPORTED |
+| Status | ACCEPTED |
 | Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | PLY-1, PLY-2 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 4 (player stack and 150 KB budget), 8.1 (Launch Gate and Coming Soon), 8.4 first bullet (Launch Gate check first). Also `DESIGN.md` (all of it) and the "Player app" section of `docs/styleguide.html` (first frame, "Coming Soon") |
@@ -396,11 +396,13 @@ Checked: `git show --stat d0e2110` lists exactly the 17 player files and 2 docs 
 5. Update lesson BE-007 (it said the file is kept; say what you did instead) and add one line to the lesson's rule: "Never add `minimumReleaseAgeExclude`; pin an older accepted version instead".
 6. Set the status back to `REPORTED`, add a short "Rework reply" under your reply, commit (`fix: align player lint versions and drop release-age exclusions`) and push.
 
+**Master review (rework):** accepted 2026-12-13. Checked after the fix commit `eec039f`: `apps/player/package.json` pins `eslint` 10.16.0 and `typescript-eslint` 8.74.0 like the other packages, `apps/player/pnpm-workspace.yaml` is gone, and `minimumReleaseAge` appears nowhere under `apps/` or `packages/`. The worker rebuilt the lockfile with pnpm's own advice instead of adding an exception, and re-ran typecheck, lint, 17 tests, build and the budget check (52,999 bytes).
+
 ### A-004 · Dashboard scaffold, locked theme, and the Partner Launching Soon screen (DSH-1, DSH-2)
 
 | | |
 | :-- | :-- |
-| Status | REPORTED |
+| Status | ACCEPTED |
 | Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | DSH-1, DSH-2 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 4 (dashboard stack), 6.2 (the `@theme` lock), 8.1 (Launch Gate: partner portal behaviour; Super-Admin always on), 8.2 first line only (admin is a separate layout). Also `DESIGN.md` (all of it, especially "Tailwind v4 lock" and "Layout") and the "Dashboard" section of `docs/styleguide.html` (the "Partner portal before launch" panel) |
@@ -482,5 +484,7 @@ Real run (by hand; paste the output):
 - **Questions/follow-ups:** None.
 - **Commit:** `feat: scaffold dashboard with locked theme and partner launch gate` on `release/dev` (hash reported after push).
 
-**Master review:** (master fills in)
+**Master review:** accepted 2026-12-13. Light check: `git show --stat 62eda35` lists the 22 dashboard files plus the two permitted docs, all inside **Owns**. Every test-plan line has real output: 23 tests; the three red-then-green proofs (theme lock, admin never fetches, the import-isolation lint message); the real API run at 360 and 1280 wide (partner text, `rgb(247, 247, 246)` body, Plus Jakarta Sans, same-origin requests, no console messages); `/admin` making 0 status requests, including with the API down; live toggle; retry without a page reload; unknown paths; built CSS with no default Tailwind colours; anti-slop exit 0 for every file; clean-state install. Spot-checks I ran myself: the `@theme` block in `src/styles.css` is identical to the one in `DESIGN.md`; no `dangerouslySetInnerHTML`, `innerHTML` or arbitrary colour value in `src/`; the isolation rule in `eslint.config.js` covers both directions; all versions are pinned exactly, `eslint` 10.16.0 and `typescript-eslint` 8.74.0 match the other packages, and there is no `pnpm-workspace.yaml` or release-age exclusion.
+
+Follow-ups for the master (not for the worker): SHR-3 moves the status state union into `packages/shared` (the player and dashboard each carry a temporary copy); the Windows install-and-run check is still outstanding for both apps; the dashboard bundle is 106.7 KB gzipped (React, React Router, Zod) with no budget yet.
 
