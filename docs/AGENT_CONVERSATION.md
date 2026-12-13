@@ -495,7 +495,7 @@ Follow-ups for the master (not for the worker): SHR-3 moves the status state uni
 
 | | |
 | :-- | :-- |
-| Status | REPORTED |
+| Status | ACCEPTED |
 | Assignee | OpenCode (worker) |
 | Tracker IDs | API-3 (the `create-admin` script), API-8 (part 1 of 2; part 2 is A-006) |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 5.2 (the bullets "Owner and admin passwords" and "Super-Admin sign-in"), section 9.1 (`admins`, `admin_audit_logs`), section 9.3 (the Super-Admin endpoint list). Read `apps/api/src/crypto.ts` and `apps/api/src/db/schema.ts` first. |
@@ -678,6 +678,11 @@ Real run (by hand; paste output), on the worker machine with Docker:
 
 Accepted so far (no change needed): shared contract, migration (the `CREATE EXTENSION` line is first), `passwords.ts`, the cookie flags in `auth.ts`, `routes.ts`, `dev-db.mjs` action, README section, cost 10.
 
+**Master review (rework):** accepted 2026-12-13. Checked after `76f4098`: `git show --stat` lists 5 code files plus the two docs, all inside **Owns**. I ran `pnpm typecheck`, `pnpm lint` and `pnpm test` in `apps/api`: clean, 27 passed. Read `sessions.ts` (Drizzle only, no cast), `create-admin.ts` (no pre-check, `23505` found through the cause chain, plain message) and `create-admin-cli.ts` (one readline interface, muted writable). All six points are answered with real output: the three red-then-green runs, 46 database tests, the clean-state install, the Worker run after the Drizzle rewrite, and the prompt run in a real pty that exposed and fixed the second-interface bug (BE-010). Good catch on BE-011 (the wrong `db.execute()` claim).
+
+Not re-run here (Docker is off): `pnpm test:db`; the worker's counts are accepted. Two follow-ups, both handled in A-006: the CLI trims the password, so a password with leading or trailing spaces would be stored trimmed (A-006 step 0 removes that); and the owner still runs `pnpm dev:db:admin` once on Windows to confirm the prompt hides the password.
+
+
 ---
 
 ### A-006 · Super-Admin sign-in: authenticator code, first-time enrolment, recovery codes, rate limits (API-8 part 2)
@@ -706,6 +711,7 @@ Accepted so far (no change needed): shared contract, migration (the `CREATE EXTE
 - There is no sign-in screen yet (ADM-1 builds it later), so this task is tested with `curl` and Vitest only.
 
 **Steps:**
+0. **Small fix to A-005's script:** in `src/admin/create-admin-cli.ts` remove `.trim()` from the two password answers (and from the piped password lines); keep it for the email. The login route does not trim passwords, so the CLI must not either. Check it in the real run: pipe a password that ends in a space, then show the stored hash verifies the password with the space (use a one-off script or test through `verifyPassword`).
 1. `git pull --rebase origin release/dev`. Confirm A-005 is `ACCEPTED` in this file; if not, stop and set `BLOCKED`. Read A-005's reply and code. Run the baseline: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:db` in `apps/api`; paste the counts.
 2. **Shared contract** (`packages/shared`):
    1. `src/errors.ts`: add `INVALID_CREDENTIALS` (401), `TOTP_REQUIRED` (401), `TOTP_ENROLMENT_REQUIRED` (403), `CONFLICT` (409) and `RATE_LIMITED` (429).

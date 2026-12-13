@@ -71,7 +71,7 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 API-2: all spec 9.1 tables in `apps/api/src/db/schema.ts`, migrations in `apps/api/migrations` (`0001` makes `wallet_ledger`, `consent_audit_logs` and `admin_audit_logs` refuse UPDATE and DELETE). Enum-like columns are text with CHECK constraints. Where the spec lists no values I chose: `tenants.status` is `ACTIVE` or `SUSPENDED`; `wallet_ledger.entry_type` is the five types named in the spec (`CREDIT_TOPUP`, `DEBIT_OTP_OVERAGE`, `DEBIT_CAMPAIGN_HOLD`, `REFUND_FAILED_DELIVERY`, `ADMIN_ADJUSTMENT`); `games.id` is text (`perfect-pour`); `tenant_games.is_enabled` defaults to false. Change them in a new migration if they are wrong.
 
-API-3 (partly done): `pnpm db:seed` creates the closed `platform_config` row and the `perfect-pour` game (needs `SUPPORT_EMAIL`). The `create-admin` script is task A-005 (written, not yet done).
+API-3 (done): `pnpm db:seed` creates the closed `platform_config` row and the `perfect-pour` game (needs `SUPPORT_EMAIL`). The `create-admin` script is done (A-005): `pnpm dev:db:admin` locally, `pnpm admin:create` elsewhere. Owner check pending: the hidden password prompt on Windows.
 
 API-8 (tasks A-005 and A-006, written 2026-12-13): the spec leaves the admin session open, so the owner chose a **server-side session**: random token in an `HttpOnly`, `SameSite=Strict` cookie, only its SHA-256 stored in a new `admin_sessions` table, **8 hours in total and 30 minutes idle**, ended by deleting the row. Login limits (spec gives no numbers): 10 attempts per 15 minutes per email and 20 per IP, one constant. TOTP is written in-house (RFC 6238 test vectors, no dependency); an accepted code cannot be reused (`admins.totp_last_step`); ten recovery codes, stored as SHA-256 hashes. Bcrypt cost stays 10 until the worker's timings and a Neon test say otherwise.
 
@@ -93,7 +93,7 @@ API-1: Hono app with `/health`, a structured 404 and one error handler (`AppErro
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [x] | API-1 | Hono Worker scaffold, `/health`, structured errors | api | SHR-1, SHR-2 | 4 |
 | [x] | API-2 | Drizzle schema, migrations, `CHECK` constraints | api | API-1, Q2, Q8, Q14, Q16 | 9.1 |
-| [~] | API-3 | Bootstrap seed (`perfect-pour`, live = false, no pricing) and one-time `create-admin` script | api | API-2, Q9 | 10.1 |
+| [x] | API-3 | Bootstrap seed (`perfect-pour`, live = false, no pricing) and one-time `create-admin` script | api | API-2, Q9 | 10.1 |
 | [x] | API-4 | Phone HMAC, AES-256-GCM with key versions, password pre-hash, PIN HMAC and OTP HMAC | api | API-1 | 5.2 |
 | [x] | API-5 | Provider interfaces and mocks (WhatsApp, Razorpay, Turnstile, Sarvam), dev outbox | api | API-1 | 10 |
 | [x] | API-6 | Rate limiter (Durable Object counters) | api | API-1, Q4 | 5.4 |
@@ -118,7 +118,7 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-8 | Super-Admin auth with authenticator-app 2FA and recovery codes, RBAC, `admin_audit_logs` | api | API-3, SPK-1, Q3, Q9 | 5.2 |
+| [~] | API-8 | Super-Admin auth with authenticator-app 2FA and recovery codes, RBAC, `admin_audit_logs` | api | API-3, SPK-1, Q3, Q9 | 5.2 |
 | [ ] | API-9 | Platform config and pricing endpoints, activation guard, platform KPIs | api | API-7, API-8 | 8.1, 8.2 |
 | [ ] | API-10 | Encrypted integration secrets and connection tests | api | API-4, API-8 | 5.2, 8.2 |
 | [ ] | API-11 | Game catalog endpoints | api | API-8 | 8.2 |
