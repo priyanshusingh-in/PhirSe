@@ -75,6 +75,8 @@ API-3 (done): `pnpm db:seed` creates the closed `platform_config` row and the `p
 
 ADM-1 (task A-008, written 2026-12-13): two-step sign-in in the dashboard (email and password, then code), first-time authenticator setup with a QR code drawn from the `uqr` 0.1.3 matrix (no dependency of its own), recovery codes shown once, a session check on load and a Sign out button. The password stays in memory only. The Launch Gate and Pricing tabs follow in ADM-2 and ADM-3.
 
+ADM-2 (task A-009, written 2026-12-13): the Launch gate page: status tag, confirmation dialog for the Live switch (written by hand, not the native `<dialog>`), readiness list, Coming Soon text form that sends only changed fields, and seven platform counts. "Go live" is disabled until pricing exists (the server refuses it too).
+
 API-9 (task A-007, written 2026-12-13): five Super-Admin routes: config get and patch (Coming Soon text, support email, live switch), pricing get and post, overview. Pricing is versioned (new row per save, newest is current); the switch to live is refused with 409 `PRICING_NOT_CONFIGURED` until a pricing row exists; every change is audited. The overview counts (tenants by status, players, completed sessions, vouchers, OTPs verified in 30 days) are the master's choice. Sarvam settings and secrets wait for API-10.
 
 API-8 (tasks A-005 and A-006, written 2026-12-13): the spec leaves the admin session open, so the owner chose a **server-side session**: random token in an `HttpOnly`, `SameSite=Strict` cookie, only its SHA-256 stored in a new `admin_sessions` table, **8 hours in total and 30 minutes idle**, ended by deleting the row. Login limits (spec gives no numbers): 10 attempts per 15 minutes per email and 20 per IP, one constant. TOTP is written in-house (RFC 6238 test vectors, no dependency); an accepted code cannot be reused (`admins.totp_last_step`); ten recovery codes, stored as SHA-256 hashes. Done (A-005, A-006). The owner enrolled a real phone authenticator app and signed in with a fresh code (2026-12-13). Trade-offs from the spec: anyone who knows an admin email can lock that admin out for up to 15 minutes by using up the 10 attempts (counting only failures or a Turnstile check could ease it later), and the first enrolment needs only the password, so enrol right after creating the admin. Bcrypt cost stays 10 until the worker's timings and a Neon test say otherwise.
@@ -126,7 +128,7 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 | [x] | API-9 | Platform config and pricing endpoints, activation guard, platform KPIs | api | API-7, API-8 | 8.1, 8.2 |
 | [ ] | API-10 | Encrypted integration secrets and connection tests | api | API-4, API-8 | 5.2, 8.2 |
 | [ ] | API-11 | Game catalog endpoints | api | API-8 | 8.2 |
-| [ ] | ADM-1 | Sidebar layout and admin login | dashboard | DSH-1, API-8 | 8.2 |
+| [x] | ADM-1 | Sidebar layout and admin login | dashboard | DSH-1, API-8 | 8.2 |
 | [ ] | ADM-2 | Tab: Launch Gate and Overview | dashboard | ADM-1, API-9 | 8.2 |
 | [ ] | ADM-3 | Tab: Pricing and Plans | dashboard | ADM-1, API-9 | 8.2 |
 | [ ] | ADM-4 | Tab: AI and Integrations | dashboard | ADM-1, API-10 | 8.2 |
