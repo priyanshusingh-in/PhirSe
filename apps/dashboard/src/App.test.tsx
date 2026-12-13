@@ -306,6 +306,7 @@ describe('admin area', () => {
     expect(await screen.findByRole('navigation', { name: 'Super-Admin' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Super-Admin menu' })).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'Launch gate' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'Pricing' })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(2);
     expect(screen.getAllByText('admin@example.com').length).toBeGreaterThan(0);
   });

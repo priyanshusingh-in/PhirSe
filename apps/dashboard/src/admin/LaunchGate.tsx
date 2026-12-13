@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import {
   adminOverviewSchema,
   adminPlatformConfigSchema,
@@ -8,7 +9,7 @@ import {
 
 import { ComingSoonForm } from './ComingSoonForm';
 import { ConfirmDialog } from './ConfirmDialog';
-import { launchGateErrorText } from './errors';
+import { adminErrorText } from './errors';
 import { useAdminRequest } from './session';
 
 type LoadState =
@@ -97,7 +98,7 @@ export function LaunchGate() {
       await load();
     } catch (error) {
       setDialog(null);
-      setSwitchError(launchGateErrorText(error));
+      setSwitchError(adminErrorText(error));
     } finally {
       setSwitchBusy(false);
     }
@@ -175,7 +176,12 @@ export function LaunchGate() {
                   Go live
                 </button>
                 {!pricingConfigured && (
-                  <p className="mt-2 text-sm text-ink-muted">Set pricing before going live.</p>
+                  <Link
+                    className="mt-2 inline-block text-sm font-semibold text-brand hover:text-brand-hover"
+                    to="/admin/pricing"
+                  >
+                    Set pricing before going live.
+                  </Link>
                 )}
               </>
             )}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, Outlet } from 'react-router';
+import { NavLink, Outlet } from 'react-router';
 
 import { TopBar } from '../shared/TopBar';
 import { useAdminSession } from './session';
@@ -47,9 +47,14 @@ function AdminLinks() {
   return (
     <ul className="flex flex-col gap-1">
       <li>
-        <Link aria-current="page" className={navLinkClass} to="/admin">
+        <NavLink end className={navLinkClass} to="/admin">
           Launch gate
-        </Link>
+        </NavLink>
+      </li>
+      <li>
+        <NavLink className={navLinkClass} to="/admin/pricing">
+          Pricing
+        </NavLink>
       </li>
     </ul>
   );

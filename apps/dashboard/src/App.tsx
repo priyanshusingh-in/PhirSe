@@ -3,6 +3,7 @@ import { Navigate, Outlet, Route, Routes } from 'react-router';
 
 import { AdminLayout } from './admin/AdminLayout';
 import { LaunchGate } from './admin/LaunchGate';
+import { Pricing } from './admin/Pricing';
 import { SignIn } from './admin/SignIn';
 import { AdminSessionProvider, useAdminSession } from './admin/session';
 import { PartnerArea } from './partner/PartnerArea';
@@ -66,6 +67,7 @@ export function App() {
         <Route element={<SignIn />} path="sign-in" />
         <Route element={<RequireAdmin />}>
           <Route element={<LaunchGate />} index />
+          <Route element={<Pricing />} path="pricing" />
           <Route element={<LaunchGate />} path="*" />
         </Route>
       </Route>

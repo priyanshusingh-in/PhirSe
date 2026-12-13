@@ -227,7 +227,8 @@ describe('LaunchGate ready states', () => {
     ).toBeTruthy();
     const goLive = screen.getByRole<HTMLButtonElement>('button', { name: 'Go live' });
     expect(goLive.disabled).toBe(true);
-    expect(screen.getByText('Set pricing before going live.')).toBeTruthy();
+    const hintLink = screen.getByRole('link', { name: 'Set pricing before going live.' });
+    expect(hintLink.getAttribute('href')).toBe('/admin/pricing');
     expect(screen.getByText('Not set')).toBeTruthy();
     expect(screen.getByText('None yet')).toBeTruthy();
     for (const [label, value] of [

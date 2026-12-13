@@ -1,7 +1,7 @@
 import { AdminApiError } from './api';
 
-/** Map an API failure on the Launch gate page to the exact copy. Server messages are never rendered. */
-export function launchGateErrorText(error: unknown): string {
+/** Map an admin API failure to the exact copy. Server messages are never rendered. */
+export function adminErrorText(error: unknown): string {
   if (error instanceof AdminApiError) {
     switch (error.code) {
       case 'PRICING_NOT_CONFIGURED':

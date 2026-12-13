@@ -5,7 +5,7 @@ import {
   type AdminPlatformConfig,
 } from '@phirse/shared';
 
-import { launchGateErrorText } from './errors';
+import { adminErrorText } from './errors';
 import { useAdminRequest } from './session';
 
 interface ComingSoonFormProps {
@@ -87,7 +87,7 @@ export function ComingSoonForm({ config, onSaved }: ComingSoonFormProps) {
       setSaved(true);
       onSaved();
     } catch (error_) {
-      setError(launchGateErrorText(error_));
+      setError(adminErrorText(error_));
     } finally {
       setBusy(false);
     }
