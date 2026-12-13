@@ -689,7 +689,7 @@ Not re-run here (Docker is off): `pnpm test:db`; the worker's counts are accepte
 
 | | |
 | :-- | :-- |
-| Status | REPORTED |
+| Status | ACCEPTED |
 | Assignee | OpenCode (worker) |
 | Tracker IDs | API-8 (completes it) |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 5.2 (bullet "Super-Admin sign-in", and the encryption bullets), section 9.1 (`admins`), section 9.3. Read A-005's code in `apps/api/src/admin/` first. |
@@ -818,5 +818,107 @@ Real run (by hand; paste output; start everything fresh with `pnpm dev:db:reset`
 - **Deviations:** no functional deviation. Secret, cookie, recovery-code and TOTP-code values were redacted from this committed evidence to avoid storing live authentication material in the repo.
 - **Questions or follow-ups:** none blocking.
 - **Commit:** `feat: add Super-Admin TOTP sign-in and rate limits` on `release/dev` (hash reported in the worker's final response).
+
+**Master review:** accepted 2026-12-13. Light check: `git show --stat 7b924b8` lists 30 files, all inside **Owns** except `apps/api/src/providers/mock.test.ts`, which step 6.4 required (its `createApp` call needed the new `hit` dependency); fine. I ran `pnpm typecheck`, `pnpm lint` and `pnpm test` in `apps/api` (clean, 68 passed) and `pnpm test` in `packages/shared` (17 passed), matching your counts. I read `routes.ts`, `totp.ts`, `recovery-codes.ts`, `limits.ts` and the `crypto.ts` additions. Checked against the task: the limiter runs before body validation and counts both keys every time; all three credential failures share one message; an unknown email still hashes; the TOTP step and recovery-code updates are single atomic statements (and you proved both with red-then-green: replay, concurrency, same-message); the secret is stored encrypted as `<version>.<iv>.<ciphertext>`; audit payloads hold only a reason; `Retry-After` is set; cookies are `Secure` unless mock mode. Evidence is real: RFC vectors pass, independent Python and TypeScript agree, ten 401s then a 429 with `Retry-After=896` through the real Durable Object, audit rows listed, `Secure` cookie with mock mode off, dry-run 228.56 KiB gzipped. Not re-run here (Docker is off): `pnpm test:db` (58, accepted from your output). Redacting the live secret and codes from the committed evidence is the right call.
+
+Known trade-offs from the spec, not defects (recorded in `docs/PROGRESS.md`): anyone who knows an admin email can use up its 10 attempts and lock that admin out for up to 15 minutes; and the first enrolment needs only the password, so the owner must enrol the authenticator right after creating the admin. Still open: the owner types the secret into a real authenticator app once.
+
+---
+
+### A-007 · Super-Admin platform endpoints: Launch Gate switch, Coming Soon text, pricing versions, overview (API-9)
+
+| | |
+| :-- | :-- |
+| Status | OPEN |
+| Assignee | any worker |
+| Tracker IDs | API-9 |
+| Spec | `docs/phirse_claude_code_implementation_plan.md`: section 8.1 (the whole of it, especially "Hard Activation Guard"), section 8.2 items 1 and 2, section 9.1 (`platform_config`, `platform_pricing`, `platform_secrets`), section 9.3 (Super-Admin endpoint list), section 10 line "Launch Gate Lock Test". Read `apps/api/src/admin/routes.ts`, `apps/api/src/platform.ts` and the `platformConfig` and `platformPricing` tables in `apps/api/src/db/schema.ts` first. |
+| Owns | `apps/api/src/admin/**` (new files named below, plus the one-line mount in `routes.ts`), `apps/api/README.md`, `packages/shared/src/errors.ts`, `packages/shared/src/admin-platform.ts` (new), `packages/shared/src/index.ts`, `packages/shared/src/contracts.test.ts`, `docs/LESSONS_LEARNED.md` (append only) |
+| Commit and push | yes |
+
+**Goal:** a signed-in Super-Admin can read and edit the Coming Soon text and support email, switch the platform live or closed, record pricing as new versions, and read a small overview (is pricing set, which secrets exist, a few counts). The server refuses to switch the platform live until pricing exists. Every change is written to `admin_audit_logs`. No database migration is needed: the tables already exist.
+
+**Context (decisions already made; do not change them):**
+- Spec 8.1: the platform starts closed. The switch to live must be **refused** when there is no pricing row. The database already refuses a pricing row with any zero or negative value (check constraint `platform_pricing_positive`), so "valid, non-zero" means "a pricing row exists".
+- Pricing is **versioned, never edited**: each save inserts a new `platform_pricing` row. The **current** pricing is the newest row (`created_at` descending, then `id` descending). Nothing is ever updated or deleted in that table. `active_from` keeps its default (now); do not accept it from the client.
+- There is one admin role. Every route below needs a signed-in admin: use `requireAdmin(deps)` from `src/admin/auth.ts` on each route, exactly as `GET /auth/me` does. A request with no valid session is `401 UNAUTHENTICATED`.
+- The Sarvam settings columns of `platform_config` (`sarvam_*`) and `platform_secrets` belong to the later task API-10. This task must not read or write the Sarvam columns, except that the overview lists which secret **names** exist (never values).
+- Money is stored as whole paise (integers); no decimals anywhere.
+- Spec 9.3 names these routes: `GET/PATCH /v1/admin/platform/config` and `GET/POST /v1/admin/pricing`. The overview route `GET /v1/admin/overview` is the master's addition for the "readiness checklist and KPIs" in spec 8.2 item 1. The set of counts below is the master's choice; it is small on purpose.
+- The Launch Gate itself (`/v1/platform/status`, the 503 on `/v1/play/*` and `/v1/owner/*`) already works and reads `platform_config`; do not change `app.ts` or `platform.ts`. Your tests prove that flipping the switch through the new route changes what they return.
+- Drizzle: `db.transaction(async (tx) => ...)`, `tx.select(...).from(...).for('update')` for a row lock, `tx.update`, `tx.insert(...).returning(...)`. Use the query builder, not raw SQL, except for the count queries if the builder makes them clumsy (then use Drizzle's `sql` tag with bind parameters; do not cast the client).
+- Hono is 4.13.23, zod is 4.x (in `packages/shared`). Use `z.strictObject` for request bodies so unknown keys are rejected. Parse request bodies with the shared schema's `safeParse`; failure is `VALIDATION_ERROR` (400), also for a body that is not JSON (see `jsonBody` in `routes.ts` for the pattern, but these routes have no rate limit, so write a small local helper rather than reusing it).
+
+**Steps:**
+1. `git pull --rebase origin release/dev`. Read the files named in **Spec**. Run the baseline in `apps/api` (`pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:db`) and in `packages/shared` (`pnpm test`); paste the counts.
+2. **Shared contract** (`packages/shared`):
+   1. `src/errors.ts`: add `PRICING_NOT_CONFIGURED` with status `409`. Nothing else.
+   2. New `src/admin-platform.ts`, exported from `src/index.ts`:
+      - `SECRET_NAMES` is **not** exported from shared today; do not import from the API. For the overview use `z.array(z.string())` for secret names.
+      - `adminPlatformConfigSchema` (response): `{ isPlatformLive: boolean, playerComingSoonHeadline: string, playerComingSoonSubtext: string, partnerComingSoonHeadline: string, partnerComingSoonSubtext: string, supportEmail: string, updatedAt: string, updatedByAdminId: string | null }`.
+      - `adminPlatformConfigPatchSchema` (request): a `z.strictObject` with all of these **optional**: `isPlatformLive` boolean; the two headlines (trimmed, 1 to 80 characters); the two subtexts (trimmed, 1 to 240 characters); `supportEmail` (trimmed, valid email, at most 254 characters). It must also reject an **empty object** (at least one key is required).
+      - `pricingInputSchema` (request): a `z.strictObject` with `basePlanPaise`, `proPlanPaise`, `baseOtpQuota`, `proOtpQuota`, `otpOveragePaise`, `whatsappMarketingPaise`, each an **integer from 1 to 2000000000** (the top of a Postgres `integer`, so a typo is a clean 400 and not a database error).
+      - `pricingVersionSchema` (response): the six numbers above plus `id` (uuid), `configuredByAdminId` (uuid), `activeFrom` (string).
+      - `pricingListResponseSchema` = `{ versions: pricingVersionSchema[] }`.
+      - `adminOverviewSchema` (response): `{ isPlatformLive: boolean, readiness: { pricingConfigured: boolean, secretsConfigured: string[] }, kpis: { activeTenants: number, suspendedTenants: number, players: number, gameSessionsCompleted: number, vouchersIssued: number, vouchersRedeemed: number, otpVerifiedLast30Days: number } }` (counts are non-negative integers).
+   3. `src/contracts.test.ts`: tests that `PRICING_NOT_CONFIGURED` maps to 409; the patch schema accepts each single field alone and all together, rejects `{}`, an unknown key, an empty headline, an 81-character headline, a 241-character subtext, an invalid email, and a non-boolean `isPlatformLive`, and trims whitespace; the pricing schema accepts the six values, rejects each field being `0`, `-1`, `1.5`, `2000000001`, a string, and a missing field, and rejects an unknown key; each response schema accepts a valid body and rejects a missing field.
+3. **Data functions** `apps/api/src/admin/platform-admin.ts` (a plain module of functions that take a `Db` or a transaction; no Hono imports):
+   1. `getPlatformConfig(db)`: the singleton row mapped to the response shape (dates as ISO strings). If there is no row, throw `new AppError('NOT_FOUND', 'Platform config is not set up; run the seed')`.
+   2. `updatePlatformConfig(db, adminId, patch)`: in **one transaction**: select the config row `for('update')` (no row → the same `NOT_FOUND`); work out which fields actually change (compare with the current values); if **nothing** changes, return the current config and write nothing (no audit row, `updated_at` unchanged). Otherwise, if `isPlatformLive` is changing to `true`, look up the current pricing (newest `platform_pricing` row) and if there is none throw `new AppError('PRICING_NOT_CONFIGURED', 'Set pricing before going live')` (nothing is written). Then update the changed columns, set `updated_by_admin_id` to the admin and `updated_at` to now, and write audit rows in the same transaction: one `PLATFORM_CONFIG_UPDATED` row if any text or email field changed (payload `{ changes: { <field>: { from, to } } }` for those fields only), and one `PLATFORM_LIVE_ENABLED` or `PLATFORM_LIVE_DISABLED` row (payload `{}`) if the switch changed. `target_id` is `platform_config` for all of them. Use `writeAudit` from `src/admin/audit.ts`. Return the updated config.
+   3. `listPricing(db)`: the newest 50 `platform_pricing` rows, newest first, mapped to the response shape.
+   4. `addPricing(db, adminId, input)`: in one transaction insert the row (`configuredByAdminId` = the admin) and write audit `PLATFORM_PRICING_SET` with `target_id` = the new row's id and payload = the six values. Return the new version.
+   5. `getOverview(db)`: `isPlatformLive` (a missing config row counts as false), `pricingConfigured` (any pricing row exists), `secretsConfigured` (the `key_name` values in `platform_secrets`, sorted), and the counts: `activeTenants` and `suspendedTenants` (`tenants.status` is `ACTIVE` or `SUSPENDED`), `players` (rows with `erased_at` null), `gameSessionsCompleted` (`game_sessions.status = 'COMPLETED'`), `vouchersIssued` (all `vouchers` rows), `vouchersRedeemed` (`status = 'REDEEMED'`), `otpVerifiedLast30Days` (`otp_verifications` with `verified_at` not null and `verified_at >= now() - interval '30 days'`). Counts must come back as JavaScript numbers (Postgres returns `count` as a string; convert it).
+4. **Routes** `apps/api/src/admin/platform-admin-routes.ts` exporting `platformAdminRoutes(deps)` (a Hono sub-app typed like `adminRoutes`), and in `src/admin/routes.ts` mount it with one line: `app.route('/', platformAdminRoutes(deps))` (the sub-app's paths start with `/platform/config`, `/pricing` and `/overview`). Every route uses `requireAdmin(deps)`. The database comes from `deps.openDb(c.env)` and the admin id from `c.get('admin').id`.
+   - `GET /platform/config` → `200` config.
+   - `PATCH /platform/config` → parse with `adminPlatformConfigPatchSchema`, call `updatePlatformConfig`, `200` with the updated config.
+   - `GET /pricing` → `200 { versions }`.
+   - `POST /pricing` → parse with `pricingInputSchema`, `addPricing`, `201` with the new version.
+   - `GET /overview` → `200` overview.
+5. **Docs** (`apps/api/README.md`): a short section "Super-Admin platform endpoints" listing the five routes with a one-line description and the one rule that matters: going live needs a pricing version first (`409 PRICING_NOT_CONFIGURED`). No curl walk-through needed.
+6. Run the whole test plan. Fix what fails. Add a row to `docs/LESSONS_LEARNED.md` for anything surprising.
+
+**Test plan:**
+Automated, no Docker (`pnpm test`): the shared contract tests from step 2.3 (in `packages/shared`).
+
+Automated, with Docker (`pnpm test:db`; put them in `src/admin/platform-admin.db.test.ts`, with `createTestDatabase()`, a real admin and a session made with `createAdmin` and `createSession` like `admin.db.test.ts`, and `seed(client, 'help@test.in')` so the platform is closed; use `createApp({ openDb, hit })` with a `hit` that always allows):
+- [ ] Auth: each of the five routes (`GET` and `PATCH /v1/admin/platform/config`, `GET` and `POST /v1/admin/pricing`, `GET /v1/admin/overview`) with no cookie, with a garbage cookie, and with an expired session returns `401` with code `UNAUTHENTICATED` (parse with `errorBodySchema`), and changes nothing in the database (compare row counts and the config row before and after).
+- [ ] `GET /platform/config` on the seeded platform: `200`, parses with `adminPlatformConfigSchema`, `isPlatformLive` is `false`, support email is `help@test.in`, `updatedByAdminId` is `null`. With the config row deleted (use a fresh test database without the seed): `404 NOT_FOUND`.
+- [ ] `PATCH` text: set both headlines, both subtexts and the support email in one request (include surrounding spaces) → `200` with the trimmed values, `updatedByAdminId` is the admin, `updatedAt` is later than before; **then** `GET /v1/platform/status` returns exactly those texts under `comingSoon` (player and partner not mixed up), and one `PLATFORM_CONFIG_UPDATED` audit row exists whose payload lists each changed field with `from` and `to`.
+- [ ] `PATCH` only one field leaves the others untouched. `PATCH` the same value again: `200`, **no** new audit row and `updated_at` unchanged. `PATCH {}`, an unknown key, an 81-character headline, an invalid email, `isPlatformLive: "yes"` and a body that is not JSON each give `400 VALIDATION_ERROR` and change nothing.
+- [ ] Text safety: a headline of `<img src=x onerror=alert(1)>` is stored and returned exactly as typed (plain text), including in `/v1/platform/status`.
+- [ ] **Activation guard:** with no pricing row, `PATCH { isPlatformLive: true }` → `409` with code `PRICING_NOT_CONFIGURED`; `is_platform_live` is still `false`; no audit row was written; `/v1/platform/status` still says not live. Also a combined `PATCH { isPlatformLive: true, playerComingSoonHeadline: "X" }` is refused **as a whole**: the headline did not change either.
+- [ ] Pricing: `POST /pricing` with valid values → `201`, parses with `pricingVersionSchema`, `configuredByAdminId` is the admin; a second `POST` makes a second row (the first row is **unchanged**, proved by reading it back); `GET /pricing` returns both, newest first, with the second one first; a `PLATFORM_PRICING_SET` audit row exists for each with the values in the payload. Each of these bodies gives `400 VALIDATION_ERROR` and inserts nothing: a zero in each of the six fields (six cases), a negative number, `1.5`, `2000000001`, a string number, a missing field, an unknown key.
+- [ ] Going live: after a pricing row exists, `PATCH { isPlatformLive: true }` → `200` with `isPlatformLive: true`; `GET /v1/platform/status` is exactly `{ "isLive": true }`; a throwaway `GET /v1/play/ping` route (register one on the app like `platform.db.test.ts` does) now returns `200` instead of `503`; one `PLATFORM_LIVE_ENABLED` audit row exists. Then `PATCH { isPlatformLive: false }` → the status is not live again and the throwaway route is `503` again; one `PLATFORM_LIVE_DISABLED` audit row exists. The admin routes keep working throughout (closed or live).
+- [ ] Concurrency: with pricing set, two `PATCH { isPlatformLive: true }` requests sent together (`Promise.all`, two separate database connections) both return `200` and exactly **one** `PLATFORM_LIVE_ENABLED` audit row exists. Two `POST /pricing` requests together both return `201` and `GET /pricing` shows both.
+- [ ] Overview: on the seeded empty platform: `200`, parses with `adminOverviewSchema`, `pricingConfigured` is `false`, `secretsConfigured` is `[]`, every count is `0`. Then insert directly with SQL: one pricing row, two tenants (one `ACTIVE`, one `SUSPENDED`), a secret row named `SARVAM_API_KEY` (any text values), two players (one with `erased_at` set), and check the counts: `pricingConfigured` true, `secretsConfigured` is `["SARVAM_API_KEY"]`, `activeTenants` 1, `suspendedTenants` 1, `players` 1. (Insert enough related rows for the other counts so they show a non-zero value too: one completed game session, two vouchers one of them `REDEEMED`, one verified OTP row from today and one from 40 days ago, which must **not** be counted.) The response contains no secret value or hint.
+- [ ] Red-then-green: (1) temporarily remove the pricing check in `updatePlatformConfig`, confirm the guard test fails, restore. (2) Temporarily remove the `for('update')` row lock, confirm the concurrency test fails or, if it still passes, say so honestly and explain why (the audit-row check should then be the thing that decides), restore. (3) Temporarily make `addPricing` update the newest row instead of inserting, confirm the "first row unchanged" test fails, restore. Report all three.
+
+Real run (by hand; paste output): on the worker machine with Docker.
+- [ ] `pnpm dev:db:reset`, copy `.dev.vars.example` to `.dev.vars`, create the admin as in the README, start `pnpm dev` in the background. Make a session by hand as in A-005's real run (insert into `admin_sessions` with `encode(digest('manual-test-token','sha256'),'hex')`), and use `-H "Cookie: phirse_admin=manual-test-token"`.
+- [ ] Without the cookie, `curl -i` each of the five routes: `401` each (paste the status lines).
+- [ ] `GET /v1/admin/platform/config`, then `PATCH` the player headline to `Opening soon`, then `curl /v1/platform/status` shows the new headline.
+- [ ] `PATCH {"isPlatformLive":true}` → `409` with `PRICING_NOT_CONFIGURED`; `/v1/platform/status` still not live.
+- [ ] `POST /v1/admin/pricing` with `{"basePlanPaise":99900,"proPlanPaise":199900,"baseOtpQuota":500,"proOtpQuota":2000,"otpOveragePaise":150,"whatsappMarketingPaise":80}` → `201`. (Test numbers only; real prices are the owner's decision.) `GET /v1/admin/pricing` shows it.
+- [ ] `PATCH {"isPlatformLive":true}` → `200`; `/v1/platform/status` is `{"isLive":true}`; then `PATCH {"isPlatformLive":false}` → not live again.
+- [ ] `GET /v1/admin/overview` → the JSON.
+- [ ] `psql`: `select action, target_id, payload_json from admin_audit_logs order by created_at;` shows the rows in order (`ADMIN_CREATED`, `PLATFORM_CONFIG_UPDATED`, `PLATFORM_PRICING_SET`, `PLATFORM_LIVE_ENABLED`, `PLATFORM_LIVE_DISABLED`).
+- [ ] Stop everything you started, then `pnpm exec wrangler deploy --dry-run` succeeds (paste the last lines with the gzip size).
+- [ ] From a clean state: delete `apps/api/node_modules`, `pnpm install`, then `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:db` pass; same in `packages/shared`.
+- [ ] `git status` shows no `.dev.vars`, `.wrangler`, `node_modules` or scratch files staged.
+
+**Evidence to paste in your reply:** the last lines of every gate command with counts (API and shared); every real-run command with its real output; the three red-then-green results; the audit rows from `psql`; `git show --stat`.
+
+**Do not:** edit `app.ts`, `platform.ts`, the schema or add a migration; touch the Sarvam columns or write to `platform_secrets`; accept `activeFrom` or an id from the client; update or delete pricing rows; add an "undo", a confirmation flag, a role or any other option; add a dependency; use `minimumReleaseAgeExclude`; weaken a test to make it pass; cast the Drizzle client to `unknown`.
+
+**Worker reply:** (worker fills in)
+- Summary:
+- Files changed (must match `git show --stat`):
+- Evidence (commands and real output):
+- Tests added, and the red-then-green proof for each:
+- Not run, and why:
+- Needs owner check (Windows or other):
+- Deviations from the task:
+- Questions or follow-ups:
+- Commit:
 
 **Master review:** (master fills in)
