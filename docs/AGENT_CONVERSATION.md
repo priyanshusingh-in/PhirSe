@@ -829,8 +829,8 @@ Known trade-offs from the spec, not defects (recorded in `docs/PROGRESS.md`): an
 
 | | |
 | :-- | :-- |
-| Status | OPEN |
-| Assignee | any worker |
+| Status | REPORTED |
+| Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | API-9 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 8.1 (the whole of it, especially "Hard Activation Guard"), section 8.2 items 1 and 2, section 9.1 (`platform_config`, `platform_pricing`, `platform_secrets`), section 9.3 (Super-Admin endpoint list), section 10 line "Launch Gate Lock Test". Read `apps/api/src/admin/routes.ts`, `apps/api/src/platform.ts` and the `platformConfig` and `platformPricing` tables in `apps/api/src/db/schema.ts` first. |
 | Owns | `apps/api/src/admin/**` (new files named below, plus the one-line mount in `routes.ts`), `apps/api/README.md`, `packages/shared/src/errors.ts`, `packages/shared/src/admin-platform.ts` (new), `packages/shared/src/index.ts`, `packages/shared/src/contracts.test.ts`, `docs/LESSONS_LEARNED.md` (append only) |
@@ -911,14 +911,32 @@ Real run (by hand; paste output): on the worker machine with Docker.
 **Do not:** edit `app.ts`, `platform.ts`, the schema or add a migration; touch the Sarvam columns or write to `platform_secrets`; accept `activeFrom` or an id from the client; update or delete pricing rows; add an "undo", a confirmation flag, a role or any other option; add a dependency; use `minimumReleaseAgeExclude`; weaken a test to make it pass; cast the Drizzle client to `unknown`.
 
 **Worker reply:** (worker fills in)
-- Summary:
-- Files changed (must match `git show --stat`):
+- Summary: Implemented API-9. A signed-in Super-Admin can now `GET/PATCH /v1/admin/platform/config` (Launch Gate switch, both Coming Soon texts, support email; no-op patches write nothing; going live is refused with `409 PRICING_NOT_CONFIGURED` until a pricing row exists, and a combined patch is refused as a whole), `GET/POST /v1/admin/pricing` (append-only versioned rows, `201` on create, newest-50 list), and `GET /v1/admin/overview` (readiness incl. secret **names** only, plus seven KPI counts returned as numbers). All changes are written to `admin_audit_logs` inside the same transaction (`PLATFORM_CONFIG_UPDATED` with per-field from/to, `PLATFORM_LIVE_ENABLED`/`PLATFORM_LIVE_DISABLED`, `PLATFORM_PRICING_SET` with the six values). All five routes sit behind `requireAdmin`. No migration was needed; `app.ts` and `platform.ts` are untouched.
+- Files changed (must match `git show --stat`): `packages/shared/src/{errors.ts,admin-platform.ts (new),index.ts,contracts.test.ts}`, `apps/api/src/admin/{audit.ts,platform-admin.ts (new),platform-admin-routes.ts (new),platform-admin.db.test.ts (new),routes.ts}`, `apps/api/README.md`, `docs/LESSONS_LEARNED.md` (BE-013), `docs/AGENT_CONVERSATION.md` (this reply and status).
 - Evidence (commands and real output):
+  - Baseline before changes: `apps/api` typecheck/lint exit 0, `pnpm test` **68 passed** (7 files), `sg docker -c 'pnpm test:db'` **58 passed** (4 files); `packages/shared` `pnpm test` **17 passed**.
+  - After changes, from a clean state (`rm -rf apps/api/node_modules packages/shared/node_modules`, `pnpm install` in both, `node_modules/@phirse/shared -> ../../../../packages/shared` symlink confirmed): `packages/shared` typecheck/lint exit 0, `pnpm test` **24 passed (1 file)**; `apps/api` typecheck/lint exit 0, `pnpm test` **68 passed (7 files)**, `sg docker -c 'pnpm test:db'` **76 passed (5 files)**; `pnpm exec wrangler deploy --dry-run` → exit 0, `Total Upload: 1327.62 KiB / gzip: 230.92 KiB`.
+  - Real run (`sg docker -c 'pnpm dev:db:reset'` → `migrations applied`, `seeded`; `printf 'admin@example.com\nCorrect-horse-battery-1\nCorrect-horse-battery-1\n' | pnpm dev:db:admin` → `Created admin admin@example.com (e6dea27c-...)`, exit 0; `pnpm dev` on 8787; manual session row via `insert into admin_sessions ... encode(digest('manual-test-token','sha256'),'hex') ...`):
+    - Without the cookie, all five routes: `GET /v1/admin/platform/config -> 401`, `PATCH .../config -> 401`, `GET .../pricing -> 401`, `POST .../pricing -> 401`, `GET .../overview -> 401`.
+    - `GET /v1/admin/platform/config` with cookie → `200` `{"isPlatformLive":false,...,"supportEmail":"dev@example.com","updatedAt":"2026-12-13T08:51:10.217Z","updatedByAdminId":null}`.
+    - `PATCH {"playerComingSoonHeadline":"Opening soon"}` → `200` with `updatedByAdminId` set and a later `updatedAt`; `GET /v1/platform/status` then shows `"player":{"headline":"Opening soon",...}`.
+    - `PATCH {"isPlatformLive":true}` before pricing → `409 {"code":"PRICING_NOT_CONFIGURED","message":"Set pricing before going live"}`; `/v1/platform/status` still `isLive:false`.
+    - `POST /v1/admin/pricing` with the six test values → `201` with the new row (`"id":"bca86cae-..."`); `GET /v1/admin/pricing` → `{"versions":[{...}]}`.
+    - `PATCH {"isPlatformLive":true}` → `200`; `/v1/platform/status` → exactly `{"isLive":true}`; `/v1/play/anything` → `404` (gate open). `PATCH {"isPlatformLive":false}` → `200`; status `isLive:false` again, `/v1/play/anything` → `503`.
+    - `GET /v1/admin/overview` → `{"isPlatformLive":false,"readiness":{"pricingConfigured":true,"secretsConfigured":[]},"kpis":{"activeTenants":0,...,"otpVerifiedLast30Days":0}}`.
+    - `psql select action, target_id, payload_json from admin_audit_logs order by created_at` → `ADMIN_CREATED | <admin uuid> | {"via":"cli"}`, `PLATFORM_CONFIG_UPDATED | platform_config | {"changes":{"playerComingSoonHeadline":{"to":"Opening soon","from":"Launching shortly"}}}`, `PLATFORM_PRICING_SET | bca86cae-... | {six values}`, `PLATFORM_LIVE_ENABLED | platform_config | {}`, `PLATFORM_LIVE_DISABLED | platform_config | {}` (5 rows).
+    - Cleanup: dev server stopped (`port 8787 closed`, 0 `wrangler[.]js`/`workerd` processes), dev DB stopped with `pnpm dev:db:down`.
 - Tests added, and the red-then-green proof for each:
-- Not run, and why:
-- Needs owner check (Windows or other):
-- Deviations from the task:
-- Questions or follow-ups:
+  - `packages/shared/src/contracts.test.ts`: `PRICING_NOT_CONFIGURED`→409; patch schema accepts each field alone and all together and trims, rejects `{}`, unknown key, empty/81-char headline, 241-char subtext, invalid email, non-boolean switch; pricing schema accepts the six values and rejects `0`, `-1`, `1.5`, `2000000001`, string, missing field, unknown key for each field; each response schema accepts a valid body and rejects a missing field. (7 new tests; shared went 17 → 24.)
+  - `apps/api/src/admin/platform-admin.db.test.ts` (new, 18 tests, real throwaway Postgres): auth on all five routes (no/garbage/expired cookie → 401 `UNAUTHENTICATED`, DB row counts and `updated_at` unchanged); GET config seeded and 404 without a config row; PATCH all fields trimmed + audit payload + `/v1/platform/status` texts; single-field patch; no-op patch writes nothing; seven invalid bodies → 400 and nothing changes; HTML-looking headline stored and returned verbatim incl. in `/v1/platform/status`; activation guard 409 with nothing written, combined patch refused as a whole; pricing 201/audit/second version leaves first row unchanged/list newest first/nine invalid bodies insert nothing; going live flips `/v1/platform/status` to exactly `{"isLive":true}` and the throwaway `/v1/play/ping` from 503 to 200 and back, with one audit row each direction, admin routes working while live; concurrency (two connections via `pgOpenDb`): two simultaneous go-live patches both 200 with exactly one new `PLATFORM_LIVE_ENABLED`, two simultaneous pricing posts both 201; overview empty-platform zeros and, after SQL inserts, `secretsConfigured:["SARVAM_API_KEY"]`, counts 1/1/1/1/2/1/1, 40-day-old OTP not counted, response text does not contain the secret value.
+  - Red-then-green (each run against the real throwaway Postgres, then restored, `git diff` empty):
+    1. Pricing check disabled (`if (false)`) → `Tests 2 failed | 1 passed | 56 skipped`: both guard tests fail with `AssertionError: expected 200 to be 409`. Restored → `Tests 2 passed`.
+    2. `for('update')` removed, full file run → `Tests 2 failed | 16 passed`: concurrency test fails with `expected [ ... ] to have a length of 2 but got 3` (two `PLATFORM_LIVE_ENABLED` rows for one switch; the overview test also failed because the platform was left live). Restored → full file `Tests 18 passed (18)`.
+    3. `addPricing` rewritten to `update` the newest row instead of inserting → `Tests 7 failed | 11 passed`, including `inserts a second version and never touches the first`. Restored → `Tests 18 passed (18)`.
+- Not run, and why: `pnpm audit` (not part of this task's gate; no dependency was added). Nothing else skipped; every test-plan line has output above.
+- Needs owner check (Windows or other): the README section is a plain Markdown table, nothing shell-specific; the real run used `printf ... | pnpm dev:db:admin`, which is POSIX — on Windows use the interactive `pnpm dev:db:admin` instead (already covered by A-005's owner check).
+- Deviations from the task: none in scope. One small enabler inside Owns: `writeAudit` in `src/admin/audit.ts` now takes a structural `AuditWriter` (`{ insert }`) instead of `Db`, so it can be called inside a transaction without casting the client; all existing callers are unchanged. Recorded lesson BE-013 (zod 4: `z.email().trim()` validates before trimming; used `z.string().trim().max(254).pipe(z.email())`).
+- Questions or follow-ups: none blocking. `SECRET_NAMES` stays API-side as the task says; when API-10 lists secrets in the overview UI, the names come from this endpoint.
 - Commit:
 
 **Master review:** (master fills in)

@@ -12,6 +12,7 @@ export const ERROR_CODES = [
   'TOTP_ENROLMENT_REQUIRED',
   'CONFLICT',
   'RATE_LIMITED',
+  'PRICING_NOT_CONFIGURED',
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);
@@ -36,4 +37,5 @@ export const ERROR_STATUS = {
   TOTP_ENROLMENT_REQUIRED: 403,
   CONFLICT: 409,
   RATE_LIMITED: 429,
+  PRICING_NOT_CONFIGURED: 409,
 } as const satisfies Record<ErrorCode, number>;

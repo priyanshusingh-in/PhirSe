@@ -11,6 +11,12 @@ import {
   adminEnrolConfirmRequestSchema,
   adminEnrolConfirmResponseSchema,
   adminLoginResponseSchema,
+  adminPlatformConfigSchema,
+  adminPlatformConfigPatchSchema,
+  pricingInputSchema,
+  pricingVersionSchema,
+  pricingListResponseSchema,
+  adminOverviewSchema,
 } from './index';
 
 describe('error contract', () => {
@@ -137,3 +143,126 @@ describe('admin auth contracts', () => {
     expect(adminLoginResponseSchema.safeParse({}).success).toBe(false);
   });
 });
+
+describe('admin platform contracts', () => {
+  const configBody = {
+    isPlatformLive: false,
+    playerComingSoonHeadline: 'Launching shortly',
+    playerComingSoonSubtext: 'PhirSe is almost ready.',
+    partnerComingSoonHeadline: 'Partner portal launching soon',
+    partnerComingSoonSubtext: 'We are getting ready for cafes.',
+    supportEmail: 'help@phirse.in',
+    updatedAt: '2026-12-13T10:00:00.000Z',
+    updatedByAdminId: null,
+  };
+
+  const pricingInput = {
+    basePlanPaise: 99900,
+    proPlanPaise: 199900,
+    baseOtpQuota: 500,
+    proOtpQuota: 2000,
+    otpOveragePaise: 150,
+    whatsappMarketingPaise: 80,
+  };
+
+  const pricingVersion = {
+    ...pricingInput,
+    id: '550e8400-e29b-41d4-a716-446655440000',
+    configuredByAdminId: '550e8400-e29b-41d4-a716-446655440001',
+    activeFrom: '2026-12-13T10:00:00.000Z',
+  };
+
+  const overviewBody = {
+    isPlatformLive: false,
+    readiness: { pricingConfigured: false, secretsConfigured: [] },
+    kpis: {
+      activeTenants: 0,
+      suspendedTenants: 0,
+      players: 0,
+      gameSessionsCompleted: 0,
+      vouchersIssued: 0,
+      vouchersRedeemed: 0,
+      otpVerifiedLast30Days: 0,
+    },
+  };
+
+  it('maps PRICING_NOT_CONFIGURED to 409', () => {
+    expect(ERROR_CODES).toContain('PRICING_NOT_CONFIGURED');
+    expect(ERROR_STATUS.PRICING_NOT_CONFIGURED).toBe(409);
+  });
+
+  it('accepts the platform config response and rejects a missing field', () => {
+    expect(adminPlatformConfigSchema.safeParse(configBody).success).toBe(true);
+    expect(adminPlatformConfigSchema.safeParse({ ...configBody, supportEmail: undefined }).success).toBe(false);
+    expect(adminPlatformConfigSchema.safeParse({ ...configBody, updatedByAdminId: 5 }).success).toBe(false);
+  });
+
+  it('accepts each patch field alone and all together, and trims whitespace', () => {
+    expect(adminPlatformConfigPatchSchema.safeParse({ isPlatformLive: true }).success).toBe(true);
+    expect(adminPlatformConfigPatchSchema.safeParse({ playerComingSoonHeadline: 'Hi' }).success).toBe(true);
+    expect(adminPlatformConfigPatchSchema.safeParse({ playerComingSoonSubtext: 'Hi' }).success).toBe(true);
+    expect(adminPlatformConfigPatchSchema.safeParse({ partnerComingSoonHeadline: 'Hi' }).success).toBe(true);
+    expect(adminPlatformConfigPatchSchema.safeParse({ partnerComingSoonSubtext: 'Hi' }).success).toBe(true);
+    expect(adminPlatformConfigPatchSchema.safeParse({ supportEmail: 'help@phirse.in' }).success).toBe(true);
+    expect(
+      adminPlatformConfigPatchSchema.safeParse({ isPlatformLive: false, ...pricingInputlessText() }).success,
+    ).toBe(true);
+    const all = adminPlatformConfigPatchSchema.parse({
+      isPlatformLive: true,
+      playerComingSoonHeadline: '  Opening soon  ',
+      playerComingSoonSubtext: '  Back shortly  ',
+      partnerComingSoonHeadline: '  Partners soon  ',
+      partnerComingSoonSubtext: '  Cafes shortly  ',
+      supportEmail: '  help@phirse.in  ',
+    });
+    expect(all.playerComingSoonHeadline).toBe('Opening soon');
+    expect(all.supportEmail).toBe('help@phirse.in');
+  });
+
+  it('rejects an empty patch, an unknown key, bad lengths, a bad email and a non-boolean switch', () => {
+    expect(adminPlatformConfigPatchSchema.safeParse({}).success).toBe(false);
+    expect(adminPlatformConfigPatchSchema.safeParse({ nope: 1 }).success).toBe(false);
+    expect(adminPlatformConfigPatchSchema.safeParse({ playerComingSoonHeadline: '' }).success).toBe(false);
+    expect(adminPlatformConfigPatchSchema.safeParse({ playerComingSoonHeadline: 'x'.repeat(81) }).success).toBe(false);
+    expect(adminPlatformConfigPatchSchema.safeParse({ playerComingSoonSubtext: 'x'.repeat(241) }).success).toBe(false);
+    expect(adminPlatformConfigPatchSchema.safeParse({ supportEmail: 'not-an-email' }).success).toBe(false);
+    expect(adminPlatformConfigPatchSchema.safeParse({ isPlatformLive: 'yes' }).success).toBe(false);
+  });
+
+  it('accepts the pricing input and rejects zero, negative, fractional, oversized, string and missing values', () => {
+    expect(pricingInputSchema.safeParse(pricingInput).success).toBe(true);
+    for (const key of Object.keys(pricingInput) as (keyof typeof pricingInput)[]) {
+      for (const bad of [0, -1, 1.5, 2_000_000_001, '100']) {
+        expect(pricingInputSchema.safeParse({ ...pricingInput, [key]: bad }).success, `${key}=${String(bad)}`).toBe(false);
+      }
+      expect(pricingInputSchema.safeParse({ ...pricingInput, [key]: undefined }).success, `missing ${key}`).toBe(false);
+    }
+    expect(pricingInputSchema.safeParse({ ...pricingInput, extra: 1 }).success).toBe(false);
+  });
+
+  it('accepts a pricing version and list, and rejects a missing field', () => {
+    expect(pricingVersionSchema.safeParse(pricingVersion).success).toBe(true);
+    expect(pricingVersionSchema.safeParse({ ...pricingVersion, activeFrom: undefined }).success).toBe(false);
+    expect(pricingListResponseSchema.safeParse({ versions: [pricingVersion] }).success).toBe(true);
+    expect(pricingListResponseSchema.safeParse({ versions: [{}] }).success).toBe(false);
+    expect(pricingListResponseSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('accepts the overview and rejects a missing kpi or a negative count', () => {
+    expect(adminOverviewSchema.safeParse(overviewBody).success).toBe(true);
+    expect(adminOverviewSchema.safeParse({ ...overviewBody, readiness: { pricingConfigured: false } }).success).toBe(false);
+    const negative = { ...overviewBody, kpis: { ...overviewBody.kpis, players: -1 } };
+    expect(adminOverviewSchema.safeParse(negative).success).toBe(false);
+    expect(adminOverviewSchema.safeParse({ ...overviewBody, isPlatformLive: 'yes' }).success).toBe(false);
+  });
+});
+
+function pricingInputlessText() {
+  return {
+    playerComingSoonHeadline: 'A',
+    playerComingSoonSubtext: 'B',
+    partnerComingSoonHeadline: 'C',
+    partnerComingSoonSubtext: 'D',
+    supportEmail: 'help@phirse.in',
+  };
+}

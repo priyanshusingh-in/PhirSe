@@ -104,3 +104,17 @@ Complete "Run the API locally" first, then create the admin with `pnpm dev:db:ad
    ```
 
    The dashboard screens arrive with ADM-1. The login limiter allows **10 attempts per 15 minutes per email** and **20 attempts per 15 minutes per IP**; every attempt counts. When intentionally testing limits, send `-H 'CF-Connecting-IP: 203.0.113.10'` with a different final number for each test so earlier attempts from another test do not affect it.
+
+## Super-Admin platform endpoints
+
+All five need a valid admin session cookie (`phirse_admin`); without one they return `401 UNAUTHENTICATED`.
+
+| Route | What it does |
+| :-- | :-- |
+| `GET /v1/admin/platform/config` | Reads the Launch Gate switch, both Coming Soon texts and the support email |
+| `PATCH /v1/admin/platform/config` | Edits them (at least one field per request); every change is audited |
+| `GET /v1/admin/pricing` | Lists the newest 50 pricing versions, newest first |
+| `POST /v1/admin/pricing` | Records a new pricing version (rows are never edited); returns it with `201` |
+| `GET /v1/admin/overview` | Readiness (pricing configured, which secret names exist) and KPI counts |
+
+The one rule that matters: **going live needs a pricing version first.** `PATCH /v1/admin/platform/config` with `{"isPlatformLive":true}` is refused with `409 PRICING_NOT_CONFIGURED` while `platform_pricing` is empty, and a combined patch (switch plus text) is refused as a whole.
