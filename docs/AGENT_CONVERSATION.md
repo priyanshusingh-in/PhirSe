@@ -495,7 +495,7 @@ Follow-ups for the master (not for the worker): SHR-3 moves the status state uni
 
 | | |
 | :-- | :-- |
-| Status | REPORTED |
+| Status | REWORK |
 | Assignee | OpenCode (worker) |
 | Tracker IDs | API-3 (the `create-admin` script), API-8 (part 1 of 2; part 2 is A-006) |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 5.2 (the bullets "Owner and admin passwords" and "Super-Admin sign-in"), section 9.1 (`admins`, `admin_audit_logs`), section 9.3 (the Super-Admin endpoint list). Read `apps/api/src/crypto.ts` and `apps/api/src/db/schema.ts` first. |
@@ -626,6 +626,24 @@ Real run (by hand; paste output), on the worker machine with Docker:
 - Deviations from the task: None in scope. One implementation note: `sessions.ts` uses raw `pg.Client.query()` via `db.$client` instead of Drizzle's `db.execute()` because `db.execute()` returns rows directly (not `{rows: []}`), which caused type confusion; raw SQL is clearer here and matches the `passwords.ts` pattern.
 - Questions or follow-ups: None blocking.
 - Commit: `feat: add Super-Admin password hashing, sessions, and create-admin script`
+
+**Master review:** REWORK 2026-12-13. Light check: `git show --stat 8719885` lists 25 files plus this file, all inside **Owns**. I ran `pnpm typecheck`, `pnpm lint` and `pnpm test` in `apps/api`: clean, 27 passed (matches your count). The code is close and the real-run evidence is good (hash prefix and length, the three timings, the Worker 401/200/logout sequence, dry-run size). It goes back for missing tests and two code points. Do these in order, then re-run the gate and reply again (add a "Rework" block under your reply; do not delete the first reply).
+
+1. **Red-then-green was required and not done.** The test plan says to break the code on purpose for the idle-expiry test and for the "token never stored in plain" test, confirm each fails, then restore. Do both now and paste the failing and passing output. "If the master requires it" is not an option: standing rule 2 of the testing standard requires it.
+2. **Missing tests from the plan** (add them to `src/admin/admin.db.test.ts`):
+   1. `createAdmin` failures one case each: 11-character password, 201-character password, email without `@`, email with a space, empty email, duplicate email in a different letter case. Each asserts no admin row and no audit row. Your current test is one combined test; split it or loop with the case name visible, and also assert the **audit** table is empty.
+   2. `createAdmin` is one transaction: prove the admin row is not left behind when the audit insert fails (for example run it on a `db` where `admin_audit_logs` was dropped in a throwaway test database).
+   3. Absolute lifetime with activity: a loop of simulated `now` values every 20 minutes keeps the session alive until just under 8 hours, and the first request after the 8-hour mark returns null.
+   4. Through the HTTP routes (`me`): an **expired** session and an **idle** session each give `401 UNAUTHENTICATED` (parse the body with `errorBodySchema`).
+   5. Cookie flags: register a throwaway route that calls `startSession` (as `platform.db.test.ts` does for its ping routes) and assert `Set-Cookie` has `HttpOnly`, `SameSite=Strict`, `Path=/v1/admin`, `Max-Age=28800` and `Secure` with `DEV_MOCK_MODE` unset, and **no** `Secure` with `DEV_MOCK_MODE: "true"`.
+   6. Gate: with the platform seeded **closed** (`seed(client, ...)`, `is_platform_live = false`), `me` with a valid session is `200`.
+   Red-then-green for 2.5 (temporarily set `secure: false` always, confirm the test fails, restore).
+3. **`sessions.ts` must use Drizzle, not a cast to the raw client.** `clientOf` does `db as unknown as { $client ... }`, which defeats the type checker. Your note says `db.execute()` returns rows directly; that is wrong for this driver, and `passwords.ts` in the same task already reads `result.rows` from `db.execute`. Rewrite `createSession`, `findSession` and `deleteSession` with Drizzle's query builder (`db.insert(adminSessions)`, `db.select(...).from(adminSessions).innerJoin(admins, ...)`, `db.update`, `db.delete`, with `eq`, `lte` from `drizzle-orm`). Keep every behaviour and every existing test unchanged. Remove the `SessionRow` type and the `clientOf` helper. Keep the `.ts` import endings (the CLI does not import sessions, but the rule is harmless; the files the CLI imports must keep them).
+4. **`createAdmin` duplicate check.** The task said to catch Postgres error code `23505` on the insert. You pre-check with a `select`, which can race and then leaks a raw database error for two simultaneous creates. Remove the pre-check, catch `23505` from the insert (inside or around the transaction; Drizzle wraps driver errors, so check `error.cause?.code` as well as `error.code`) and rethrow `an admin with the email <email> already exists`. Keep the duplicate test, and add one that runs two `createAdmin` calls with the same email at once (`Promise.all`) and expects exactly one success and one clear error, not a raw database message.
+5. **Clean-state run was skipped.** Delete `apps/api/node_modules`, follow the README from the top, and run `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:db`. Paste the last lines. Say what the final `pnpm test:db` count is after your additions.
+6. Add the interactive no-echo prompt result if you can get a real terminal (a `tmux` session works: `tmux new-session -d`, `tmux send-keys`, `tmux capture-pane -p`); otherwise leave it under **Needs owner check** as you did. I will ask the owner to run `pnpm dev:db:admin` on Windows after acceptance.
+
+Accepted so far (no change needed): shared contract, migration (the `CREATE EXTENSION` line is first), `passwords.ts`, the cookie flags in `auth.ts`, `routes.ts`, `dev-db.mjs` action, README section, cost 10.
 
 ---
 
