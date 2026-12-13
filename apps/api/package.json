@@ -16,7 +16,9 @@
     "dev:db:down": "node ../../tests/fullstack/dev-db.mjs down",
     "dev:db:reset": "node ../../tests/fullstack/dev-db.mjs reset",
     "dev:db:migrate": "node ../../tests/fullstack/dev-db.mjs migrate",
-    "dev:db:seed": "node ../../tests/fullstack/dev-db.mjs seed"
+    "dev:db:seed": "node ../../tests/fullstack/dev-db.mjs seed",
+    "dev:db:admin": "node ../../tests/fullstack/dev-db.mjs admin",
+    "admin:create": "node src/admin/create-admin-cli.ts"
   },
   "dependencies": {
     "@phirse/shared": "link:../../packages/shared",

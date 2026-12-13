@@ -15,6 +15,13 @@
       "when": 1796570705373,
       "tag": "0001_append_only_logs",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797131673515,
+      "tag": "0002_admin_sessions",
+      "breakpoints": true
     }
   ]
 }

@@ -45,6 +45,15 @@ export const admins = pgTable('admins', {
   createdAt: createdAt(),
 });
 
+export const adminSessions = pgTable('admin_sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  adminId: uuid('admin_id').notNull().references(() => admins.id),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, (t) => [index('admin_sessions_admin_id').on(t.adminId)]);
+
 export const adminAuditLogs = pgTable('admin_audit_logs', {
   id: uuid('id').primaryKey().defaultRandom(),
   adminId: uuid('admin_id').notNull().references(() => admins.id),

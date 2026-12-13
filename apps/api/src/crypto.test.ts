@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { decrypt, encrypt, otpHash, passwordPrehash, phoneHmac, safeEqual, staffPinHash, type KeyRing } from './crypto';
+import { createHash } from 'node:crypto';
+import { decrypt, encrypt, otpHash, passwordPrehash, phoneHmac, safeEqual, sha256Hex, staffPinHash, type KeyRing } from './crypto';
 
 const key = () => randomBytes(32).toString('base64');
 const ring: KeyRing = { current: 2, keys: { 1: key(), 2: key() } };
@@ -29,6 +30,23 @@ describe('peppered hashes', () => {
     expect(safeEqual('abc', 'abc')).toBe(true);
     expect(safeEqual('abc', 'abd')).toBe(false);
     expect(safeEqual('abc', 'abcd')).toBe(false);
+  });
+});
+
+describe('sha256Hex', () => {
+  const nodeHash = (text: string) => createHash('sha256').update(text).digest('hex');
+
+  it('matches Node for empty, short and long input', async () => {
+    expect(await sha256Hex('')).toBe(nodeHash(''));
+    expect(await sha256Hex('abc')).toBe(nodeHash('abc'));
+    const long = 'x'.repeat(1000);
+    expect(await sha256Hex(long)).toBe(nodeHash(long));
+  });
+
+  it('output is 64 lowercase hex characters', async () => {
+    const hash = await sha256Hex('abc');
+    expect(hash.length).toBe(64);
+    expect(/^[0-9a-f]{64}$/.test(hash)).toBe(true);
   });
 });
 

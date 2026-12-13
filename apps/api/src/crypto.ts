@@ -44,6 +44,12 @@ export const staffPinHash = (pepper: string, tenantId: string, pin: string) =>
 export const otpHash = (pepper: string, tenantId: string | null, phoneHmacValue: string, otp: string) =>
   hmacSha256Hex(pepper, (tenantId ?? '') + phoneHmacValue + otp);
 
+/** SHA-256 of UTF-8 text, lowercase hex. Used for session token hashes. */
+export async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(text));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /**
  * What the Worker passes to Postgres `crypt()` instead of the raw password:
  * base64(HMAC-SHA384(key = PASSWORD_PEPPER, message = password)). 64 characters, under bcrypt's 72 byte limit.

@@ -3,9 +3,11 @@ import { AppError } from './errors';
 import type { AppDeps, Env } from './env';
 import { loadPlatformStatus } from './platform';
 import { devOutbox, isMockMode } from './providers';
+import { adminRoutes } from './admin/routes.ts';
+import type { AdminSession } from './admin/auth.ts';
 
-export function createApp(deps: AppDeps): Hono<{ Bindings: Env }> {
-  const app = new Hono<{ Bindings: Env }>();
+export function createApp(deps: AppDeps): Hono<{ Bindings: Env; Variables: { admin: AdminSession } }> {
+  const app = new Hono<{ Bindings: Env; Variables: { admin: AdminSession } }>();
 
   // Launch Gate (spec 8.1): operational routes stop while the platform is not live.
   // Always open: /health, /v1/platform/status, /v1/admin/*, /v1/privacy/*, webhooks.
@@ -28,6 +30,8 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env }> {
     if (!isMockMode(c.env)) throw new AppError('NOT_FOUND', 'Route not found');
     return c.json(devOutbox.list());
   });
+
+  app.route('/v1/admin', adminRoutes(deps));
 
   app.notFound((c) => c.json(new AppError('NOT_FOUND', 'Route not found').toBody(), 404));
 

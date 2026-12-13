@@ -1,3 +1,6 @@
 # Copy this file to `.dev.vars` (gitignored) before `pnpm dev`.
 # DEV_MOCK_MODE=true swaps every provider for a mock and enables `GET /v1/dev/outbox`.
 DEV_MOCK_MODE=true
+
+# Development-only pepper for password hashing. Production uses a Worker secret; never commit a real value here.
+PASSWORD_PEPPER=dev-only-pepper-change-nothing-here

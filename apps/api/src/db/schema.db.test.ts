@@ -42,7 +42,7 @@ describe('schema', () => {
     );
     const names = res.rows.map((r) => r.table_name);
     for (const t of [
-      'admins', 'admin_audit_logs', 'campaign_recipients', 'campaigns', 'cities', 'consent_audit_logs',
+      'admins', 'admin_audit_logs', 'admin_sessions', 'campaign_recipients', 'campaigns', 'cities', 'consent_audit_logs',
       'email_tokens', 'game_sessions', 'games', 'otp_usage_monthly', 'otp_verifications', 'platform_config',
       'platform_pricing', 'platform_secrets', 'players', 'tenant_daily_scans', 'tenant_games',
       'tenant_players', 'tenants', 'vouchers', 'wallet_ledger',

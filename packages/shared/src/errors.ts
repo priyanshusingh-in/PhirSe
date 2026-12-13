@@ -6,6 +6,7 @@ export const ERROR_CODES = [
   'VALIDATION_ERROR',
   'NOT_FOUND',
   'INTERNAL_ERROR',
+  'UNAUTHENTICATED',
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);
@@ -24,4 +25,5 @@ export const ERROR_STATUS = {
   VALIDATION_ERROR: 400,
   NOT_FOUND: 404,
   INTERNAL_ERROR: 500,
+  UNAUTHENTICATED: 401,
 } as const satisfies Record<ErrorCode, number>;

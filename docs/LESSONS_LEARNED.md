@@ -31,6 +31,8 @@ Read this before writing or changing code. Add a row for every bug, state overla
 
 | Bug ID | Scope | Symptom | Root Cause | Fix Applied | Permanent Prevention Rule |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| BE-008 | `apps/api/src/admin/sessions.ts` | `findSession` returned null even though a session row existed | `db.execute()` in Drizzle returns rows directly as an array, not `{ rows: [] }`; and `last_seen_at` defaulted to the database's real `now()`, not the test's `now` parameter | Used `db.$client.query()` (raw pg) for session queries; `createSession` now passes the caller's `now` as `created_at`/`last_seen_at` instead of `now()` | When writing session/expiry logic, pass `now` explicitly; never rely on database `now()` for time-sensitive checks |
+| BE-009 | `apps/api/src/admin/create-admin-cli.ts` | Piped input lost lines after the first when using multiple `readline.question()` calls | Each `question()` call on the same stdin can consume lines unpredictably under piping | Read all piped lines through the async iterator `for await (const line of rl)` | When stdin may be piped, read lines via the async iterator, not repeated `question()` calls |
 
 ## Docker Headless QA & Testing Harness
 

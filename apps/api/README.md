@@ -45,3 +45,27 @@ To start over from an empty database, run `pnpm dev:db:reset`. It removes the vo
 Stop the Worker with Ctrl-C. `pnpm dev:db:down` stops the database but keeps its data; `pnpm dev:db:reset` wipes it.
 
 If `pnpm dev:db:up` fails with `port is already allocated`, another program or container is using `127.0.0.1:54329`; stop it and run the command again.
+
+## Create the Super-Admin (once)
+
+One Super-Admin account is created from the command line. Nothing about the admin is stored in the repo or in any secret store.
+
+For local development (needs steps 1 to 4 of "Run the API locally" done first, so `.dev.vars` exists):
+
+```sh
+pnpm dev:db:admin
+```
+
+You will be prompted for `Email:`, `Password:` and `Repeat password:`. The password is typed into the prompt and is never passed as an argument or kept in a file.
+
+For any other database, set `DATABASE_URL` and `PASSWORD_PEPPER` in your shell and run:
+
+```sh
+pnpm admin:create
+```
+
+The pepper must be the same value the Worker uses, otherwise the admin cannot sign in. The password is typed into the prompt and never passed as an argument or kept in a file.
+
+The script prints `Created admin <email> (<uuid>)` and nothing else. It never prints the password, the pepper or the hash.
+
+A second run with the same email fails with a clear message and leaves no duplicate row. Sign-in itself (password plus authenticator-app code) arrives in the next task.
