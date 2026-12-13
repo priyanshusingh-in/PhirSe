@@ -10,9 +10,9 @@ import { createAdmin } from './create-admin.ts';
 import { createSession, findSession, deleteSession, SESSION_ABSOLUTE_SECONDS, SESSION_IDLE_SECONDS } from './sessions.ts';
 import { sha256Hex } from '../crypto.ts';
 import { createApp } from '../app.ts';
+import { startSession, COOKIE_NAME } from './auth.ts';
+import { seed } from '../db/seed';
 import { errorBodySchema } from '@phirse/shared';
-
-const COOKIE_NAME = 'phirse_admin';
 
 function one<T>(rows: T[]): T {
   const row = rows[0];
@@ -20,12 +20,13 @@ function one<T>(rows: T[]): T {
   return row;
 }
 
+let url: string;
 let client: pg.Client;
 let drop: () => Promise<void>;
 let openDb: OpenDb;
 
 beforeAll(async () => {
-  ({ client, drop } = await createTestDatabase());
+  ({ url, client, drop } = await createTestDatabase());
   const db = drizzle(client, { schema });
   openDb = async (fn) => fn(db);
 });
@@ -33,6 +34,11 @@ beforeAll(async () => {
 afterAll(() => drop());
 
 const adminApp = () => createApp({ openDb: () => openDb });
+
+async function countRows(table: 'admins' | 'admin_audit_logs'): Promise<number> {
+  const res = await client.query<{ n: string }>(`select count(*) as n from ${table}`);
+  return Number(one(res.rows).n);
+}
 
 const pepper = 'test-pepper-do-not-use-in-production';
 
@@ -84,9 +90,11 @@ describe('passwords', () => {
 });
 
 describe('createAdmin', () => {
+  const goodPassword = 'Correct-horse-battery-1';
+
   it('creates an admin with trimmed, lowercased email and null TOTP columns', async () => {
     const db = drizzle(client, { schema });
-    const admin = await createAdmin(db, pepper, { email: '  Admin@Example.COM  ', password: 'Correct-horse-battery-1' });
+    const admin = await createAdmin(db, pepper, { email: '  Admin@Example.COM  ', password: goodPassword });
     expect(admin.email).toBe('admin@example.com');
 
     const row = await client.query<{ email: string; password_hash: string; totp_secret_encrypted: string | null; totp_enabled_at: Date | null; recovery_code_hashes: string[] }>(
@@ -95,7 +103,7 @@ describe('createAdmin', () => {
     );
     const r = one(row.rows);
     expect(r.email).toBe('admin@example.com');
-    expect(await verifyPassword(db, pepper, 'Correct-horse-battery-1', r.password_hash)).toBe(true);
+    expect(await verifyPassword(db, pepper, goodPassword, r.password_hash)).toBe(true);
     expect(r.totp_secret_encrypted).toBeNull();
     expect(r.totp_enabled_at).toBeNull();
     expect(r.recovery_code_hashes).toEqual([]);
@@ -108,32 +116,77 @@ describe('createAdmin', () => {
     expect(one(audit.rows).target_id).toBe(admin.id);
   });
 
-  it('rejects duplicate email even with different case', async () => {
+  const invalidInputs = [
+    { name: 'a password of 11 characters', email: 'short@test.in', password: 'a'.repeat(11), message: /password must be between 12 and 200/ },
+    { name: 'a password of 201 characters', email: 'long@test.in', password: 'a'.repeat(201), message: /password must be between 12 and 200/ },
+    { name: 'an email without @', email: 'no-at-sign', password: goodPassword, message: /email must be something@something.something/ },
+    { name: 'an email with a space', email: 'a@b c.in', password: goodPassword, message: /email must be something@something.something/ },
+    { name: 'an empty email', email: '', password: goodPassword, message: /email must be something@something.something/ },
+  ];
+
+  for (const input of invalidInputs) {
+    it(`rejects ${input.name} and leaves no admin or audit row`, async () => {
+      const db = drizzle(client, { schema });
+      const adminsBefore = await countRows('admins');
+      const auditBefore = await countRows('admin_audit_logs');
+      await expect(createAdmin(db, pepper, { email: input.email, password: input.password })).rejects.toThrow(input.message);
+      expect(await countRows('admins')).toBe(adminsBefore);
+      expect(await countRows('admin_audit_logs')).toBe(auditBefore);
+    });
+  }
+
+  it('rejects a duplicate email in a different letter case and leaves no extra admin or audit row', async () => {
     const db = drizzle(client, { schema });
-    await createAdmin(db, pepper, { email: 'unique@test.in', password: 'Correct-horse-battery-1' });
-    await expect(createAdmin(db, pepper, { email: 'UNIQUE@TEST.IN', password: 'Correct-horse-battery-1' })).rejects.toThrow(/already exists/);
+    await createAdmin(db, pepper, { email: 'unique@test.in', password: goodPassword });
+    const auditBefore = await countRows('admin_audit_logs');
+    await expect(createAdmin(db, pepper, { email: 'UNIQUE@TEST.IN', password: goodPassword })).rejects.toThrow(/already exists/);
     const count = await client.query<{ n: string }>(`select count(*) as n from admins where email = 'unique@test.in'`);
     expect(one(count.rows).n).toBe('1');
+    expect(await countRows('admin_audit_logs')).toBe(auditBefore);
   });
 
-  it('rejects short and long passwords and bad emails, leaving no row', async () => {
-    const db = drizzle(client, { schema });
-    const before = await client.query<{ n: string }>(`select count(*) as n from admin_audit_logs`);
-    const beforeAudit = one(before.rows).n;
-    const attempts: Array<() => Promise<unknown>> = [
-      () => createAdmin(db, pepper, { email: 'a@b.in', password: 'short1234' }),
-      () => createAdmin(db, pepper, { email: 'a@b.in', password: 'x'.repeat(201) }),
-      () => createAdmin(db, pepper, { email: 'no-at-sign', password: 'Correct-horse-battery-1' }),
-      () => createAdmin(db, pepper, { email: 'a@b c.in', password: 'Correct-horse-battery-1' }),
-      () => createAdmin(db, pepper, { email: '', password: 'Correct-horse-battery-1' }),
-    ];
-    for (const attempt of attempts) {
-      await expect(attempt()).rejects.toThrow();
+  it('creates exactly one admin when two creates race for the same email', async () => {
+    const other = new pg.Client({ connectionString: url });
+    await other.connect();
+    try {
+      const dbA = drizzle(client, { schema });
+      const dbB = drizzle(other, { schema });
+      const email = 'race@test.in';
+      const results = await Promise.allSettled([
+        createAdmin(dbA, pepper, { email, password: goodPassword }),
+        createAdmin(dbB, pepper, { email: email.toUpperCase(), password: goodPassword }),
+      ]);
+
+      const fulfilled = results.filter((result) => result.status === 'fulfilled');
+      const rejected = results.filter((result) => result.status === 'rejected');
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      const reason = (rejected[0] as PromiseRejectedResult).reason as unknown;
+      expect(reason).toBeInstanceOf(Error);
+      const message = (reason as Error).message;
+      expect(message).toBe(`an admin with the email ${email} already exists`);
+      expect(message).not.toMatch(/duplicate key|23505|admins_email/i);
+
+      const count = await client.query<{ n: string }>(`select count(*) as n from admins where email = $1`, [email]);
+      expect(one(count.rows).n).toBe('1');
+    } finally {
+      await other.end();
     }
-    const count = await client.query<{ n: string }>(`select count(*) as n from admins where email = 'a@b.in'`);
-    expect(one(count.rows).n).toBe('0');
-    const after = await client.query<{ n: string }>(`select count(*) as n from admin_audit_logs`);
-    expect(one(after.rows).n).toBe(beforeAudit);
+  });
+
+  it('rolls back the admin row when the audit insert fails', async () => {
+    const { client: brokenClient, drop: dropBroken } = await createTestDatabase();
+    try {
+      await brokenClient.query('drop table admin_audit_logs');
+      const brokenDb = drizzle(brokenClient, { schema });
+      await expect(
+        createAdmin(brokenDb, pepper, { email: 'rollback@test.in', password: goodPassword }),
+      ).rejects.toThrow();
+      const count = await brokenClient.query<{ n: string }>(`select count(*) as n from admins`);
+      expect(one(count.rows).n).toBe('0');
+    } finally {
+      await dropBroken();
+    }
   });
 });
 
@@ -226,19 +279,22 @@ describe('sessions', () => {
     expect(one(row.rows).n).toBe('0');
   });
 
-  it('token within idle window renews the clock', async () => {
+  it('keeps a session alive every 20 minutes until the 8-hour absolute expiry', async () => {
     const db = drizzle(client, { schema });
     const now = new Date('2026-12-13T10:00:00Z');
     const token = await createSession(db, adminId, now);
 
-    let current = now;
-    for (let i = 0; i < 12; i++) {
-      current = new Date(current.getTime() + 20 * 60 * 1000);
+    for (let minutes = 20; minutes < SESSION_ABSOLUTE_SECONDS / 60; minutes += 20) {
+      const current = new Date(now.getTime() + minutes * 60 * 1000);
       const found = await findSession(db, token, current);
-      expect(found).not.toBeNull();
+      expect(found, `alive at minute ${String(minutes)}`).not.toBeNull();
     }
-    const tooLate = new Date(now.getTime() + (SESSION_ABSOLUTE_SECONDS + 1) * 1000);
-    expect(await findSession(db, token, tooLate)).toBeNull();
+
+    const justBeforeExpiry = new Date(now.getTime() + (SESSION_ABSOLUTE_SECONDS - 60) * 1000);
+    expect(await findSession(db, token, justBeforeExpiry)).not.toBeNull();
+
+    const afterExpiry = new Date(now.getTime() + (SESSION_ABSOLUTE_SECONDS + 1) * 1000);
+    expect(await findSession(db, token, afterExpiry)).toBeNull();
   });
 
   it('two sessions for one admin are independent', async () => {
@@ -293,6 +349,28 @@ describe('admin routes', () => {
     expect(errorBodySchema.parse(await res.json()).code).toBe('UNAUTHENTICATED');
   });
 
+  it('GET /v1/admin/auth/me with an expired session is 401', async () => {
+    const db = drizzle(client, { schema });
+    const expiredAt = new Date(Date.now() - (SESSION_ABSOLUTE_SECONDS + 60) * 1000);
+    const token = await createSession(db, adminId, expiredAt);
+    const res = await adminApp().request('/v1/admin/auth/me', {
+      headers: { cookie: `${COOKIE_NAME}=${token}` },
+    });
+    expect(res.status).toBe(401);
+    expect(errorBodySchema.parse(await res.json()).code).toBe('UNAUTHENTICATED');
+  });
+
+  it('GET /v1/admin/auth/me with an idle session is 401', async () => {
+    const db = drizzle(client, { schema });
+    const idleSince = new Date(Date.now() - (SESSION_IDLE_SECONDS + 60) * 1000);
+    const token = await createSession(db, adminId, idleSince);
+    const res = await adminApp().request('/v1/admin/auth/me', {
+      headers: { cookie: `${COOKIE_NAME}=${token}` },
+    });
+    expect(res.status).toBe(401);
+    expect(errorBodySchema.parse(await res.json()).code).toBe('UNAUTHENTICATED');
+  });
+
   it('GET /v1/admin/auth/me with a valid session is 200 with only admin fields', async () => {
     const res = await adminApp().request('/v1/admin/auth/me', {
       headers: { cookie: `${COOKIE_NAME}=${sessionToken}` },
@@ -303,6 +381,35 @@ describe('admin routes', () => {
     const text = JSON.stringify(body);
     expect(text).not.toContain('password_hash');
     expect(text).not.toContain(sessionToken);
+  });
+
+  it('sets the session cookie flags for an HTTPS origin and without Secure in mock mode', async () => {
+    const app = createApp({ openDb: () => openDb });
+    app.get('/v1/admin/test/session', async (c) => {
+      await openDb(async (db) => {
+        await startSession(c, db, adminId);
+      });
+      return c.json({ ok: true });
+    });
+
+    const secure = await app.request('/v1/admin/test/session', {}, {});
+    expect(secure.status).toBe(200);
+    const secureCookie = secure.headers.get('set-cookie') ?? '';
+    expect(secureCookie).toContain(`${COOKIE_NAME}=`);
+    expect(secureCookie).toContain('HttpOnly');
+    expect(secureCookie).toContain('SameSite=Strict');
+    expect(secureCookie).toContain('Path=/v1/admin');
+    expect(secureCookie).toContain('Max-Age=28800');
+    expect(secureCookie).toContain('Secure');
+
+    const mock = await app.request('/v1/admin/test/session', {}, { DEV_MOCK_MODE: 'true' });
+    expect(mock.status).toBe(200);
+    const mockCookie = mock.headers.get('set-cookie') ?? '';
+    expect(mockCookie).toContain('HttpOnly');
+    expect(mockCookie).toContain('SameSite=Strict');
+    expect(mockCookie).toContain('Path=/v1/admin');
+    expect(mockCookie).toContain('Max-Age=28800');
+    expect(mockCookie).not.toContain('Secure');
   });
 
   it('POST /v1/admin/auth/logout with a valid cookie clears the session', async () => {
@@ -325,7 +432,9 @@ describe('admin routes', () => {
     });
     expect(me.status).toBe(401);
 
-    const row = await client.query<{ n: string }>(`select count(*) as n from admin_sessions where admin_id = $1`, [adminId]);
+    const row = await client.query<{ n: string }>(`select count(*) as n from admin_sessions where token_hash = $1`, [
+      await sha256Hex(sessionToken),
+    ]);
     expect(one(row.rows).n).toBe('0');
 
     const audit = await client.query<{ action: string }>(
@@ -344,5 +453,22 @@ describe('admin routes', () => {
   it('GET /v1/admin/anything is still 404', async () => {
     const res = await adminApp().request('/v1/admin/anything');
     expect(res.status).toBe(404);
+  });
+
+  describe('with the platform seeded and closed', () => {
+    beforeAll(() => seed(client, 'help@test.in'));
+
+    it('keeps the admin route open and the gate closed', async () => {
+      const db = drizzle(client, { schema });
+      const token = await createSession(db, adminId, new Date());
+      const res = await adminApp().request('/v1/admin/auth/me', {
+        headers: { cookie: `${COOKIE_NAME}=${token}` },
+      });
+      expect(res.status).toBe(200);
+      expect((await adminApp().request('/v1/admin/anything')).status).toBe(404);
+
+      const status = await adminApp().request('/v1/platform/status');
+      expect(await status.json()).toMatchObject({ isLive: false });
+    });
   });
 });

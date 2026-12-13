@@ -16,7 +16,7 @@ export interface AdminSession {
 }
 
 /** Start a session and set the HttpOnly cookie. `secure` is off in mock mode so dev over http works. */
-export async function startSession(c: Context<{ Bindings: Env }>, db: Db, adminId: string): Promise<string> {
+export async function startSession<E extends { Bindings: Env }>(c: Context<E>, db: Db, adminId: string): Promise<string> {
   const token = await createSession(db, adminId, new Date());
   setCookie(c, COOKIE_NAME, token, {
     httpOnly: true,

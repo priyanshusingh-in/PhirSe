@@ -3,13 +3,8 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '../db/schema.ts';
 import { createAdmin } from './create-admin.ts';
 import { createInterface } from 'node:readline/promises';
+import type { Interface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
-
-const silent = new Writable({
-  write(_chunk: unknown, _encoding: unknown, callback: (error?: Error | null) => void) {
-    callback();
-  },
-});
 
 async function main(): Promise<void> {
   const databaseUrl = process.env.DATABASE_URL;
@@ -24,26 +19,32 @@ async function main(): Promise<void> {
   let repeat: string;
 
   if (isTTY) {
-    const rl = createInterface({
-      input: process.stdin,
-      output: process.stdout,
-      terminal: true,
+    // One readline interface for all three answers: a new interface would lose buffered lines.
+    // While a password is read, its echo is written to a muted stream; the prompt still goes to stdout.
+    let muted = false;
+    const output = new Writable({
+      write(chunk: unknown, _encoding: unknown, callback: (error?: Error | null) => void) {
+        if (!muted) process.stdout.write(chunk as string | Uint8Array);
+        callback();
+      },
     });
+
+    const askHidden = async (rl: Interface, prompt: string): Promise<string> => {
+      process.stdout.write(prompt);
+      muted = true;
+      const answer = await rl.question('');
+      muted = false;
+      process.stdout.write('\n');
+      return answer;
+    };
+
+    const rl = createInterface({ input: process.stdin, output, terminal: true });
     try {
       email = (await rl.question('Email: ')).trim();
-      const silentRl = createInterface({ input: process.stdin, output: silent, terminal: true });
-      try {
-        password = (await silentRl.question('Password: ')).trim();
-      } finally {
-        silentRl.close();
-      }
-      const silentRl2 = createInterface({ input: process.stdin, output: silent, terminal: true });
-      try {
-        repeat = (await silentRl2.question('Repeat password: ')).trim();
-      } finally {
-        silentRl2.close();
-      }
+      password = (await askHidden(rl, 'Password: ')).trim();
+      repeat = (await askHidden(rl, 'Repeat password: ')).trim();
     } finally {
+      muted = false;
       rl.close();
     }
   } else {
