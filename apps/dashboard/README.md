@@ -8,7 +8,7 @@ Files under `src/partner/` must not import from `src/admin/`, and files under `s
 
 Tailwind's default colour palette is switched off in `src/styles.css` (`--color-*: initial;`), so only the PhirSe tokens from [`DESIGN.md`](../../DESIGN.md) exist. Components use those token utilities only — no arbitrary values such as `bg-[#123456]`.
 
-So far: the scaffold, the locked theme, the partner launch-gate screens and the admin overview. No sign-in, tables or forms yet. Tasks: `DSH-*` and `ADM-*` in [docs/PROGRESS.md](../../docs/PROGRESS.md). Spec: sections 4, 6.2, 8.1 and 8.2.
+So far: the scaffold, the locked theme, the partner launch-gate screens, Super-Admin sign-in (email, password, authenticator code or recovery code, first-time authenticator setup with QR code and one-time recovery codes) and the signed-in admin shell with a Sign out button. The Launch Gate, Pricing and other tabs come with ADM-2 onward; no tables or forms yet. Tasks: `DSH-*` and `ADM-*` in [docs/PROGRESS.md](../../docs/PROGRESS.md). Spec: sections 4, 6.2, 8.1 and 8.2.
 
 ## Run locally
 
@@ -28,6 +28,13 @@ Needs pnpm 12. Run every command from `apps/dashboard` except where shown.
 3. Start the dashboard: `pnpm dev`. It serves `http://localhost:5173` and proxies `/v1` to `http://localhost:8787`.
 
 The API address can be overridden with `VITE_API_URL` (default empty, which means same origin). Fonts are loaded from `packages/shared/assets/fonts/`; do not copy them or use a CDN.
+
+## Sign in locally
+
+1. Create the Super-Admin account: `pnpm dev:db:admin` in `apps/api` (see its README), with the dev database up and `.dev.vars` copied from `.dev.vars.example`.
+2. Start the API (`pnpm dev` in `apps/api`) and the dashboard (`pnpm dev` here).
+3. Open `http://localhost:5173/admin`. With no session you are sent to `/admin/sign-in`.
+4. Sign in with the admin email and password. The first time, the app shows the authenticator setup (QR code and setup key); type the 6-digit code, save the ten recovery codes, then continue. Later sign-ins ask for the code (or a recovery code) after the password.
 
 ## Scripts
 
