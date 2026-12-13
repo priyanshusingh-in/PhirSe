@@ -1,7 +1,20 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { decrypt, encrypt, otpHash, passwordPrehash, phoneHmac, safeEqual, sha256Hex, staffPinHash, type KeyRing } from './crypto';
+import {
+  decrypt,
+  encrypt,
+  otpHash,
+  packEncrypted,
+  parseKeyRing,
+  passwordPrehash,
+  phoneHmac,
+  safeEqual,
+  sha256Hex,
+  staffPinHash,
+  unpackEncrypted,
+  type KeyRing,
+} from './crypto';
 
 const key = () => randomBytes(32).toString('base64');
 const ring: KeyRing = { current: 2, keys: { 1: key(), 2: key() } };
@@ -76,5 +89,112 @@ describe('AES-256-GCM', () => {
     await expect(decrypt(ring, { ...sealed, keyVersion: 1 })).rejects.toThrow();
     await expect(decrypt(ring, { ...sealed, keyVersion: 9 })).rejects.toThrow(/no encryption key/);
     await expect(encrypt({ current: 1, keys: { 1: btoa('short') } }, 'x')).rejects.toThrow(/32 bytes/);
+  });
+});
+
+describe('encrypted column packing', () => {
+  it('round-trips encrypt -> packEncrypted -> unpackEncrypted -> decrypt', async () => {
+    const plaintext = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+    const packed = packEncrypted(await encrypt(ring, plaintext));
+    expect(packed.startsWith('2.')).toBe(true);
+    expect(packed.split('.')).toHaveLength(3);
+    expect(await decrypt(ring, unpackEncrypted(packed))).toBe(plaintext);
+  });
+
+  it('throws on malformed text', () => {
+    for (const bad of ['', 'x', '1.a', 'abc.a.b']) {
+      expect(() => unpackEncrypted(bad)).toThrow(/malformed encrypted value/);
+    }
+  });
+});
+
+describe('parseKeyRing', () => {
+  const good = JSON.stringify({ current: 1, keys: { 1: key() } });
+
+  it('accepts the documented shape and keeps the keys', () => {
+    const parsed = parseKeyRing(good);
+    expect(parsed.current).toBe(1);
+    expect(Object.keys(parsed.keys)).toEqual(['1']);
+    expect(parsed.keys[1]).toBe((JSON.parse(good) as { keys: Record<string, string> }).keys['1']);
+  });
+
+  it('throws on malformed JSON', () => {
+    expect(() => parseKeyRing('not json')).toThrow(/not valid JSON/);
+  });
+
+  it('rejects non-object JSON roots', () => {
+    expect(() => parseKeyRing('null')).toThrow(/JSON object/);
+    expect(() => parseKeyRing('[]')).toThrow(/JSON object/);
+    expect(() => parseKeyRing('"text"')).toThrow(/JSON object/);
+  });
+
+  it('throws when current is missing', () => {
+    expect(() => parseKeyRing(JSON.stringify({ keys: { 1: key() } }))).toThrow(/integer "current"/);
+  });
+
+  it('throws when current is not an integer', () => {
+    expect(() => parseKeyRing(JSON.stringify({ current: '1', keys: { 1: key() } }))).toThrow(/integer "current"/);
+    expect(() => parseKeyRing(JSON.stringify({ current: 1.5, keys: { 1: key() } }))).toThrow(/integer "current"/);
+  });
+
+  it('throws when keys is missing or not an object', () => {
+    expect(() => parseKeyRing(JSON.stringify({ current: 1 }))).toThrow(/"keys" object/);
+    expect(() => parseKeyRing(JSON.stringify({ current: 1, keys: [] }))).toThrow(/"keys" object/);
+  });
+
+  it('throws when current has no key', () => {
+    expect(() => parseKeyRing(JSON.stringify({ current: 2, keys: { 1: key() } }))).toThrow(/no key for the current version 2/);
+  });
+
+  it('throws on non-integer key versions', () => {
+    expect(() => parseKeyRing(JSON.stringify({ current: 1, keys: { v1: key() } }))).toThrow(/non-integer key version/);
+  });
+
+  it('throws on non-string key values', () => {
+    expect(() => parseKeyRing(JSON.stringify({ current: 1, keys: { 1: 123 } }))).toThrow(/must be a base64 string/);
+  });
+
+  it('throws on invalid base64 without echoing the key', () => {
+    const secretKey = 'this-is-not-base64!!';
+    let message = '';
+    try {
+      parseKeyRing(JSON.stringify({ current: 1, keys: { 1: secretKey } }));
+    } catch (error: unknown) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toMatch(/not valid base64/);
+    expect(message).not.toContain(secretKey);
+  });
+
+  it('rejects whitespace in a base64 key without echoing it', () => {
+    const validKeyWithWhitespace = `${key().slice(0, 4)} ${key().slice(4)}`;
+    let message = '';
+    try {
+      parseKeyRing(JSON.stringify({ current: 1, keys: { 1: validKeyWithWhitespace } }));
+    } catch (error: unknown) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toMatch(/not valid base64/);
+    expect(message).not.toContain(validKeyWithWhitespace);
+  });
+
+  it('throws on a key that is not 32 bytes without echoing it', () => {
+    const shortKey = btoa('only-16-bytes!!!');
+    let message = '';
+    try {
+      parseKeyRing(JSON.stringify({ current: 1, keys: { 1: shortKey } }));
+    } catch (error: unknown) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toMatch(/must be 32 bytes/);
+    expect(message).not.toContain(shortKey);
+  });
+
+  it('keeps an old key usable after rotation', async () => {
+    const first = parseKeyRing(JSON.stringify({ current: 1, keys: { 1: key() } }));
+    const sealed = await encrypt(first, 'rotate me');
+    const rotated = parseKeyRing(JSON.stringify({ current: 2, keys: { ...first.keys, 2: key() } }));
+    expect(await decrypt(rotated, sealed)).toBe('rotate me');
+    expect((await encrypt(rotated, 'new')).keyVersion).toBe(2);
   });
 });

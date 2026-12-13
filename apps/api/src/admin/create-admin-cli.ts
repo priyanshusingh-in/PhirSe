@@ -41,20 +41,21 @@ async function main(): Promise<void> {
     const rl = createInterface({ input: process.stdin, output, terminal: true });
     try {
       email = (await rl.question('Email: ')).trim();
-      password = (await askHidden(rl, 'Password: ')).trim();
-      repeat = (await askHidden(rl, 'Repeat password: ')).trim();
+      password = await askHidden(rl, 'Password: ');
+      repeat = await askHidden(rl, 'Repeat password: ');
     } finally {
       muted = false;
       rl.close();
     }
   } else {
     // Piped input: read lines through the async iterator so no lines are lost.
+    // Only the email is trimmed: the login route does not trim passwords, so neither does the CLI.
     const rl = createInterface({ input: process.stdin, terminal: false });
     const lines: string[] = [];
     for await (const line of rl) {
-      lines.push(line.trim());
+      lines.push(line);
     }
-    email = lines[0] ?? '';
+    email = (lines[0] ?? '').trim();
     password = lines[1] ?? '';
     repeat = lines[2] ?? '';
   }

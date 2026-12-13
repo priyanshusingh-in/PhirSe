@@ -689,8 +689,8 @@ Not re-run here (Docker is off): `pnpm test:db`; the worker's counts are accepte
 
 | | |
 | :-- | :-- |
-| Status | OPEN (start only after A-005 is `ACCEPTED`; it builds on A-005's files) |
-| Assignee | any worker |
+| Status | REPORTED |
+| Assignee | OpenCode (worker) |
 | Tracker IDs | API-8 (completes it) |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 5.2 (bullet "Super-Admin sign-in", and the encryption bullets), section 9.1 (`admins`), section 9.3. Read A-005's code in `apps/api/src/admin/` first. |
 | Owns | `apps/api/src/admin/**`, `apps/api/src/app.ts`, `apps/api/src/app.test.ts`, `apps/api/src/platform.db.test.ts`, `apps/api/src/env.ts`, `apps/api/src/errors.ts`, `apps/api/src/index.ts`, `apps/api/src/crypto.ts`, `apps/api/src/crypto.test.ts`, `apps/api/src/db/schema.ts`, `apps/api/src/db/schema.db.test.ts`, `apps/api/migrations/**`, `apps/api/.dev.vars.example`, `apps/api/README.md`, `packages/shared/src/errors.ts`, `packages/shared/src/admin-auth.ts`, `packages/shared/src/contracts.test.ts`, `docs/LESSONS_LEARNED.md` (append only) |
@@ -790,15 +790,33 @@ Real run (by hand; paste output; start everything fresh with `pnpm dev:db:reset`
 
 **Needs owner check (after acceptance; the master will give you the exact commands):** type the `secret` from `enrol/start` into a real authenticator app on a phone as a manual setup key, and confirm the app's code is accepted by `enrol/confirm`. This proves the app and our code agree. The dashboard will draw a QR code later (ADM-1).
 
-**Worker reply:** (worker fills in)
-- Summary:
-- Files changed (must match `git show --stat`):
-- Evidence (commands and real output):
-- Tests added, and the red-then-green proof for each:
-- Not run, and why:
-- Needs owner check (Windows or other):
-- Deviations from the task:
-- Questions or follow-ups:
-- Commit:
+**Worker reply (2026-12-13):**
+- **Summary:** Completed A-006: stateless Super-Admin authenticator enrolment/login, one-time recovery codes, email/IP Durable Object throttling, audit events, request contracts, encryption key-ring parsing, and the `totp_last_step` migration. Step 0 also preserves password whitespace in both CLI input modes.
+- **Files changed (matches `git show --stat`):** `apps/api/.dev.vars.example`, `apps/api/README.md`, `apps/api/migrations/0003_admin_totp_last_step.sql`, `apps/api/migrations/meta/{_journal.json,0003_snapshot.json}`, `apps/api/src/admin/{admin.db.test.ts,create-admin-cli.ts,limits.test.ts,limits.ts,login.db.test.ts,recovery-codes.test.ts,recovery-codes.ts,routes.ts,totp.test.ts,totp.ts}`, `apps/api/src/{app.test.ts,app.ts,crypto.test.ts,crypto.ts,env.ts,errors.ts,index.ts,platform.db.test.ts,providers/mock.test.ts}`, `apps/api/src/db/schema.ts`, `packages/shared/src/{admin-auth.ts,contracts.test.ts,errors.ts}`, `docs/LESSONS_LEARNED.md` (BE-012), and this A-006 reply/status. No `docs/PROGRESS.md`, `.dev.vars`, dependency or lockfile change.
+- **Evidence (commands and real output):**
+  - Start-of-task: `git pull --rebase origin release/dev` was up to date; A-005 was `ACCEPTED`. Baseline in `apps/api`: typecheck and lint exit 0, `pnpm test` **27 passed**, `pnpm test:db` **46 passed**; `packages/shared` baseline **10 passed**.
+  - `pnpm db:generate --name admin_totp_last_step` → generated `migrations/0003_admin_totp_last_step.sql`, snapshot and journal entry. SQL: `ALTER TABLE "admins" ADD COLUMN "totp_last_step" integer;` (nullable).
+  - Clean install: removed both package `node_modules`; `packages/shared pnpm install` → 129 packages, lockfile supply-chain check passed; `apps/api pnpm install` → 234 packages, lockfile supply-chain check passed, 4 dependency builds from cache. `apps/api/node_modules/@phirse/shared` verified as a symlink to `../../../../packages/shared`.
+  - Final API gates after the clean install and all edits: `pnpm typecheck` → `tsc --noEmit`, exit 0; `pnpm lint` → `eslint .`, exit 0; `pnpm test` → `Test Files 7 passed (7)`, `Tests 68 passed (68)`; `sg docker -c 'pnpm test:db'` → `Test Files 4 passed (4)`, `Tests 58 passed (58)`. Throwaway Postgres container/network were removed. Final shared gates: typecheck/lint exit 0; `pnpm test` → `Test Files 1 passed (1)`, `Tests 17 passed (17)`.
+  - `pnpm exec wrangler deploy --dry-run` → exit 0, `Total Upload: 1315.33 KiB / gzip: 228.56 KiB`; `RATE_LIMITER` and `HYPERDRIVE` bindings listed.
+  - Step 0 real dev DB run: reset/migrate/seed succeeded; copied `.dev.vars.example`; piped the same password with a trailing space twice to `pnpm dev:db:admin` → `Created admin admin@example.com (<uuid>)`. Direct `verifyPassword` against its stored hash printed `trailing-space-verifies=true` and `trimmed-password-verifies=false`.
+  - Real Worker, using the created admin and distinct `CF-Connecting-IP` values: `/auth/enrol/start` → `HTTP/1.1 200 OK`, 32-character base32 secret and matching `otpauth://totp/PhirSe:admin%40example.com?...` URI (secret redacted here); independent Python and TypeScript TOTP implementations returned the same code for the same secret/time (code redacted to avoid persisting a live authenticator value). `/auth/enrol/confirm` → `200`, 10 recovery codes, and `Set-Cookie` flags `Max-Age=28800; Path=/v1/admin; HttpOnly; SameSite=Strict`; the token and recovery values are redacted here. `/auth/me` → 200. Logout → 200 with expiring cookie; login with the enrolment step → 401 `INVALID_CREDENTIALS`; after waiting for the next step, fresh-code login → 200 and `/auth/me` → 200. Recovery-code login → 200; reusing that code → 401. Correct password without a code → 401 `TOTP_REQUIRED`. Known and unknown emails with a wrong password both returned identical `401` body: `{"code":"INVALID_CREDENTIALS","message":"Email, password or code is wrong"}`.
+  - Real Durable Object rate limit: 11 attempts for `nobody@example.com` from one IP printed `401` ten times, then `429 Retry-After=896`.
+  - Final local Postgres query: audit actions included `ADMIN_CREATED`, `ADMIN_TOTP_ENROLLED`, `ADMIN_LOGIN`, `ADMIN_LOGOUT`, `ADMIN_LOGIN_FAILED` with `reason=code` and `reason=password`, and `ADMIN_RECOVERY_CODE_USED`; every audit row had an admin. Admin row showed `prefix=1.`, `enabled=true`, `totp_last_step=59904765`, `recovery_count=9`. No password, secret, code or encryption key was included in audit payloads.
+  - With `DEV_MOCK_MODE` removed and Wrangler restarted, a valid login returned `200` and `Set-Cookie: phirse_admin=[redacted]; Max-Age=28800; Path=/v1/admin; HttpOnly; Secure; SameSite=Strict`. Restored `.dev.vars` from the example. Also checked `/health` → 200, `/v1/platform/status` → 200 with `isLive:false`, and `/v1/admin/anything` → 404.
+  - Cleanup: stopped the Wrangler process and the dev DB container started for the real run; port 8787 closed. Removed local `.wrangler` state, the temporary cookie jar and scratch Python redactor/code files. `git diff --check` passes; `git status --short` contains only the owned tracked/untracked paths listed above, no `.dev.vars`, `node_modules`, `.wrangler` or scratch files.
+- **Tests added, and red-then-green proof:**
+  - `totp.test.ts`: all RFC 4648 base32 vectors, invalid/lowercase behavior, all six RFC 6238 Appendix B SHA-1 vectors (including leading zeroes), current/previous/next and out-of-window match, malformed codes, secret length, and exact URI.
+  - `recovery-codes.test.ts`: ten distinct formatted codes, all alphabet symbols across 200 codes, spelling normalization and equal 64-hex hashes.
+  - `crypto.test.ts`: pack/unpack/decrypt round trip; malformed packed values; every key-ring failure category with key values absent from errors; rotation from key version 1 to 2.
+  - `limits.test.ts` and `app.test.ts`: allowed/refused email and IP keys, both calls on refusal, larger retry delay, lowercased email key, and `Retry-After` header only when configured.
+  - `login.db.test.ts` (12 tests): start/replacement and encrypted secret; wrong and unknown credentials; confirm/fail/conflict/session; login, replay and old step; concurrent TOTP and recovery use; one-use normalized recovery code; 10-email/20-IP limits and expiry; validation; audit payloads; closed Launch Gate and response secrecy.
+  - Shared contracts test every new status and the login/enrol request and response shapes, including missing/empty values, 5-/7-digit codes, and 9/11 recovery-code arrays.
+  - Required red-then-green: (1) removing the `totp_last_step < step` predicate made the replay test accept an already-used code (`expected 401, received 200`); restored → `1 passed, 11 skipped`. (2) Replacing the atomic TOTP update with a stale read-then-write made both concurrent requests return 200 (`expected [200,401], received [200,200]`); restored → `1 passed, 11 skipped`. (3) Giving unknown emails a different message failed the equal-body assertion; restored → `1 passed, 11 skipped`.
+- **Not run, and why:** no test-plan item was skipped. `pnpm audit` is not part of this task's gate. I did not test enrollment with a physical authenticator app because that is explicitly the post-acceptance owner check.
+- **Needs owner check (Windows or other):** after acceptance, enter the `enrol/start` secret into a real phone authenticator app and confirm its code works. This Linux worker also could not perform the Windows terminal/PowerShell interaction check.
+- **Deviations:** no functional deviation. Secret, cookie, recovery-code and TOTP-code values were redacted from this committed evidence to avoid storing live authentication material in the repo.
+- **Questions or follow-ups:** none blocking.
+- **Commit:** `feat: add Super-Admin TOTP sign-in and rate limits` on `release/dev` (hash reported in the worker's final response).
 
 **Master review:** (master fills in)

@@ -68,4 +68,39 @@ The pepper must be the same value the Worker uses, otherwise the admin cannot si
 
 The script prints `Created admin <email> (<uuid>)` and nothing else. It never prints the password, the pepper or the hash.
 
-A second run with the same email fails with a clear message and leaves no duplicate row. Sign-in itself (password plus authenticator-app code) arrives in the next task.
+A second run with the same email fails with a clear message and leaves no duplicate row.
+
+## Sign in as Super-Admin locally
+
+Complete "Run the API locally" first, then create the admin with `pnpm dev:db:admin` as above. Enrol an authenticator once; the secret and recovery codes are shown only in these responses.
+
+1. Start enrolment and copy the returned `secret` into an authenticator app using its manual setup-key option:
+
+   ```sh
+   curl -i http://localhost:8787/v1/admin/auth/enrol/start \
+     -H 'Content-Type: application/json' \
+     -H 'CF-Connecting-IP: 203.0.113.7' \
+     -d '{"email":"admin@example.com","password":"your-admin-password"}'
+   ```
+
+2. Enter the authenticator's current six-digit code to confirm. Save the ten returned recovery codes somewhere safe; each can be used once:
+
+   ```sh
+   curl -i http://localhost:8787/v1/admin/auth/enrol/confirm \
+     -H 'Content-Type: application/json' \
+     -H 'CF-Connecting-IP: 203.0.113.8' \
+     -d '{"email":"admin@example.com","password":"your-admin-password","code":"123456"}'
+   ```
+
+   A successful confirmation sets the `phirse_admin` session cookie. Its local mock-mode cookie is `HttpOnly`, `SameSite=Strict`, and scoped to `/v1/admin`.
+
+3. Later, sign in with the current authenticator code (or one unused recovery code):
+
+   ```sh
+   curl -i http://localhost:8787/v1/admin/auth/login \
+     -H 'Content-Type: application/json' \
+     -H 'CF-Connecting-IP: 203.0.113.9' \
+     -d '{"email":"admin@example.com","password":"your-admin-password","code":"123456"}'
+   ```
+
+   The dashboard screens arrive with ADM-1. The login limiter allows **10 attempts per 15 minutes per email** and **20 attempts per 15 minutes per IP**; every attempt counts. When intentionally testing limits, send `-H 'CF-Connecting-IP: 203.0.113.10'` with a different final number for each test so earlier attempts from another test do not affect it.

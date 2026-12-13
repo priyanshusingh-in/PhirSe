@@ -8,6 +8,7 @@ const appWithoutDb = () =>
     openDb: () => () => {
       throw new Error('database used');
     },
+    hit: () => Promise.resolve({ allowed: true }),
   });
 import { AppError } from './errors';
 
@@ -32,6 +33,23 @@ describe('api base', () => {
     const res = await app.request('/gated');
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ code: 'PLATFORM_NOT_LIVE', message: 'Launching soon' });
+  });
+
+  it('adds Retry-After only when AppError carries a retry delay', async () => {
+    const app = appWithoutDb();
+    app.get('/limited', () => {
+      throw new AppError('RATE_LIMITED', 'Too many attempts', 23);
+    });
+    app.get('/ordinary-error', () => {
+      throw new AppError('UNAUTHENTICATED', 'Sign in');
+    });
+
+    const limited = await app.request('/limited');
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).toBe('23');
+    const ordinary = await app.request('/ordinary-error');
+    expect(ordinary.status).toBe(401);
+    expect(ordinary.headers.has('retry-after')).toBe(false);
   });
 
   it('hides the cause of an unexpected error', async () => {

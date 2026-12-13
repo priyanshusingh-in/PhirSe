@@ -44,7 +44,10 @@ describe('mock providers', () => {
 });
 
 describe('provider selection and outbox route', () => {
-  const app = createApp({ openDb: () => () => Promise.reject(new Error('database used')) });
+  const app = createApp({
+    openDb: () => () => Promise.reject(new Error('database used')),
+    hit: () => Promise.resolve({ allowed: true }),
+  });
 
   it('refuses to build live providers yet', () => {
     expect(() => createProviders({} as Env)).toThrow(/DEV_MOCK_MODE/);

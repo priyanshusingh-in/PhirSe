@@ -70,6 +70,64 @@ export interface Encrypted {
   value: string;
 }
 
+/** Parse the `ENCRYPTION_KEYS` Worker secret. Error messages name the version, never the key. */
+export function parseKeyRing(text: string): KeyRing {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text) as unknown;
+  } catch {
+    throw new Error('ENCRYPTION_KEYS is not valid JSON');
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('ENCRYPTION_KEYS must be a JSON object');
+  }
+
+  const raw = parsed as { current?: unknown; keys?: unknown };
+  if (typeof raw.current !== 'number' || !Number.isInteger(raw.current)) {
+    throw new Error('ENCRYPTION_KEYS needs an integer "current"');
+  }
+  if (typeof raw.keys !== 'object' || raw.keys === null || Array.isArray(raw.keys)) {
+    throw new Error('ENCRYPTION_KEYS needs a "keys" object');
+  }
+
+  const keys: Record<number, string> = {};
+  for (const [version, value] of Object.entries(raw.keys as Record<string, unknown>)) {
+    if (!/^\d+$/.test(version)) throw new Error('ENCRYPTION_KEYS has a non-integer key version');
+    if (typeof value !== 'string') throw new Error(`ENCRYPTION_KEYS key ${version} must be a base64 string`);
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+      throw new Error(`ENCRYPTION_KEYS key ${version} is not valid base64`);
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = fromBase64(value);
+    } catch {
+      throw new Error(`ENCRYPTION_KEYS key ${version} is not valid base64`);
+    }
+    if (bytes.length !== 32) throw new Error(`ENCRYPTION_KEYS key ${version} must be 32 bytes`);
+    keys[Number(version)] = value;
+  }
+
+  if (keys[raw.current] === undefined) {
+    throw new Error(`ENCRYPTION_KEYS has no key for the current version ${String(raw.current)}`);
+  }
+  return { current: raw.current, keys };
+}
+
+/** The text stored in a column: `"<keyVersion>.<iv>.<ciphertext>"`. */
+export function packEncrypted(encrypted: Encrypted): string {
+  return `${String(encrypted.keyVersion)}.${encrypted.value}`;
+}
+
+export function unpackEncrypted(text: string): Encrypted {
+  const parts = text.split('.');
+  if (parts.length !== 3) throw new Error('malformed encrypted value');
+  const [version, iv, ciphertext] = parts as [string, string, string];
+  if (!/^\d+$/.test(version) || iv.length === 0 || ciphertext.length === 0) {
+    throw new Error('malformed encrypted value');
+  }
+  return { keyVersion: Number(version), value: `${iv}.${ciphertext}` };
+}
+
 async function aesKey(ring: KeyRing, version: number): Promise<CryptoKey> {
   const raw = ring.keys[version];
   if (raw === undefined) throw new Error(`no encryption key for version ${String(version)}`);

@@ -33,7 +33,7 @@ beforeAll(async () => {
 
 afterAll(() => drop());
 
-const adminApp = () => createApp({ openDb: () => openDb });
+const adminApp = () => createApp({ openDb: () => openDb, hit: () => Promise.resolve({ allowed: true }) });
 
 async function countRows(table: 'admins' | 'admin_audit_logs'): Promise<number> {
   const res = await client.query<{ n: string }>(`select count(*) as n from ${table}`);
@@ -384,7 +384,7 @@ describe('admin routes', () => {
   });
 
   it('sets the session cookie flags for an HTTPS origin and without Secure in mock mode', async () => {
-    const app = createApp({ openDb: () => openDb });
+    const app = createApp({ openDb: () => openDb, hit: () => Promise.resolve({ allowed: true }) });
     app.get('/v1/admin/test/session', async (c) => {
       await openDb(async (db) => {
         await startSession(c, db, adminId);

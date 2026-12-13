@@ -16,7 +16,7 @@ const env = {} as Env;
 beforeAll(async () => {
   let url: string;
   ({ url, client, drop } = await createTestDatabase());
-  app = createApp({ openDb: () => pgOpenDb(url) });
+  app = createApp({ openDb: () => pgOpenDb(url), hit: () => Promise.resolve({ allowed: true }) });
   app.get('/v1/play/ping', (c) => c.json({ pong: true }));
   app.get('/v1/owner/ping', (c) => c.json({ pong: true }));
 });

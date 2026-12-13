@@ -4,3 +4,6 @@ DEV_MOCK_MODE=true
 
 # Development-only pepper for password hashing. Production uses a Worker secret; never commit a real value here.
 PASSWORD_PEPPER=dev-only-pepper-change-nothing-here
+
+# Development-only encryption key; public on purpose. Never use it outside local development.
+ENCRYPTION_KEYS={"current":1,"keys":{"1":"sYQvmtnGce6fPQ2nN6wseForZYs9/H+bBWo/HQVbhb8="}}

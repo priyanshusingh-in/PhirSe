@@ -7,6 +7,11 @@ export const ERROR_CODES = [
   'NOT_FOUND',
   'INTERNAL_ERROR',
   'UNAUTHENTICATED',
+  'INVALID_CREDENTIALS',
+  'TOTP_REQUIRED',
+  'TOTP_ENROLMENT_REQUIRED',
+  'CONFLICT',
+  'RATE_LIMITED',
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);
@@ -26,4 +31,9 @@ export const ERROR_STATUS = {
   NOT_FOUND: 404,
   INTERNAL_ERROR: 500,
   UNAUTHENTICATED: 401,
+  INVALID_CREDENTIALS: 401,
+  TOTP_REQUIRED: 401,
+  TOTP_ENROLMENT_REQUIRED: 403,
+  CONFLICT: 409,
+  RATE_LIMITED: 429,
 } as const satisfies Record<ErrorCode, number>;

@@ -37,6 +37,7 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env; Variables: { adm
 
   app.onError((err, c) => {
     if (err instanceof AppError) {
+      if (err.retryAfterSeconds !== undefined) c.header('Retry-After', String(err.retryAfterSeconds));
       return c.json(err.toBody(), err.status);
     }
     console.error('unhandled error', err.name);
