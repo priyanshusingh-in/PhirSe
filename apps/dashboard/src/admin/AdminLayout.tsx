@@ -4,7 +4,7 @@ import { Link, Outlet } from 'react-router';
 import { TopBar } from '../shared/TopBar';
 import { useAdminSession } from './session';
 
-const overviewLinkClass =
+const navLinkClass =
   'inline-flex min-h-11 items-center rounded-md px-2 font-semibold text-ink hover:bg-leaf';
 const signOutButtonClass =
   'inline-flex min-h-11 items-center justify-center rounded-md border border-control bg-surface px-4 text-sm font-semibold text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:text-control';
@@ -47,8 +47,8 @@ function AdminLinks() {
   return (
     <ul className="flex flex-col gap-1">
       <li>
-        <Link aria-current="page" className={overviewLinkClass} to="/admin">
-          Overview
+        <Link aria-current="page" className={navLinkClass} to="/admin">
+          Launch gate
         </Link>
       </li>
     </ul>

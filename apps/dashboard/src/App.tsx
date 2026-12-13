@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router';
 
 import { AdminLayout } from './admin/AdminLayout';
-import { AdminOverview } from './admin/AdminOverview';
+import { LaunchGate } from './admin/LaunchGate';
 import { SignIn } from './admin/SignIn';
 import { AdminSessionProvider, useAdminSession } from './admin/session';
 import { PartnerArea } from './partner/PartnerArea';
@@ -65,8 +65,8 @@ export function App() {
       >
         <Route element={<SignIn />} path="sign-in" />
         <Route element={<RequireAdmin />}>
-          <Route element={<AdminOverview />} index />
-          <Route element={<AdminOverview />} path="*" />
+          <Route element={<LaunchGate />} index />
+          <Route element={<LaunchGate />} path="*" />
         </Route>
       </Route>
       <Route element={<PartnerArea />} path="*" />

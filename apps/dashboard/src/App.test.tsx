@@ -187,6 +187,31 @@ const adminMeBody = {
   admin: { id: '123e4567-e89b-42d3-a456-426614174000', email: 'admin@example.com' },
 };
 
+const adminConfigBody = {
+  isPlatformLive: false,
+  playerComingSoonHeadline: 'Launching shortly',
+  playerComingSoonSubtext: 'Come back soon to play.',
+  partnerComingSoonHeadline: 'Partner portal launching soon',
+  partnerComingSoonSubtext: 'We are getting ready for cafes.',
+  supportEmail: 'support@phirse.in',
+  updatedAt: '2026-12-13T00:00:00.000Z',
+  updatedByAdminId: null,
+};
+
+const adminOverviewBody = {
+  isPlatformLive: false,
+  readiness: { pricingConfigured: false, secretsConfigured: [] as string[] },
+  kpis: {
+    activeTenants: 0,
+    suspendedTenants: 0,
+    players: 0,
+    gameSessionsCompleted: 0,
+    vouchersIssued: 0,
+    vouchersRedeemed: 0,
+    otpVerifiedLast30Days: 0,
+  },
+};
+
 function errorResponse(code: string, status: number): Response {
   return new Response(JSON.stringify({ code, message: `${code} message` }), {
     status,
@@ -200,16 +225,24 @@ function urlOf(input: string | URL | Request): string {
   return input.url;
 }
 
-/** Answer `/v1/admin/auth/me` with `me` and `/v1/platform/status` with `status`; fail on anything else. */
+type AdminHandler = (url: string, init: RequestInit | undefined) => Response | Promise<Response>;
+
+/** Answer `/v1/admin/auth/me` with `me`, `/v1/platform/status` with `status` and the admin reads with `admin`; fail on anything else. */
 function stubApi(
   me: () => Response | Promise<Response>,
   status: () => Response = () => jsonResponse(notLiveBody),
+  admin: AdminHandler = (url) => {
+    if (url.includes('/v1/admin/platform/config')) return jsonResponse(adminConfigBody);
+    if (url.includes('/v1/admin/overview')) return jsonResponse(adminOverviewBody);
+    return Promise.reject(new Error(`unexpected request: ${url}`));
+  },
 ) {
   const fetchMock = vi.fn<typeof fetch>();
   vi.stubGlobal('fetch', fetchMock);
-  fetchMock.mockImplementation((input) => {
+  fetchMock.mockImplementation((input, init) => {
     const url = urlOf(input);
     if (url.includes('/v1/admin/auth/me')) return Promise.resolve(me());
+    if (url.includes('/v1/admin')) return Promise.resolve(admin(url, init));
     if (url.includes('/v1/platform/status')) return Promise.resolve(status());
     return Promise.reject(new Error(`unexpected request: ${url}`));
   });
@@ -217,30 +250,33 @@ function stubApi(
 }
 
 describe('admin area', () => {
-  it('shows the shell when signed in and never calls /v1/platform/status', async () => {
+  it('shows the Launch gate page when signed in and never calls /v1/platform/status', async () => {
     const fetchMock = stubApi(() => jsonResponse(adminMeBody));
 
     renderAt('/admin');
 
-    expect(await screen.findByRole('heading', { name: 'Super-Admin' })).toBeTruthy();
-    expect(screen.getByText('Signed in as admin@example.com.')).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(urlOf(fetchMock.mock.calls[0]?.[0] ?? '')).toContain('/v1/admin/auth/me');
-    expect(
-      fetchMock.mock.calls.some((call) => urlOf(call[0]).includes('/v1/platform/status')),
-    ).toBe(false);
+    expect(await screen.findByRole('heading', { name: 'Launch gate' })).toBeTruthy();
+    await screen.findByText('Platform status');
+    const urls = fetchMock.mock.calls.map((call) => urlOf(call[0]));
+    expect(urls.some((url) => url.includes('/v1/admin/auth/me'))).toBe(true);
+    expect(urls.some((url) => url.includes('/v1/admin/platform/config'))).toBe(true);
+    expect(urls.some((url) => url.includes('/v1/admin/overview'))).toBe(true);
+    expect(urls.some((url) => url.includes('/v1/platform/status'))).toBe(false);
     expect(document.querySelectorAll('main')).toHaveLength(1);
     expect(document.querySelectorAll('h1')).toHaveLength(1);
   });
 
-  it('redirects to the sign-in screen when signed out', async () => {
-    stubApi(() => errorResponse('UNAUTHENTICATED', 401));
+  it('redirects to the sign-in screen when signed out without calling the admin reads', async () => {
+    const fetchMock = stubApi(() => errorResponse('UNAUTHENTICATED', 401));
 
     renderAt('/admin');
 
     expect(
       await screen.findByRole('heading', { name: 'Sign in to Super-Admin' }),
     ).toBeTruthy();
+    const urls = fetchMock.mock.calls.map((call) => urlOf(call[0]));
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain('/v1/admin/auth/me');
   });
 
   it('redirects /admin/does-not-exist to sign-in when signed out, and renders it when signed in', async () => {
@@ -254,20 +290,22 @@ describe('admin area', () => {
     vi.unstubAllGlobals();
     const signedIn = stubApi(() => jsonResponse(adminMeBody));
     renderAt('/admin/does-not-exist');
-    expect(await screen.findByRole('heading', { name: 'Super-Admin' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Launch gate' })).toBeTruthy();
+    await screen.findByText('Platform status');
     expect(signedIn.mock.calls.some((call) => urlOf(call[0]).includes('/v1/platform/status'))).toBe(
       false,
     );
   });
 
-  it('has a sidebar and a top menu with the Overview link and a Sign out button', async () => {
+  it('has a sidebar and a top menu with the Launch gate link and a Sign out button', async () => {
     stubApi(() => jsonResponse(adminMeBody));
 
     renderAt('/admin');
 
+    await screen.findByText('Platform status');
     expect(await screen.findByRole('navigation', { name: 'Super-Admin' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Super-Admin menu' })).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: 'Overview' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'Launch gate' })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(2);
     expect(screen.getAllByText('admin@example.com').length).toBeGreaterThan(0);
   });
