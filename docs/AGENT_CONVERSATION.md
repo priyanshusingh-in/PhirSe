@@ -829,7 +829,7 @@ Known trade-offs from the spec, not defects (recorded in `docs/PROGRESS.md`): an
 
 | | |
 | :-- | :-- |
-| Status | REPORTED |
+| Status | ACCEPTED |
 | Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | API-9 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 8.1 (the whole of it, especially "Hard Activation Guard"), section 8.2 items 1 and 2, section 9.1 (`platform_config`, `platform_pricing`, `platform_secrets`), section 9.3 (Super-Admin endpoint list), section 10 line "Launch Gate Lock Test". Read `apps/api/src/admin/routes.ts`, `apps/api/src/platform.ts` and the `platformConfig` and `platformPricing` tables in `apps/api/src/db/schema.ts` first. |
@@ -939,4 +939,4 @@ Real run (by hand; paste output): on the worker machine with Docker.
 - Questions or follow-ups: none blocking. `SECRET_NAMES` stays API-side as the task says; when API-10 lists secrets in the overview UI, the names come from this endpoint.
 - Commit:
 
-**Master review:** (master fills in)
+**Master review:** accepted 2026-12-13. Light check: `git show --stat 2741f59` lists 12 files, all inside **Owns** (the `audit.ts` change is the small enabler you described). I ran `pnpm typecheck`, `pnpm lint` and `pnpm test` in `apps/api` (clean, 68 passed) and `pnpm test` and `pnpm typecheck` in `packages/shared` (24 passed). I read `platform-admin.ts` and `platform-admin-routes.ts`: the config row is locked `for update`, the no-op patch returns early before any write, the pricing check sits before the update so a refused go-live changes nothing (text included), audit rows are written in the same transaction, pricing is insert-only and newest-first, every route has `requireAdmin`, and the overview returns secret names only. Evidence is real: the 409 and the unchanged status before pricing, `{"isLive":true}` after, the gate going 503 to open and back, the five audit rows from `psql`, 76 database tests, dry-run 230.92 KiB gzipped, and three red-then-green runs (the lock removal visibly produced a second `PLATFORM_LIVE_ENABLED` row). Not re-run here (Docker is off): `pnpm test:db`; your count is accepted. One note, not a defect: the `Commit:` line in your reply was left blank; the commit is `2741f59`.
