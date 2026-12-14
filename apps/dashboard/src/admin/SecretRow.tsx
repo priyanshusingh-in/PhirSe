@@ -30,9 +30,6 @@ export function SecretRow({ item, onChanged }: SecretRowProps) {
   const [status, setStatus] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  // Clear value when the secret is saved elsewhere (future reload will provide new item).
-  // We also clear the status line after a new item arrives so old "Saved." doesn't linger inappropriately? Spec says after success a status line appears in the row. It should remain until next action? We'll clear error/status on value change.
-
   const isConfigured = item.configured;
   const inputId = `secret-${item.keyName}`;
   const errorId = `${inputId}-error`;
@@ -66,7 +63,11 @@ export function SecretRow({ item, onChanged }: SecretRowProps) {
         setValue('');
       }
       if (dialogOpen) setDialogOpen(false);
-      setError(adminErrorText(err));
+      setError(
+        err instanceof AdminApiError && err.code === 'VALIDATION_ERROR'
+          ? 'Check the value and try again.'
+          : adminErrorText(err),
+      );
     } finally {
       setBusy(false);
     }
@@ -75,7 +76,6 @@ export function SecretRow({ item, onChanged }: SecretRowProps) {
   function handleClick() {
     if (busy) return;
     const trimmed = value.trim();
-    // quick client check so empty shows disabled anyway; still validate
     const parsed = putSecretRequestSchema.safeParse({ keyName: item.keyName, value: trimmed });
     if (!parsed.success) {
       setError('Check the value and try again.');
@@ -96,9 +96,6 @@ export function SecretRow({ item, onChanged }: SecretRowProps) {
   function handleCancel() {
     setDialogOpen(false);
   }
-
-  // When dialog opens, focus is handled by ConfirmDialog (Cancel).
-  // We keep value untouched on cancel.
 
   return (
     <div className="mt-4 first:mt-0 border-b border-border pb-4 last:border-b-0 last:pb-0">

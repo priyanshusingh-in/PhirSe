@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  SECRET_NAMES,
   sarvamSettingsSchema,
   secretsListResponseSchema,
   type IntegrationSecret,
@@ -25,7 +26,9 @@ export function Integrations() {
   const request = useAdminRequest();
   const [loadState, setLoadState] = useState<LoadState>({ kind: 'loading' });
   const [loadBusy, setLoadBusy] = useState(false);
+  const [reloadError, setReloadError] = useState(false);
   const mountedRef = useRef(true);
+  const hasLoadedRef = useRef(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -41,11 +44,27 @@ export function Integrations() {
         request('/integrations/secrets', {}, secretsListResponseSchema),
         request('/integrations/sarvam', {}, sarvamSettingsSchema),
       ]);
+      // The contract is always the six secrets in this fixed order; anything
+      // else is a bad body and must show the load failure, not a half page.
+      const inOrder =
+        secretsBody.secrets.length === SECRET_NAMES.length &&
+        secretsBody.secrets.every((item, index) => item.keyName === SECRET_NAMES[index]);
+      if (!inOrder) throw new Error('Unexpected secrets list');
       if (mountedRef.current) {
+        hasLoadedRef.current = true;
+        setReloadError(false);
         setLoadState({ kind: 'ready', secrets: secretsBody.secrets, settings });
       }
     } catch {
-      if (mountedRef.current) setLoadState({ kind: 'failed' });
+      if (mountedRef.current) {
+        // A failed reload after a successful change keeps the page and its
+        // "Saved." lines; only a failed first load replaces the page.
+        if (hasLoadedRef.current) {
+          setReloadError(true);
+        } else {
+          setLoadState({ kind: 'failed' });
+        }
+      }
     } finally {
       if (mountedRef.current) setLoadBusy(false);
     }
@@ -104,6 +123,24 @@ export function Integrations() {
               void load();
             }}
           />
+
+          {reloadError && (
+            <section className={`${cardClass} max-w-xl`}>
+              <p className="text-sm text-danger" role="alert">
+                Could not reach PhirSe. Check your connection and try again.
+              </p>
+              <button
+                className={`mt-4 ${secondaryButtonClass}`}
+                disabled={loadBusy}
+                onClick={() => {
+                  void load();
+                }}
+                type="button"
+              >
+                {loadBusy ? 'Trying again' : 'Try again'}
+              </button>
+            </section>
+          )}
 
           <section aria-labelledby="sarvam-keys-heading" className={cardClass}>
             <h2 className={headingClass} id="sarvam-keys-heading">

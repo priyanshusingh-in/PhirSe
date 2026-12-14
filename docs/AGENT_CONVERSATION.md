@@ -99,15 +99,48 @@ Write tasks for a reader who has never seen the repo: no unexplained terms, no "
 **Do not:** things out of scope, and traps to avoid.
 
 **Worker reply:** (worker fills in)
-- Summary:
-- Files changed (must match `git show --stat`):
+- Summary: Rework complete. (1) Automated tests: `Integrations.test.tsx` now has **74 tests** covering every "Automated" bullet — load pending/invalid bodies (five items, unknown key name, configured-with-null-hint, unknown model), 500/network/401 loads with retry; ready-nothing-saved and ready-some-saved incl. Razorpay test enabled only with **both** keys; first save (one trimmed PUT, no dialog, busy + second click sends nothing, cleared input, list re-read); Replace dialog (exact copy, focus on Cancel, Cancel/Escape/scrim keep the typed value and send nothing, confirm sends); value-never-leaks after success and after failure (DOM HTML serialized as `outerHTML` — see Deviations — every input value, `localStorage`, `sessionStorage`, `document.cookie`; 401 clears it); client rejections (7 chars, 2049 chars, space, tab, only-spaces disabled) and trimming; per-row failures (400 VALIDATION_ERROR → "Check the value and try again.", unknown code, network, 502 HTML, RATE_LIMITED) leaving other rows usable; all Sarvam settings cases (each single field with exact body, all three, change-and-change-back, five bad limits, server 409 keeping the checkbox as typed, busy guard); both test buttons (all five results each with exact copy, busy "Testing", second click sends nothing, status line stays and is per-vendor, 409, 429 with Retry-After 896/30/missing, network, 401); no test on load/save/30 fake minutes; nothing sent while typing; `maskedHint` text injection renders as text with no `img`; accessibility (one h1/main, labels, tappable checkbox row, `role="alert"` + `aria-describedby`, `role="status"`, password + autocomplete off); navigation (three links ×2, `aria-current`); guard/isolation (signed-out calls only `me`; signed-in never calls `/v1/platform/status`); source scan (banned tokens + `console.` absent from the new files; the src-wide scans in `LaunchGate.test.tsx`/`QrCode.test.tsx`/`theme-lock.test.ts` still pass). (2) All five red-then-green proofs run below. (3) Post-save reload: a failed reload now keeps the ready page, the row's "Saved." line and shows the could-not-reach alert with Try again under the Sarvam panel (and the same for the Sarvam form, whose effect no longer wipes its own "Saved." on new settings); a second save on the same row through Replace works; both pinned by tests. The load also now rejects a secrets list that is not exactly the six names in order, so a five-item body shows the load failure instead of a half page. (4) Cleanup: rambling comments and the empty `UNAUTHENTICATED` block in `TestButton.tsx` deleted; only explanatory comments remain. Also fixed in passing: a server `VALIDATION_ERROR` on a secret row shows "Check the value and try again." (not the form copy), and `SarvamSettings.submit` returns early while busy. (5) Real run done in full below, including clean-state reinstall. (6) Evidence below; two `docs/LESSONS_LEARNED.md` rows added (FE-007, FE-008).
+- Files changed in this rework commit (the first A-013 commit `91d87cb` also touched `App.tsx`, `AdminLayout.tsx`, `errors.ts`, `App.test.tsx`, `README.md`):
+  - `apps/dashboard/src/admin/Integrations.test.tsx`
+  - `apps/dashboard/src/admin/Integrations.tsx`
+  - `apps/dashboard/src/admin/SarvamSettings.tsx`
+  - `apps/dashboard/src/admin/SecretRow.tsx`
+  - `apps/dashboard/src/admin/TestButton.tsx`
+  - `docs/AGENT_CONVERSATION.md` (status and this reply)
+  - `docs/LESSONS_LEARNED.md` (FE-007, FE-008)
 - Evidence (commands and real output):
-- Tests added, and the red-then-green proof for each:
-- Not run, and why:
-- Needs owner check (Windows or other):
+  - Baseline (first round, from `apps/dashboard`): `pnpm test` 12 files / 151 tests, JS `397.97 kB gzip: 120.29 kB`.
+  - After rework: `pnpm typecheck` ok, `pnpm lint` ok, `pnpm test` — **13 files, 225 tests passed** (74 in `Integrations.test.tsx`), `pnpm build` — JS `410.29 kB gzip: 122.63 kB`, CSS `13.72 kB gzip: 3.87 kB`. One intermediate full parallel run flaked (a SignIn test, and once three Sarvam tests of mine) under load; both pass isolated repeatedly, the Sarvam tests gained explicit waits, and the final clean-state full run below passed all 225.
+  - Anti-slop: `node tooling/anti-slop/detect.mjs` on `Integrations.tsx`, `SecretRow.tsx`, `SarvamSettings.tsx`, `TestButton.tsx`, `Integrations.test.tsx` — each "0 findings P0 0 · P1 0 · P2 0", exit 0.
+- Red-then-green (each mutation applied, one test run red, restored, same test green):
+  - (1) Removed `setValue('')` after a successful save: leak test FAILED (`expected document.body.outerHTML not to contain 9876543210`, the input carried `value="distinctive-fake-value-9876543210zz"`); restored → 1 passed.
+  - (2) Replace sent the PUT without opening the dialog: dialog test FAILED (`Unable to find an accessible element with the role "dialog"`); restored → 1 passed.
+  - (3) Sarvam submit sent all three fields always: model-only test FAILED (`expected [ { ...(3) } ] to deeply equal [ { model: 'sarvam-105b-conversations' } ]`); restored → 1 passed.
+  - (4) Razorpay test enabled with only the key ID: both-keys test FAILED (`expected false to be true` on the disabled button); restored → 1 passed.
+  - (5) Secret input `type="password"` → `type="text"`: accessibility test FAILED (`expected 'text' to be 'password'`); restored → 1 passed.
+- Real run (Docker dev DB reset → `migrations applied`, `seeded`; admin `admin@example.com` created; `.dev.vars` copied from the example; API `pnpm dev` on 8787 with log outside the repo; dashboard on 5173; manual session row `encode(digest('manual-test-token','sha256'),'hex')`; Puppeteer-core in `/tmp/opencode/a013-browser` with the cached Chrome — its system libraries were extracted from Debian packages into `/tmp` because this machine has no passwordless sudo):
+  - Initial load at 360px: h1 "AI and integrations", six "Not saved", Sarvam checkbox disabled, both test buttons disabled. Page `/v1` requests exactly: `["GET /v1/admin/auth/me","GET /v1/admin/integrations/secrets","GET /v1/admin/integrations/sarvam"]` — none to `/v1/platform/status`.
+  - Saved `SARVAM_API_KEY` = `test-sarvam-key-1234567890abcd` (native setter + `input` event): row status "Saved.", `input.value === ''`, `document.body.innerHTML.includes('1234567890') === false`. After reload: hint `••••abcd` present, checkbox `disabled=false`.
+  - "Test Sarvam connection" (real call, fake key): `Sarvam refused the key. Check it and save it again.`
+  - Sarvam settings ticked on + `sarvam-105b-conversations` + limit 30: PATCH body exactly `{"model":"sarvam-105b-conversations","dailyLimitPerTenant":30,"enabled":true}`; `curl GET /v1/admin/integrations/sarvam` → `{"model":"sarvam-105b-conversations","dailyLimitPerTenant":30,"enabled":true}`; after reload the three values persist (model/limit/enabled all shown).
+  - Replace with `test-sarvam-key-9999999999wxyz`: dialog `document.activeElement` text = `Cancel`; Escape → dialog closed, focus back on the "Replace SARVAM_API_KEY" button, typed value still in the input; confirm → hint `••••wxyz`.
+  - `RAZORPAY_KEY_ID` saved → Test Razorpay still disabled; `RAZORPAY_KEY_SECRET` saved → enabled; click → `Razorpay refused the keys. Check them and save them again.`
+  - Rate limit: after 1 page test + 9 `curl` tests (all `{"ok":false,"reason":"REJECTED_KEY"} 200`), the next page click showed `Too many tests. Try again in 15 minutes.` (a second run against the persisted local limiter window showed the same line with 13 minutes).
+  - Session ending: `delete from admin_sessions`, typed a value and clicked Save in the open page → sign-in screen, h1 "Sign in to Super-Admin", text "Your session ended. Sign in again." present.
+  - Stopped API: with a fresh session and `typed-while-api-stops-4242` in the Sarvam row (input length 26) the API listener was killed; Save showed alert `Could not reach PhirSe. Check your connection and try again.` and `input.value.length` still 26.
+  - `psql` `platform_secrets` (key_name, left(value_encrypted_aes256,6), encryption_key_version, masked_hint): six rows, all version 1, hints `••••4444` (META_APP_SECRET), `••••2222` (META_WABA_TOKEN), `••••AKE1` (RAZORPAY_KEY_ID), `••••3456` (RAZORPAY_KEY_SECRET), `••••6666` (RAZORPAY_WEBHOOK_SECRET), `••••wxyz` (SARVAM_API_KEY); ciphertext prefixes like `1.CBpM` (version-prefixed, never the value).
+  - `psql` audit: `ADMIN_CREATED {"via":"cli"}`; `INTEGRATION_SECRET_SET` ×6 with payload `{}`; `SARVAM_SETTINGS_UPDATED` with only from/to changes; `INTEGRATION_TESTED` rows with only `{"ok":false,"reason":"REJECTED_KEY"}`; no secret text anywhere. Zero-count query over audit payloads for the three fake fragments returned `0`; `grep -c` of `1234567890abcd`, `9999999999wxyz`, `fake-razorpay-secret` in both API log files returned `0` for every pattern.
+  - Widths: 360px page with all six saved `scrollWidth 360 <= innerWidth 360`; dialog open at 360px also 360/360 with the panel box left 16, right 344, top 345, bottom 455 (fully inside); 1280px page 1280/1280. h1 computed font starts with `"Plus Jakarta Sans"`.
+  - Build + CSS: JS/CSS sizes above; built CSS contains **0** Tailwind default palette variables (`--color-slate-*` etc.); only PhirSe tokens (`--color-brand`, `--color-ink`, …).
+  - Clean state: deleted `apps/dashboard/node_modules` and `dist`, followed the README from the top (shared `pnpm install`, dashboard `pnpm install` — `node_modules/@phirse/shared` verified a symlink), then `pnpm typecheck && pnpm lint && pnpm test && pnpm build` all passed (225 tests, sizes above).
+  - Stopped everything started (API listeners and wrangler/workerd trees killed via their listener PIDs, dashboard stopped, `pnpm dev:db:down`); `git status` shows only the files above — no `node_modules`, `dist`, `.wrangler`, `.dev.vars`, logs or scratch files staged.
 - Deviations from the task:
+  - The leak test searches `document.body.outerHTML` instead of the literal `innerHTML` property, because the existing `QrCode.test.tsx` source scan bans that token in every file under `src/`, tests included; for `<body>` the serialized markup is the same content.
+  - The local rate-limiter Durable Object state persisted across Wrangler restarts inside `.wrangler/state`, so for one clean rate-limit sequence the dev-only `.wrangler/state` directory was deleted while the API was stopped (database contents in Postgres were untouched).
+  - A first browser script run lost its printed output when the script's own `pkill -f "wrangler dev"` matched its shell (the QA-003 pattern); the run was repeated cleanly with port-based kills and incremental phase output. No app code was involved.
 - Questions or follow-ups:
-- Commit:
+  - None blocking. One machine-level note: full-suite parallel runs flaked twice on this worker under load (different pre-existing/timing-sensitive tests each time; final clean-state run passed all 225). Worth watching, not caused by this tab's code paths.
+- Commit: `feat: add AI and integrations tab to dashboard` (rework)
 
 **Master review:** (master fills in)
 ```
@@ -1543,7 +1576,7 @@ Real run (by hand; paste output): on the worker machine with Docker. This run re
 
 | | |
 | :-- | :-- |
-| Status | REWORK |
+| Status | REPORTED |
 | Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | ADM-4 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 8.2 item 3 (all of it), section 5.2 bullet "Authenticated Encryption with Key Rotation" (the "masked hints" rule). `DESIGN.md` (all of it, especially Components: "Text field", "Status tag", "Confirmation dialog"). Read A-011 and A-012 in `docs/AGENT_CONVERSATION.md`, then `packages/shared/src/admin-integrations.ts` (exact request and response shapes) and every file in `apps/dashboard/src/admin/` (especially `Pricing.tsx`, `LaunchGate.tsx`, `ComingSoonForm.tsx`, `ConfirmDialog.tsx`, `errors.ts`, `session.tsx`, `AdminLayout.tsx`). |

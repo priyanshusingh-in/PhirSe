@@ -46,10 +46,10 @@ export function SarvamSettings({ settings, sarvamKeyConfigured, onSaved }: Sarva
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
+  // Reset the fields when the saved settings change, but keep a "Saved." line
+  // set by this form: the reload after a successful save must not erase it.
   useEffect(() => {
     setFields(fieldsOf(settings));
-    setStatus(null);
-    // error is cleared on new saved settings to avoid stale message? Keep as is? The spec doesn't say. Clear error to match ComingSoonForm which resets fields and saved flag but not error? In ComingSoonForm, error is not cleared in useEffect. But here we clear status. Let's also clear error when settings change due to reload after save (status will show saved). We already clear status above then set after save. To avoid confusion, don't clear error here; submit handler clears.
   }, [settings]);
 
   const savedFields = fieldsOf(settings);
@@ -59,8 +59,6 @@ export function SarvamSettings({ settings, sarvamKeyConfigured, onSaved }: Sarva
     fields.enabled !== savedFields.enabled;
 
   const checkboxDisabled = !sarvamKeyConfigured && !settings.enabled;
-  // When the checkbox is disabled, its checked state is still controlled by fields.enabled.
-  // If the key is missing and Sarvam is off, the user cannot turn it on.
 
   const describedBy = error !== null ? 'sarvam-settings-error' : undefined;
 
@@ -72,16 +70,14 @@ export function SarvamSettings({ settings, sarvamKeyConfigured, onSaved }: Sarva
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
+    if (busy) return;
     setError(null);
     setStatus(null);
 
-    // Build patch with only changed fields
     const patch: Record<string, unknown> = {};
     if (fields.model !== savedFields.model) patch['model'] = fields.model;
     const limitText = fields.dailyLimitPerTenant.trim();
-    // Only include if changed: compare numeric value to saved, but if text is not numeric-equal, we still want to send to trigger validation? For dirty detection we compare text. For patch building, if text differs, include the parsed number if it's a number, otherwise let schema reject by sending NaN? Simpler: if text differs, try to include Number(limitText). Schema will reject invalid.
     if (limitText !== savedFields.dailyLimitPerTenant) {
-      // Use Number; if empty or non-integer, schema will fail
       patch['dailyLimitPerTenant'] = Number(limitText);
     }
     if (fields.enabled !== savedFields.enabled) patch['enabled'] = fields.enabled;

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { integrationTestResultSchema, type IntegrationTestResult } from '@phirse/shared';
 
-import { AdminApiError } from './api';
 import { adminErrorText } from './errors';
 import { useAdminRequest } from './session';
 
@@ -58,9 +57,6 @@ export function TestButton({ vendor, enabled, disabledText }: TestButtonProps) {
       const result = await request(path, { method: 'POST' }, integrationTestResultSchema);
       setStatusText(resultText(vendor, result));
     } catch (err) {
-      if (err instanceof AdminApiError && err.code === 'UNAUTHENTICATED') {
-        // session ended; useAdminRequest already redirected; still show error? The page will sign out, so error area may not be seen. Keep mapping.
-      }
       setStatusText(null);
       setError(adminErrorText(err));
     } finally {
