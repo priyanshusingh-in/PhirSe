@@ -6,6 +6,16 @@ export function adminErrorText(error: unknown): string {
     switch (error.code) {
       case 'PRICING_NOT_CONFIGURED':
         return 'Set pricing before going live.';
+      case 'SECRET_NOT_CONFIGURED':
+        return 'Save the key first.';
+      case 'RATE_LIMITED':
+        if (error.retryAfterSeconds === undefined) {
+          return 'Too many tests. Try again later.';
+        }
+        {
+          const minutes = Math.max(1, Math.ceil(error.retryAfterSeconds / 60));
+          return `Too many tests. Try again in ${String(minutes)} minute${minutes === 1 ? '' : 's'}.`;
+        }
       case 'VALIDATION_ERROR':
         return 'Check the fields and try again.';
       case 'NETWORK':

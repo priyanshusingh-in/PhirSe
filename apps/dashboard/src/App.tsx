@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router';
 
 import { AdminLayout } from './admin/AdminLayout';
+import { Integrations } from './admin/Integrations';
 import { LaunchGate } from './admin/LaunchGate';
 import { Pricing } from './admin/Pricing';
 import { SignIn } from './admin/SignIn';
@@ -68,6 +69,7 @@ export function App() {
         <Route element={<RequireAdmin />}>
           <Route element={<LaunchGate />} index />
           <Route element={<Pricing />} path="pricing" />
+          <Route element={<Integrations />} path="integrations" />
           <Route element={<LaunchGate />} path="*" />
         </Route>
       </Route>

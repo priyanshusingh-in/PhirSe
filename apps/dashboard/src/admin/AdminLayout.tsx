@@ -56,6 +56,11 @@ function AdminLinks() {
           Pricing
         </NavLink>
       </li>
+      <li>
+        <NavLink className={navLinkClass} to="/admin/integrations">
+          AI and integrations
+        </NavLink>
+      </li>
     </ul>
   );
 }
