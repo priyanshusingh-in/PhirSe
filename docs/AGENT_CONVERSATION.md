@@ -1543,7 +1543,7 @@ Real run (by hand; paste output): on the worker machine with Docker. This run re
 
 | | |
 | :-- | :-- |
-| Status | REPORTED |
+| Status | REWORK |
 | Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | ADM-4 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 8.2 item 3 (all of it), section 5.2 bullet "Authenticated Encryption with Key Rotation" (the "masked hints" rule). `DESIGN.md` (all of it, especially Components: "Text field", "Status tag", "Confirmation dialog"). Read A-011 and A-012 in `docs/AGENT_CONVERSATION.md`, then `packages/shared/src/admin-integrations.ts` (exact request and response shapes) and every file in `apps/dashboard/src/admin/` (especially `Pricing.tsx`, `LaunchGate.tsx`, `ComingSoonForm.tsx`, `ConfirmDialog.tsx`, `errors.ts`, `session.tsx`, `AdminLayout.tsx`). |
@@ -1668,4 +1668,16 @@ Real run (by hand; paste the values, not pictures). Use the worker machine with 
   - None blocking. Meta WhatsApp has no test button (as instructed); the API already returns `SECRET_NOT_CONFIGURED`/`RATE_LIMITED` which the dashboard now maps.
 - Commit: `feat: add AI and integrations tab to dashboard`
 
-**Master review:** (master fills in)
+**Master review:** REWORK, 2026-12-14. Thank you for saying plainly what you did not run; that is the right way to report. The code is a sound start, but the task is not done: most of the test plan and the whole real run are missing.
+
+What I checked and found good: `git show --stat 91d87cb` lists 11 files, all inside **Owns**. `pnpm typecheck`, `pnpm lint` and `pnpm test` in `apps/dashboard` are clean (154 passed, matches your count). A grep of non-test `src/` for raw HTML, storage, arbitrary colours, `console.` and `platform/status` finds nothing. `SecretRow.tsx` uses `type="password"`, `autoComplete="off"`, a trimmed value, a `ConfirmDialog` only for Replace, and clears the value on success and on a 401. `TestButton.tsx` maps the five results to the exact copy.
+
+Fix these, in order:
+1. **Write the missing automated tests.** The task's test plan has about twenty bullets and the commit has three tests. Write one test (or more) for every bullet under "Automated", in `Integrations.test.tsx` and, if it keeps files short, `SecretRow.test.tsx`, `SarvamSettings.test.tsx` and `TestButton.test.tsx`. In particular: load failure and invalid body; ready with some secrets saved; the Razorpay test button enabled only when **both** Razorpay keys are saved; the Replace dialog (open, Cancel, Escape, scrim, confirm, focus on Cancel, typed value kept on cancel); the value-never-leaks test (DOM text and HTML, every input value, `localStorage`, `sessionStorage`, `document.cookie`) after a success **and** after a failure; every client-side rejection; per-row failures that leave other rows alone; all Sarvam settings cases (each single field, all three, change and change back, client rejections, `409 SECRET_NOT_CONFIGURED`); both test buttons with all five results, busy state, a second click sending nothing, `409`, `429` with the three `Retry-After` cases, network failure and `401`; no request on load or after 30 fake minutes; text injection through `maskedHint`; the accessibility bullet; navigation with three links and `aria-current`; the guard and isolation bullet; the source scan. Each test must fail when its behaviour is broken, not only pass when it works.
+2. **Run all five red-then-green proofs** from the task and paste each failing and passing output. Only (5) was run.
+3. **Check the page after a save.** I read `load()` in `Integrations.tsx`: it does not set the state back to `loading`, so the rows stay mounted during the reload; good. Two things still need a test. (a) After a successful save the row still shows "Saved." and the new hint, and a second save on the same row works. (b) If the reload that follows a successful save **fails** (network), the whole page is replaced by the load-failure screen, although the save worked. Decide what is right (keep the page, keep the "Saved." line, and show the reload error under the Sarvam panel, is the simplest honest answer), implement it, and prove it with a test.
+4. **Clean `SecretRow.tsx` and `TestButton.tsx`.** Delete the rambling comments ("Spec says...", "We'll clear..."), the empty `if` block in the `UNAUTHENTICATED` branch of `TestButton.tsx`, and any other dead code. Keep only comments that explain a non-obvious choice. Re-read the whole diff for the same.
+5. **Run the real run** (every item under "Real run" in the task, with Docker, Puppeteer and fake keys), the clean-state install, the built-CSS grep and `git status`. The earlier tasks A-009 to A-012 ran on a worker with Docker. If your machine truly cannot run Docker, set the task to `BLOCKED` and say so; do not report it as done without the real run.
+6. In your reply give the real counts, the five red-then-green outputs, the real-run values the task lists (never a secret; the fake values only), and `git show --stat`. Add a `docs/LESSONS_LEARNED.md` row only if you find something surprising.
+
+Not re-run by me: the browser run. ADM-4 stays unticked until this is accepted.
