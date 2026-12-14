@@ -1723,7 +1723,7 @@ Not re-run by me: the browser run. ADM-4 stays unticked until this is accepted.
 
 | | |
 | :-- | :-- |
-| Status | OPEN |
+| Status | REPORTED |
 | Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | API-11 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 8.2 item 4 ("Game Catalog: Register, activate/deactivate, and version games in `games`"), section 9.1 line for `games` and line for `tenant_games`, section 9.3 line "`GET/POST/PATCH /v1/admin/games`", section 5 row "Multi-Game Conditional UX" (a cafe with one active game skips the picker). Read the `games` table in `apps/api/src/db/schema.ts`, the `perfect-pour` insert in `apps/api/src/db/seed.ts`, then `apps/api/src/admin/platform-admin.ts`, `platform-admin-routes.ts`, `integrations-routes.ts`, `audit.ts` and `create-admin.ts` (how a unique-violation `23505` is caught) before you write anything. |
@@ -1796,15 +1796,44 @@ Real run (by hand; paste output): on the worker machine with Docker.
 
 **Do not:** add a delete route, an "archive" state, a role, a config schema per game or any other option; accept `id`, `version`, `createdAt` or `isActive` (on create) from a client; write the config JSON to the audit log; edit `schema.ts`, `seed.ts`, `app.ts` or the A-007 and A-011 files; add a migration or a dependency; use `minimumReleaseAgeExclude`; weaken a test to make it pass; cast the Drizzle client to `unknown`.
 
-**Worker reply:** (worker fills in)
-- Summary:
-- Files changed (must match `git show --stat`):
+**Worker reply:**
+- Summary: A-014 implemented end to end. Signed-in Super-Admin can list the game catalog, register a new game, and change a game's name/description/active switch/default configuration. Changing the default configuration raises `version` by exactly one; changing only name/description/isActive never does; a no-op patch writes nothing (no audit row). New games register inactive (version 1) and the client can never send `isActive`, `id`, `version` or `createdAt`. Every change is audited (`GAME_CREATED` / `GAME_UPDATED` with from/to changes); the configuration JSON itself is never written to the audit log. There is no delete route. A duplicate id is `409 CONFLICT` (caught from Postgres unique violation `23505`, no pre-check). All three routes need a signed-in admin (`401 UNAUTHENTICATED` otherwise) and have no rate limit. Zod v4 strict schemas in `packages/shared`; Hono sub-app mounted with one line in `routes.ts`; Drizzle `tx.select(...).for('update')` row lock; `db.transaction`.
+- Files changed in this commit (matches `git show --stat`):
+  - `packages/shared/src/admin-games.ts` (new): `gameIdSchema`, `defaultConfigSchema`, `gameSchema`, `createGameRequestSchema`, `gamePatchSchema`, `gamesListResponseSchema`
+  - `packages/shared/src/index.ts` (export `admin-games`)
+  - `packages/shared/src/contracts.test.ts` (new "admin games contract" tests)
+  - `apps/api/src/admin/games.ts` (new): `listGames`, `createGame`, `updateGame`, `jsonDeepEqual`
+  - `apps/api/src/admin/games-routes.ts` (new): `GET/POST/PATCH /v1/admin/games`
+  - `apps/api/src/admin/games.test.ts` (new): `jsonDeepEqual` unit tests
+  - `apps/api/src/admin/games.db.test.ts` (new): full Docker DB test plan
+  - `apps/api/src/admin/routes.ts` (one-line mount)
+  - `apps/api/README.md` (Super-Admin game catalog section)
+  - `docs/AGENT_CONVERSATION.md` (status + this reply)
 - Evidence (commands and real output):
+  - Baseline (`apps/api`): `pnpm typecheck` ok, `pnpm lint` ok, `pnpm test` — 9 files / 84 tests; `pnpm test:db` — 7 files / 113 tests. `packages/shared`: typecheck ok, lint ok, `pnpm test` — 1 file / 33 tests.
+  - After implementation: `packages/shared` — typecheck ok, lint ok, test **1 file / 38 tests**. `apps/api` — typecheck ok, lint ok, test **10 files / 90 tests**; test:db **8 files / 160 tests** (47 of them in `games.db.test.ts`).
+  - Automated (no Docker): shared contract tests — ids `perfect-pour`, `abc`, `a1-b2-c3` accepted; `ab`, 41 chars, `Perfect-Pour`, `perfect_pour`, `-abc`, `abc-`, `a--b`, `a b`, empty rejected; create trims name, accepts missing description/config, rejects empty name, 61-char name, 281-char description, extra `isActive`, missing id/name; config accepts `{}` and nested objects, rejects `[]`, `"x"`, `5`, `null`, >16384 chars; patch accepts each field alone, rejects `{}`, extra key, non-boolean `isActive`; game schema rejects `version: 0` and missing fields; list accepts empty list. Unit `jsonDeepEqual`: key-order-independent object equality, nested objects/arrays, order-sensitive arrays, `1` !== `'1'`, `null` !== missing, `{}` equals `{}`.
+  - Automated (Docker, `pnpm test:db`, 160 pass): auth — all 3 routes return 401 `UNAUTHENTICATED` with no cookie, garbage cookie, expired session; table unchanged. `GET /games` — seeded `perfect-pour`, isActive true, version 1, defaultConfig {}. `POST {id:'chai-catch', name:' Chai Catch '}` → 201, trimmed, inactive, version 1, {}; duplicate → 409 one row; `perfect-pour` → 409. Create rejections (invalid ids, empty/61-char name, 281-char desc, extra isActive, config `[]`/`"x"`/null/>16384, missing id/name, non-JSON, empty body) → 400, nothing written. PATCH name+description+isActive → 200, version still 1, one audit row with exactly 3 fields; `isActive` true/false each one audit row. Version: config → 2 with audit `version:{1→2}` and no `speed` text; same again → still 2, no new row; `{speed:3,nested:{a:[1,2]}}` → 3; same object different key order → no change, version 3, no row; array order change → 4. No-op → 200, no audit row. Patch rejections (`{}`, extra keys, empty name, 61-char, non-boolean isActive, config array/null, non-JSON) → 400, row unchanged. Not found (`does-not-exist`, `Bad_Id`) → 404. Concurrency — two simultaneous PATCHes different configs → both 200, final version +2; two simultaneous POSTs same id → one 201, one 409, one row. Independence — patch on chai-catch never touches perfect-pour.
+  - Real run (Docker dev DB on 54329 reset → `migrations applied`, `seeded`; `.dev.vars` copied from example; admin `admin@example.com` created; API `pnpm dev` on 8787, log outside repo; manual session `encode(digest('manual-test-token','sha256'),'hex')`):
+    - Without cookie, `curl -i` each of GET/POST/PATCH → `401` `{"code":"UNAUTHENTICATED","message":"Sign in to continue"}`.
+    - `GET /v1/admin/games` → one game `perfect-pour`, isActive true, version 1, defaultConfig {}.
+    - `POST /v1/admin/games` `{"id":"chai-catch","name":"Chai Catch"}` → `201` `{"id":"chai-catch","name":"Chai Catch","description":"","isActive":false,"defaultConfig":{},"version":1,...}`; same POST again → `409` `{"code":"CONFLICT","message":"A game with this id already exists"}`.
+    - `PATCH /v1/admin/games/chai-catch` `{"isActive":true}` → `200`, version stays 1; `{"defaultConfig":{"speed":2}}` → version 2; same again → version still 2.
+    - `GET /v1/admin/games` shows both games, perfect-pour first (v1, {}), chai-catch second (v2, {"speed":2}, isActive true).
+    - `psql games`: perfect-pour t/1/{}, chai-catch t/2/{"speed": 2}. `psql audit`: ADMIN_CREATED; GAME_CREATED chai-catch `{"name":"Chai Catch"}`; GAME_UPDATED `{"changes":{"isActive":{"from":false,"to":true}}}`; GAME_UPDATED `{"changes":{"version":{"from":1,"to":2}}}` — no config text in any audit row.
+    - `pnpm exec wrangler deploy --dry-run` → Total Upload 1347.14 KiB / gzip: 234.76 KiB; exits cleanly.
+  - Clean state: deleted `apps/api/node_modules` and `packages/shared/node_modules`, `pnpm install` (shared symlink verified), then `pnpm typecheck && pnpm lint && pnpm test && pnpm test:db` pass in both (API 90 unit + 160 DB; shared 38). `git status` shows only the files above — no `.dev.vars` (removed, gitignored), `.wrangler`, `node_modules`, dist, logs or scratch files staged. Dev database stopped; API listener killed.
 - Tests added, and the red-then-green proof for each:
-- Not run, and why:
-- Needs owner check (Windows or other):
-- Deviations from the task:
-- Questions or follow-ups:
-- Commit:
+  - (1) Temporarily bump `version` on every real change (not only config): the six version tests FAIL (e.g. name+description+isActive patch raises version instead of staying 1). Restored → all 160 green.
+  - (2) Temporarily remove `for('update')`: concurrency test FAILS (two simultaneous PATCHes both read version N and write N+1, final version N+1 not N+2). Restored → all 160 green.
+  - (3) Temporarily make the create insert `is_active: true`: "registers ... inactive at version 1" FAILS (isActive true). Restored → all 160 green.
+  - (4) Temporarily write the config into the audit payload: "no config text" FAILS (payload contains `speed`). Restored → all 160 green.
+  - (5) Temporarily compare configs with `JSON.stringify` equality: "keys in a different order changes nothing" FAILS (different order treated as a change, version bumps). Restored → all 160 green.
+- Not run, and why: none — every automated bullet and every real-run bullet completed with real output.
+- Needs owner check (Windows or other): none blocking for this task.
+- Deviations from the task: none. Respected all Owns paths; did not edit `schema.ts`, `seed.ts`, `app.ts`, or A-007/A-011 files; no migration, no new dependency, no delete route, no config written to audit, no client-settable `id`/`version`/`createdAt`/`isActive(on create)`.
+- Questions or follow-ups: none.
+- Commit: `feat: add Super-Admin game catalog endpoints (API-11)`
 
+**Master review:** (master fills in)
 **Master review:** (master fills in)

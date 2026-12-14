@@ -26,6 +26,12 @@ import {
   sarvamSettingsPatchSchema,
   TEST_FAILURE_REASONS,
   integrationTestResultSchema,
+  gameIdSchema,
+  defaultConfigSchema,
+  gameSchema,
+  createGameRequestSchema,
+  gamePatchSchema,
+  gamesListResponseSchema,
 } from './index';
 
 describe('error contract', () => {
@@ -368,5 +374,78 @@ describe('integration connection-test contract', () => {
     expect(integrationTestResultSchema.safeParse({ reason: 'REJECTED_KEY' }).success).toBe(false);
     expect(integrationTestResultSchema.safeParse({ ok: true, extra: 1 }).success).toBe(false);
     expect(integrationTestResultSchema.safeParse({ ok: false, reason: 'REJECTED_KEY', extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('admin games contract', () => {
+  const game = {
+    id: 'perfect-pour',
+    name: 'Perfect Pour',
+    description: 'Pour the chai.',
+    isActive: true,
+    defaultConfig: {},
+    version: 1,
+    createdAt: '2026-12-14T00:00:00.000Z',
+  };
+
+  it('accepts well-formed game ids and rejects malformed or out-of-range ones', () => {
+    for (const id of ['perfect-pour', 'abc', 'a1-b2-c3']) {
+      expect(gameIdSchema.safeParse(id).success, id).toBe(true);
+    }
+    expect(gameIdSchema.safeParse('a'.repeat(40)).success).toBe(true);
+    for (const id of ['ab', 'a'.repeat(41), 'Perfect-Pour', 'perfect_pour', '-abc', 'abc-', 'a--b', 'a b', '']) {
+      expect(gameIdSchema.safeParse(id).success, id).toBe(false);
+    }
+  });
+
+  it('trims the create name, accepts missing description and config, and rejects bad creates', () => {
+    const parsed = createGameRequestSchema.parse({ id: 'chai-catch', name: '  Chai Catch  ' });
+    expect(parsed.name).toBe('Chai Catch');
+    expect(parsed.description).toBeUndefined();
+    expect(parsed.defaultConfig).toBeUndefined();
+    expect(createGameRequestSchema.safeParse({ id: 'chai-catch', name: 'Chai Catch', description: '  Catch the chai.  ', defaultConfig: { speed: 2 } }).success).toBe(true);
+    expect(createGameRequestSchema.safeParse({ id: 'chai-catch', name: '' }).success).toBe(false);
+    expect(createGameRequestSchema.safeParse({ id: 'chai-catch', name: '   ' }).success).toBe(false);
+    expect(createGameRequestSchema.safeParse({ id: 'chai-catch', name: 'x'.repeat(61) }).success).toBe(false);
+    expect(createGameRequestSchema.safeParse({ id: 'chai-catch', name: 'Chai Catch', description: 'x'.repeat(281) }).success).toBe(false);
+    expect(createGameRequestSchema.safeParse({ id: 'chai-catch', name: 'Chai Catch', isActive: true }).success).toBe(false);
+    expect(createGameRequestSchema.safeParse({ name: 'Chai Catch' }).success).toBe(false);
+    expect(createGameRequestSchema.safeParse({ id: 'chai-catch' }).success).toBe(false);
+  });
+
+  it('accepts any JSON object as a default config up to the size limit and rejects non-objects', () => {
+    expect(defaultConfigSchema.safeParse({}).success).toBe(true);
+    expect(defaultConfigSchema.safeParse({ speed: 2, nested: { a: [1, 2, { b: null }] } }).success).toBe(true);
+    for (const bad of [[], 'x', 5, null]) {
+      expect(defaultConfigSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+    const atLimit = { data: 'x'.repeat(16384 - JSON.stringify({ data: '' }).length) };
+    expect(JSON.stringify(atLimit).length).toBe(16384);
+    expect(defaultConfigSchema.safeParse(atLimit).success).toBe(true);
+    const overLimit = { data: 'x'.repeat(16385 - JSON.stringify({ data: '' }).length) };
+    expect(JSON.stringify(overLimit).length).toBe(16385);
+    expect(defaultConfigSchema.safeParse(overLimit).success).toBe(false);
+  });
+
+  it('accepts each patch field alone and rejects an empty patch, extra keys and bad values', () => {
+    expect(gamePatchSchema.safeParse({ name: 'New Name' }).success).toBe(true);
+    expect(gamePatchSchema.safeParse({ description: '' }).success).toBe(true);
+    expect(gamePatchSchema.safeParse({ isActive: false }).success).toBe(true);
+    expect(gamePatchSchema.safeParse({ defaultConfig: { speed: 2 } }).success).toBe(true);
+    expect(gamePatchSchema.safeParse({}).success).toBe(false);
+    expect(gamePatchSchema.safeParse({ version: 5 }).success).toBe(false);
+    expect(gamePatchSchema.safeParse({ id: 'chai-catch' }).success).toBe(false);
+    expect(gamePatchSchema.safeParse({ createdAt: '2026-12-14T00:00:00.000Z' }).success).toBe(false);
+    expect(gamePatchSchema.safeParse({ isActive: 'yes' }).success).toBe(false);
+    expect(gamePatchSchema.safeParse({ name: 'x'.repeat(61) }).success).toBe(false);
+  });
+
+  it('accepts a game and an empty list, and rejects version 0 and a missing field', () => {
+    expect(gameSchema.safeParse(game).success).toBe(true);
+    expect(gameSchema.safeParse({ ...game, version: 0 }).success).toBe(false);
+    expect(gameSchema.safeParse({ ...game, name: undefined }).success).toBe(false);
+    expect(gamesListResponseSchema.safeParse({ games: [] }).success).toBe(true);
+    expect(gamesListResponseSchema.safeParse({ games: [game] }).success).toBe(true);
+    expect(gamesListResponseSchema.safeParse({}).success).toBe(false);
   });
 });

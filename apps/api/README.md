@@ -149,4 +149,20 @@ The two `POST .../test` routes always answer `200` with a small result, even whe
 
 A missing secret is our own error: `409 SECRET_NOT_CONFIGURED` (Sarvam needs `SARVAM_API_KEY`; Razorpay needs both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`). A secret that cannot be decrypted (wrong or missing key version in `ENCRYPTION_KEYS`) is a generic `500 INTERNAL_ERROR`. The vendor's own message is never returned, logged or audited; the audit row (`INTEGRATION_TESTED`) holds only the result. Each test costs a vendor call, so an admin may run **10 tests per 15 minutes** (both vendors together); the eleventh is `429 RATE_LIMITED` with `Retry-After`. Meta WhatsApp is not tested yet: its check needs a phone-number ID and an app ID that are not saved anywhere yet.
 
+## Super-Admin game catalog
+
+All three need a valid admin session cookie (`phirse_admin`); without one they return `401 UNAUTHENTICATED`.
+
+| Route | What it does |
+| :-- | :-- |
+| `GET /v1/admin/games` | Lists the catalog, oldest first |
+| `POST /v1/admin/games` | Registers a game (`{ "id": "...", "name": "..." }`, optional `description` and `defaultConfig`); returns it with `201` |
+| `PATCH /v1/admin/games/:id` | Changes `name`, `description`, `isActive` and/or `defaultConfig` (at least one field) |
+
+Three rules that matter:
+
+- **New games start inactive.** A game is created with `isActive: false` at version 1 whatever the client says (the create body cannot send `isActive` at all); switch it on with a `PATCH` once its module exists in the player app.
+- **Only a configuration change raises the version.** `version` goes up by exactly one when a `PATCH` actually changes `defaultConfig` (compared by value, key order ignored); changing the name, description or active switch alone never changes it, and a patch that changes nothing writes nothing.
+- **There is no delete.** Deactivating a game is always allowed, even the last active one; nothing is ever removed. Every change is audited (`GAME_CREATED` / `GAME_UPDATED` with from/to changes); the configuration JSON itself is never written to the audit log.
+
 
