@@ -61,6 +61,11 @@ function AdminLinks() {
           AI and integrations
         </NavLink>
       </li>
+      <li>
+        <NavLink className={navLinkClass} to="/admin/games">
+          Game catalog
+        </NavLink>
+      </li>
     </ul>
   );
 }

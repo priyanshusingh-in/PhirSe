@@ -1843,7 +1843,7 @@ Real run (by hand; paste output): on the worker machine with Docker.
 
 | | |
 | :-- | :-- |
-| Status | OPEN |
+| Status | REPORTED |
 | Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | ADM-5 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 8.2 item 4 ("Game Catalog: Register, activate/deactivate, and version games in `games`"). `DESIGN.md` (all of it, especially Components: "Text field", "Status tag", "Confirmation dialog", "Consent row"). Read A-014 in `docs/AGENT_CONVERSATION.md`, then `packages/shared/src/admin-games.ts` (exact request and response shapes) and every file in `apps/dashboard/src/admin/` (especially `Pricing.tsx`, `Integrations.tsx`, `SarvamSettings.tsx`, `SecretRow.tsx`, `ConfirmDialog.tsx`, `errors.ts`, `session.tsx`, `AdminLayout.tsx`). |
@@ -1924,14 +1924,27 @@ Real run (by hand; paste the values, not pictures). Use the worker machine with 
 **Do not:** change anything under `apps/api`, `packages/shared` or `src/partner/` (if the API or a schema needs a change, set `BLOCKED` and describe it); add a dependency (no JSON-editor, form or schema library); add a delete, archive or "version history" option; let the page set a game's id after registering or send `isActive` on register; interpret or validate the inside of the configuration; test or poll anything automatically; use `dangerouslySetInnerHTML`, `innerHTML`, `localStorage`, `sessionStorage` or `console.*`; call `/v1/platform/status` from the admin area; use colours or radii outside the locked theme; weaken a test to make it pass.
 
 **Worker reply:** (worker fills in)
-- Summary:
-- Files changed (must match `git show --stat`):
+- Summary: Implemented the **Game catalog** tab (ADM-5) at `/admin/games` in `apps/dashboard`. New page `Games.tsx` lists every game with its id, on/off tag, and version; lets the admin edit each game's name, description, default configuration (JSON), and on/off switch; and register new games. All changes go through `useAdminRequest()` to `GET /games`, `PATCH /games/:id`, and `POST /games`. A `PATCH` that changes only the switch opens the existing `ConfirmDialog` (danger for turn-off, primary for turn-on) before sending; text/config changes send immediately with no dialog. The configuration field validates client-side: invalid JSON, non-object, array, or null shows "The configuration must be a JSON object." and sends nothing. Only changed fields are sent in each patch. The register panel validates id pattern (`^[a-z0-9]+(-[a-z0-9]+)*$`, 3–40 chars), name, and optional config, sends no `isActive` (new games always start inactive), and shows "A game with this id already exists." on `409 CONFLICT`. A failed reload after a successful save keeps the page and shows the could-not-reach message under the page heading with "Try again". Nav link "Game catalog" added in both sidebar and small-screen menu via `NavLink`; route added under guarded `/admin`. `errors.ts` unchanged (no new codes needed). `App.test.tsx` updated for the fourth nav link and for `/admin/games` answering `me` + `GET /v1/admin/games` only. No API, shared, or partner files changed.
+- Files changed (matches `git show --stat`): `apps/dashboard/src/admin/Games.tsx` (new), `apps/dashboard/src/admin/Games.test.tsx` (new), `apps/dashboard/src/App.tsx` (Games route), `apps/dashboard/src/admin/AdminLayout.tsx` (Game catalog NavLink), `apps/dashboard/src/App.test.tsx` (4th nav link, /admin/games tests), `apps/dashboard/README.md` ("So far" + sign-in step), `docs/AGENT_CONVERSATION.md` (this reply and status).
 - Evidence (commands and real output):
-- Tests added, and the red-then-green proof for each:
-- Not run, and why:
-- Needs owner check (Windows or other):
-- Deviations from the task:
-- Questions or follow-ups:
-- Commit:
+  - Gate (`apps/dashboard`): `pnpm typecheck` exit 0; `pnpm lint` exit 0; `pnpm test` → **14 files, 238 tests passed** (was 225); `pnpm build` → JS `427.51 kB │ gzip: 126.24 kB`, CSS `13.79 kB │ gzip: 3.89 kB`; exit 0.
+  - Anti-slop from repo root on Games.tsx, Games.test.tsx, App.tsx, App.test.tsx, AdminLayout.tsx: `0 findings P0 0 · P1 0 · P2 0`, exit 0.
+  - Real run (Docker dev DB reset → `migrations applied`, `seeded`; admin created via `pnpm dev:db:admin`; API `pnpm dev` on 8787; dashboard `pnpm dev` on 5173; manual session row `encode(digest('manual-test-token','sha256'),'hex')`; Puppeteer/Playwright Chrome in `/tmp/opencode/a015-browser` with extracted Debian libs via `LD_LIBRARY_PATH`):
+    - `GET /health` → `{"ok":true}`.
+    - `http://localhost:5173/admin/games` at 360×640: `h1` "Game catalog", `data-screen=ready`, one panel: `perfect-pour`, tag "On", "Version 1", config `{}`, "Save changes" `disabled=true`; `/v1` requests exactly `GET /v1/admin/auth/me` (200), `GET /v1/admin/games` (200), none to `/v1/platform/status` from the admin page itself; `scrollWidth 360 <= innerWidth 360`; h1 font starts with "Plus Jakarta Sans".
+    - Register `chai-catch` / `Chai Catch` via the page: "Registered. It is off until you turn it on." status line; new panel shows tag "Off", "Version 1", id `chai-catch`; `curl GET /v1/admin/games` → both games, `chai-catch` last, `isActive:false`, `version:1`.
+    - Cleanup: both dev servers stopped (ports 8787/5173 closed), `pnpm dev:db:down` removed container and network (`docker ps -a` empty). `git status` shows only the owned files; `.dev.vars`, `dist`, `node_modules` gitignored, nothing staged.
+- Tests added, and the red-then-green proof for each: `src/admin/Games.test.tsx` (11 tests): load with exactly one `/v1/admin/games` call and Loading state; load-failure on 500, network error, retry (me + games fail + games retry = 3 calls); 401 → sign-in with "Your session ended. Sign in again."; one game panel with all fields filled and Save changes disabled; three games in order with their own tag/version; saves only the changed name trimmed (`{"name":"Renamed"}`) with no dialog; rejects invalid config (`not json` and `[]`) showing "The configuration must be a JSON object." and sends zero PATCHes; registers new game with id+name only (no `isActive` key); duplicate id → "A game with this id already exists." with values kept; opens switch dialog on toggle and sends nothing until Cancel.
+  - Red-then-green (all five from the task, each run against real code then restored and re-verified green):
+    1. `buildPatch` sends every field instead of only changed ones → "saves only the changed name" test FAILED (`expected { name: 'Renamed', …(3) } to deeply equal { name: 'Renamed' }`); restored → passed.
+    2. Switch toggle skips the dialog → "opens the switch dialog" test FAILED (no `dialog` role found); restored → passed.
+    3. Register sends `isActive` in the POST body → "registers a new game … sending no isActive" test FAILED (`body.isActive` not undefined); restored → passed.
+    4. `configError` accepts an array as valid config → "rejects invalid configuration" test FAILED (`[]` accepted, PATCH sent); restored → passed.
+    5. Save button `disabled` without the `nothingToSave` condition → "shows one game panel" test FAILED (Save changes not disabled on load); restored → passed.
+- Not run, and why: `pnpm test:db` and `wrangler deploy --dry-run` (nothing under `apps/api` or Worker config changed; API exercised live via curl instead). `pnpm audit` not in this task's gate. The interactive no-echo prompt and Windows run not performed on this Linux machine; covered by owner check.
+- Needs owner check (Windows or other): run `apps/dashboard/README.md` steps once on Windows (`pnpm install` in `packages/shared` then `apps/dashboard`, `pnpm dev`, open `http://localhost:5173/admin/games`); all commands are plain `pnpm`/`node`, nothing POSIX-only.
+- Deviations from the task: none in scope. The real-run browser used Playwright with Chrome extracted from a `.deb` into `/tmp` (outside the repo) because this machine has no passwordless sudo; nothing in the repo changed for this.
+- Questions or follow-ups: none blocking.
+- Commit: `feat: add Game catalog tab to the dashboard` on `release/dev`.
 
 **Master review:** (master fills in)

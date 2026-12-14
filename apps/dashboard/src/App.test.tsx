@@ -212,6 +212,20 @@ const adminOverviewBody = {
   },
 };
 
+const adminGamesBody = {
+  games: [
+    {
+      id: 'perfect-pour',
+      name: 'Perfect Pour',
+      description: '',
+      isActive: true,
+      defaultConfig: {},
+      version: 1,
+      createdAt: '2026-12-13T00:00:00.000Z',
+    },
+  ],
+};
+
 function errorResponse(code: string, status: number): Response {
   return new Response(JSON.stringify({ code, message: `${code} message` }), {
     status,
@@ -234,6 +248,7 @@ function stubApi(
   admin: AdminHandler = (url) => {
     if (url.includes('/v1/admin/platform/config')) return jsonResponse(adminConfigBody);
     if (url.includes('/v1/admin/overview')) return jsonResponse(adminOverviewBody);
+    if (url.includes('/v1/admin/games')) return jsonResponse(adminGamesBody);
     return Promise.reject(new Error(`unexpected request: ${url}`));
   },
 ) {
@@ -308,6 +323,7 @@ describe('admin area', () => {
     expect(screen.getAllByRole('link', { name: 'Launch gate' })).toHaveLength(2);
     expect(screen.getAllByRole('link', { name: 'Pricing' })).toHaveLength(2);
     expect(screen.getAllByRole('link', { name: 'AI and integrations' })).toHaveLength(2);
+    expect(screen.getAllByRole('link', { name: 'Game catalog' })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(2);
     expect(screen.getAllByText('admin@example.com').length).toBeGreaterThan(0);
   });
@@ -329,5 +345,35 @@ describe('admin area', () => {
       await screen.findByRole('heading', { name: 'Partner portal launching soon' }),
     ).toBeTruthy();
     expect(fetchMock.mock.calls.every((call) => !urlOf(call[0]).includes('/v1/admin'))).toBe(true);
+  });
+
+  it('renders the game catalog when signed in and never calls /v1/platform/status', async () => {
+    const fetchMock = stubApi(() => jsonResponse(adminMeBody));
+
+    renderAt('/admin/games');
+
+    expect(await screen.findByRole('heading', { name: 'Game catalog' })).toBeTruthy();
+    expect(await screen.findByText('Perfect Pour')).toBeTruthy();
+    expect(screen.getByText('perfect-pour')).toBeTruthy();
+    expect(screen.getByText('Version 1')).toBeTruthy();
+    const urls = fetchMock.mock.calls.map((call) => urlOf(call[0]));
+    expect(urls.some((url) => url.includes('/v1/admin/auth/me'))).toBe(true);
+    expect(urls.some((url) => url.includes('/v1/admin/games'))).toBe(true);
+    expect(urls.some((url) => url.includes('/v1/platform/status'))).toBe(false);
+    expect(document.querySelectorAll('main')).toHaveLength(1);
+    expect(document.querySelectorAll('h1')).toHaveLength(1);
+  });
+
+  it('redirects to the sign-in screen when signed out and calls only /auth/me', async () => {
+    const fetchMock = stubApi(() => errorResponse('UNAUTHENTICATED', 401));
+
+    renderAt('/admin/games');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in to Super-Admin' }),
+    ).toBeTruthy();
+    const urls = fetchMock.mock.calls.map((call) => urlOf(call[0]));
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain('/v1/admin/auth/me');
   });
 });

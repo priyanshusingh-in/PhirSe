@@ -8,7 +8,7 @@ Files under `src/partner/` must not import from `src/admin/`, and files under `s
 
 Tailwind's default colour palette is switched off in `src/styles.css` (`--color-*: initial;`), so only the PhirSe tokens from [`DESIGN.md`](../../DESIGN.md) exist. Components use those token utilities only — no arbitrary values such as `bg-[#123456]`.
 
-So far: the scaffold, the locked theme, the partner launch-gate screens, Super-Admin sign-in (email, password, authenticator code or recovery code, first-time authenticator setup with QR code and one-time recovery codes), the signed-in admin shell with a Sign out button, the **Launch gate** tab (platform status with a confirmation dialog, readiness checklist, Coming Soon text form, platform counts), the **Pricing** tab (current pricing, earlier versions, and a form that takes rupees, converts to paise with integer maths, and saves a new version after a confirmation dialog), and the **AI and integrations** tab (encrypted third-party secrets with masked hints, Sarvam settings, and connection test buttons). Tasks: `DSH-*` and `ADM-*` in [docs/PROGRESS.md](../../docs/PROGRESS.md). Spec: sections 4, 6.2, 8.1 and 8.2.
+So far: the scaffold, the locked theme, the partner launch-gate screens, Super-Admin sign-in (email, password, authenticator code or recovery code, first-time authenticator setup with QR code and one-time recovery codes), the signed-in admin shell with a Sign out button, the **Launch gate** tab (platform status with a confirmation dialog, readiness checklist, Coming Soon text form, platform counts), the **Pricing** tab (current pricing, earlier versions, and a form that takes rupees, converts to paise with integer maths, and saves a new version after a confirmation dialog), the **AI and integrations** tab (encrypted third-party secrets with masked hints, Sarvam settings, and connection test buttons), and the **Game catalog** tab (list games, edit name/description/config/on-off switch, versioning on config change, register new games). Tasks: `DSH-*` and `ADM-*` in [docs/PROGRESS.md](../../docs/PROGRESS.md). Spec: sections 4, 6.2, 8.1 and 8.2.
 
 ## Run locally
 
@@ -35,7 +35,7 @@ The API address can be overridden with `VITE_API_URL` (default empty, which mean
 2. Start the API (`pnpm dev` in `apps/api`) and the dashboard (`pnpm dev` here).
 3. Open `http://localhost:5173/admin`. With no session you are sent to `/admin/sign-in`.
 4. Sign in with the admin email and password. The first time, the app shows the authenticator setup (QR code and setup key); type the 6-digit code, save the ten recovery codes, then continue. Later sign-ins ask for the code (or a recovery code) after the password.
-5. After sign-in the **Launch gate** page is shown. "Go live" stays disabled until pricing exists. Open Pricing, save a first version, then use Go live on the Launch gate. Keys on the **AI and integrations** tab are saved write-only and cannot be shown again; the vendor test buttons make real calls (use fake keys when trying it locally).
+5. After sign-in the **Launch gate** page is shown. "Go live" stays disabled until pricing exists. Open Pricing, save a first version, then use Go live on the Launch gate. Keys on the **AI and integrations** tab are saved write-only and cannot be shown again; the vendor test buttons make real calls (use fake keys when trying it locally). The **Game catalog** tab lists games (the seed has one, `perfect-pour`), lets you edit each game's name, description, configuration and on/off switch, and register new games (new games start off).
 
 ## Scripts
 
