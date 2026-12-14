@@ -1,6 +1,6 @@
 import { SARVAM_MODELS, SECRET_NAMES, type IntegrationSecret, type SarvamModel, type SarvamSettings, type SarvamSettingsPatch, type SecretName } from '@phirse/shared';
 import { eq } from 'drizzle-orm';
-import { encrypt, packEncrypted, type KeyRing } from '../crypto';
+import { decrypt, encrypt, packEncrypted, unpackEncrypted, type KeyRing } from '../crypto';
 import type { Db } from '../db/client';
 import { platformConfig, platformSecrets } from '../db/schema';
 import { AppError } from '../errors';
@@ -75,6 +75,21 @@ export async function putSecret(
       updatedAt: row.updatedAt.toISOString(),
     };
   });
+}
+
+/**
+ * Decrypt one saved secret for a connection test. Returns null when the name was never saved.
+ * The value is only ever passed to the vendor call in memory: never logged, returned or audited.
+ */
+export async function readSecret(db: Db, ring: KeyRing, keyName: SecretName): Promise<string | null> {
+  const rows = await db
+    .select()
+    .from(platformSecrets)
+    .where(eq(platformSecrets.keyName, keyName))
+    .limit(1);
+  const row = rows[0];
+  if (row === undefined) return null;
+  return decrypt(ring, unpackEncrypted(row.valueEncryptedAes256));
 }
 
 /** The Sarvam settings. Throws NOT_FOUND when the seed never ran. */

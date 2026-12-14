@@ -24,6 +24,8 @@ import {
   SARVAM_MODELS,
   sarvamSettingsSchema,
   sarvamSettingsPatchSchema,
+  TEST_FAILURE_REASONS,
+  integrationTestResultSchema,
 } from './index';
 
 describe('error contract', () => {
@@ -348,5 +350,23 @@ describe('admin integrations contract', () => {
     }
     expect(sarvamSettingsPatchSchema.safeParse({ enabled: 'yes' }).success).toBe(false);
     expect(sarvamSettingsPatchSchema.safeParse({ enabled: true, extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('integration connection-test contract', () => {
+  it('accepts a success and every fixed failure reason', () => {
+    expect(integrationTestResultSchema.safeParse({ ok: true }).success).toBe(true);
+    for (const reason of TEST_FAILURE_REASONS) {
+      expect(integrationTestResultSchema.safeParse({ ok: false, reason }).success, reason).toBe(true);
+    }
+  });
+
+  it('rejects a missing reason, an unknown reason, a reason on success, a missing ok and an extra key', () => {
+    expect(integrationTestResultSchema.safeParse({ ok: false }).success).toBe(false);
+    expect(integrationTestResultSchema.safeParse({ ok: false, reason: 'SOMETHING' }).success).toBe(false);
+    expect(integrationTestResultSchema.safeParse({ ok: true, reason: 'REJECTED_KEY' }).success).toBe(false);
+    expect(integrationTestResultSchema.safeParse({ reason: 'REJECTED_KEY' }).success).toBe(false);
+    expect(integrationTestResultSchema.safeParse({ ok: true, extra: 1 }).success).toBe(false);
+    expect(integrationTestResultSchema.safeParse({ ok: false, reason: 'REJECTED_KEY', extra: 1 }).success).toBe(false);
   });
 });

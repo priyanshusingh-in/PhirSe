@@ -70,3 +70,13 @@ export const sarvamSettingsPatchSchema = z
   })
   .refine((patch) => Object.keys(patch).length > 0);
 export type SarvamSettingsPatch = z.infer<typeof sarvamSettingsPatchSchema>;
+
+/** Why a connection test failed. Never vendor text: a fixed set of reasons. */
+export const TEST_FAILURE_REASONS = ['REJECTED_KEY', 'VENDOR_LIMIT', 'UNREACHABLE', 'UNEXPECTED_RESPONSE'] as const;
+
+/** The answer of `POST /v1/admin/integrations/{sarvam,razorpay}/test`: a small, fixed shape. */
+export const integrationTestResultSchema = z.discriminatedUnion('ok', [
+  z.strictObject({ ok: z.literal(true) }),
+  z.strictObject({ ok: z.literal(false), reason: z.enum(TEST_FAILURE_REASONS) }),
+]);
+export type IntegrationTestResult = z.infer<typeof integrationTestResultSchema>;

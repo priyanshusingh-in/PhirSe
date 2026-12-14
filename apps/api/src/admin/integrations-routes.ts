@@ -1,10 +1,13 @@
-import { putSecretRequestSchema, sarvamSettingsPatchSchema } from '@phirse/shared';
+import { integrationTestResultSchema, putSecretRequestSchema, sarvamSettingsPatchSchema } from '@phirse/shared';
 import { Hono, type Context } from 'hono';
 import { parseKeyRing } from '../crypto';
 import type { AppDeps, Env } from '../env';
 import { AppError } from '../errors';
+import { writeAudit } from './audit.ts';
 import { requireAdmin, type AdminSession } from './auth.ts';
-import { getSarvamSettings, listSecrets, putSecret, updateSarvamSettings } from './integrations.ts';
+import { testRazorpay, testSarvam } from './integration-tests.ts';
+import { getSarvamSettings, listSecrets, putSecret, readSecret, updateSarvamSettings } from './integrations.ts';
+import { limitIntegrationTest } from './limits.ts';
 
 type AdminContext = Context<{ Bindings: Env; Variables: { admin: AdminSession } }>;
 
@@ -51,6 +54,37 @@ export function integrationsRoutes(deps: AppDeps) {
     const admin = c.get('admin');
     const settings = await deps.openDb(c.env)((db) => updateSarvamSettings(db, admin.id, patch));
     return c.json(settings);
+  });
+
+  app.post('/integrations/sarvam/test', requireAdmin(deps), async (c) => {
+    const admin = c.get('admin');
+    await limitIntegrationTest(deps, c.env, admin.id);
+    const ring = parseKeyRing(c.env.ENCRYPTION_KEYS);
+    const prepared = await deps.openDb(c.env)(async (db) => {
+      const apiKey = await readSecret(db, ring, 'SARVAM_API_KEY');
+      if (apiKey === null) throw new AppError('SECRET_NOT_CONFIGURED', 'Save the Sarvam API key before testing it');
+      const settings = await getSarvamSettings(db);
+      return { apiKey, model: settings.model };
+    });
+    const result = integrationTestResultSchema.parse(await testSarvam(prepared.apiKey, prepared.model));
+    await deps.openDb(c.env)((db) => writeAudit(db, admin.id, 'INTEGRATION_TESTED', { targetId: 'sarvam', payload: result }));
+    return c.json(result);
+  });
+
+  app.post('/integrations/razorpay/test', requireAdmin(deps), async (c) => {
+    const admin = c.get('admin');
+    await limitIntegrationTest(deps, c.env, admin.id);
+    const ring = parseKeyRing(c.env.ENCRYPTION_KEYS);
+    const prepared = await deps.openDb(c.env)(async (db) => {
+      const keyId = await readSecret(db, ring, 'RAZORPAY_KEY_ID');
+      if (keyId === null) throw new AppError('SECRET_NOT_CONFIGURED', 'Save the Razorpay key ID before testing it');
+      const keySecret = await readSecret(db, ring, 'RAZORPAY_KEY_SECRET');
+      if (keySecret === null) throw new AppError('SECRET_NOT_CONFIGURED', 'Save the Razorpay key secret before testing it');
+      return { keyId, keySecret };
+    });
+    const result = integrationTestResultSchema.parse(await testRazorpay(prepared.keyId, prepared.keySecret));
+    await deps.openDb(c.env)((db) => writeAudit(db, admin.id, 'INTEGRATION_TESTED', { targetId: 'razorpay', payload: result }));
+    return c.json(result);
   });
 
   return app;

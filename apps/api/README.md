@@ -121,7 +121,7 @@ The one rule that matters: **going live needs a pricing version first.** `PATCH 
 
 ## Super-Admin integrations
 
-All four need a valid admin session cookie (`phirse_admin`); without one they return `401 UNAUTHENTICATED`.
+All six need a valid admin session cookie (`phirse_admin`); without one they return `401 UNAUTHENTICATED`.
 
 | Route | What it does |
 | :-- | :-- |
@@ -129,10 +129,24 @@ All four need a valid admin session cookie (`phirse_admin`); without one they re
 | `PUT /v1/admin/integrations/secrets` | Saves one secret (`{ "keyName": "...", "value": "..." }`); replacing is the only change |
 | `GET /v1/admin/integrations/sarvam` | Reads the Sarvam model, daily limit per cafe and on/off switch |
 | `PATCH /v1/admin/integrations/sarvam` | Edits those settings; every change is audited |
+| `POST /v1/admin/integrations/sarvam/test` | Decrypts the saved Sarvam key in memory and makes one small chat request; answers `{ "ok": true }` or `{ "ok": false, "reason": "..." }` |
+| `POST /v1/admin/integrations/razorpay/test` | Reads one Razorpay order with the saved key ID and secret; same answer shape |
 
 Three rules that matter:
 
 - **Secrets are write-only.** No response ever returns a value; the hint is `••••` plus the last four characters for a value of 16 or more characters, and eight bullets for anything shorter. Values are stored encrypted with AES-256-GCM (the key version is stored alongside); changing a secret overwrites its row.
 - **Replacing is the only change.** There is no delete route and no reveal option.
 - **Sarvam cannot be enabled until `SARVAM_API_KEY` is saved.** `PATCH /v1/admin/integrations/sarvam` with `{"enabled":true}` is refused with `409 SECRET_NOT_CONFIGURED` when that secret is missing, and a combined patch is refused as a whole.
+
+### Connection tests
+
+The two `POST .../test` routes always answer `200` with a small result, even when the vendor refuses the key, so the dashboard can show the reason. A failure reason is exactly one of:
+
+- `REJECTED_KEY`: the vendor refused the credentials (`401` or `403`).
+- `VENDOR_LIMIT`: the vendor answered `429`.
+- `UNREACHABLE`: the network failed, DNS failed or the 8-second timeout fired.
+- `UNEXPECTED_RESPONSE`: any other status, invalid JSON, or a body we do not expect.
+
+A missing secret is our own error: `409 SECRET_NOT_CONFIGURED` (Sarvam needs `SARVAM_API_KEY`; Razorpay needs both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`). A secret that cannot be decrypted (wrong or missing key version in `ENCRYPTION_KEYS`) is a generic `500 INTERNAL_ERROR`. The vendor's own message is never returned, logged or audited; the audit row (`INTEGRATION_TESTED`) holds only the result. Each test costs a vendor call, so an admin may run **10 tests per 15 minutes** (both vendors together); the eleventh is `429 RATE_LIMITED` with `Retry-After`. Meta WhatsApp is not tested yet: its check needs a phone-number ID and an app ID that are not saved anywhere yet.
+
 
