@@ -17,6 +17,13 @@ import {
   pricingVersionSchema,
   pricingListResponseSchema,
   adminOverviewSchema,
+  SECRET_NAMES,
+  putSecretRequestSchema,
+  integrationSecretSchema,
+  secretsListResponseSchema,
+  SARVAM_MODELS,
+  sarvamSettingsSchema,
+  sarvamSettingsPatchSchema,
 } from './index';
 
 describe('error contract', () => {
@@ -266,3 +273,80 @@ function pricingInputlessText() {
     supportEmail: 'help@phirse.in',
   };
 }
+
+describe('admin integrations contract', () => {
+  const configured = { keyName: 'SARVAM_API_KEY', configured: true, maskedHint: '••••abcd', updatedAt: '2026-12-14T00:00:00.000Z' };
+  const unconfigured = { keyName: 'META_WABA_TOKEN', configured: false, maskedHint: null, updatedAt: null };
+
+  it('maps SECRET_NOT_CONFIGURED to 409', () => {
+    expect(ERROR_CODES).toContain('SECRET_NOT_CONFIGURED');
+    expect(ERROR_STATUS.SECRET_NOT_CONFIGURED).toBe(409);
+  });
+
+  it('lists the six secret names in order', () => {
+    expect(SECRET_NAMES).toEqual([
+      'SARVAM_API_KEY',
+      'META_WABA_TOKEN',
+      'META_APP_SECRET',
+      'RAZORPAY_KEY_ID',
+      'RAZORPAY_KEY_SECRET',
+      'RAZORPAY_WEBHOOK_SECRET',
+    ]);
+  });
+
+  it('accepts each secret name with a 16-character value and trims it', () => {
+    for (const keyName of SECRET_NAMES) {
+      const parsed = putSecretRequestSchema.safeParse({ keyName, value: '  abcdefghijklmnop  ' });
+      expect(parsed.success, keyName).toBe(true);
+      if (parsed.success) expect(parsed.data.value).toBe('abcdefghijklmnop');
+    }
+    expect(putSecretRequestSchema.safeParse({ keyName: 'SARVAM_API_KEY', value: 'a'.repeat(8) }).success).toBe(true);
+    expect(putSecretRequestSchema.safeParse({ keyName: 'SARVAM_API_KEY', value: 'a'.repeat(2048) }).success).toBe(true);
+  });
+
+  it('rejects short, long, whitespace-bearing, unknown and extra-key secret bodies', () => {
+    const base = { keyName: 'SARVAM_API_KEY', value: 'abcdefghijklmnop' };
+    expect(putSecretRequestSchema.safeParse({ ...base, value: 'a'.repeat(7) }).success).toBe(false);
+    expect(putSecretRequestSchema.safeParse({ ...base, value: 'a'.repeat(2049) }).success).toBe(false);
+    expect(putSecretRequestSchema.safeParse({ ...base, value: 'abcd efghijklmnop' }).success).toBe(false);
+    expect(putSecretRequestSchema.safeParse({ ...base, value: 'abcd\tefghijklmnop' }).success).toBe(false);
+    expect(putSecretRequestSchema.safeParse({ ...base, value: 'abcd\nefghijklmnop' }).success).toBe(false);
+    expect(putSecretRequestSchema.safeParse({ ...base, keyName: 'OTHER_KEY' }).success).toBe(false);
+    expect(putSecretRequestSchema.safeParse({ keyName: 'SARVAM_API_KEY' }).success).toBe(false);
+    expect(putSecretRequestSchema.safeParse({ value: base.value }).success).toBe(false);
+    expect(putSecretRequestSchema.safeParse({ ...base, extra: 1 }).success).toBe(false);
+  });
+
+  it('accepts configured and unconfigured list items and rejects mismatched hints', () => {
+    expect(integrationSecretSchema.safeParse(configured).success).toBe(true);
+    expect(integrationSecretSchema.safeParse(unconfigured).success).toBe(true);
+    expect(secretsListResponseSchema.safeParse({ secrets: [configured, unconfigured] }).success).toBe(true);
+    expect(secretsListResponseSchema.safeParse({ secrets: [{ ...configured, maskedHint: null }] }).success).toBe(false);
+    expect(secretsListResponseSchema.safeParse({ secrets: [{ ...unconfigured, maskedHint: '••••abcd' }] }).success).toBe(false);
+    expect(secretsListResponseSchema.safeParse({ secrets: [{}] }).success).toBe(false);
+    expect(secretsListResponseSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('accepts the Sarvam settings response and rejects bad values', () => {
+    const settings = { model: SARVAM_MODELS[0], dailyLimitPerTenant: 20, enabled: false };
+    expect(sarvamSettingsSchema.safeParse(settings).success).toBe(true);
+    expect(sarvamSettingsSchema.safeParse({ ...settings, model: 'other' }).success).toBe(false);
+    expect(sarvamSettingsSchema.safeParse({ ...settings, dailyLimitPerTenant: 0 }).success).toBe(false);
+    expect(sarvamSettingsSchema.safeParse({ ...settings, dailyLimitPerTenant: 1001 }).success).toBe(false);
+    expect(sarvamSettingsSchema.safeParse({ ...settings, enabled: undefined }).success).toBe(false);
+  });
+
+  it('accepts each Sarvam patch field alone and rejects empty, unknown and bad values', () => {
+    expect(sarvamSettingsPatchSchema.safeParse({ model: SARVAM_MODELS[1] }).success).toBe(true);
+    expect(sarvamSettingsPatchSchema.safeParse({ dailyLimitPerTenant: 1 }).success).toBe(true);
+    expect(sarvamSettingsPatchSchema.safeParse({ dailyLimitPerTenant: 1000 }).success).toBe(true);
+    expect(sarvamSettingsPatchSchema.safeParse({ enabled: true }).success).toBe(true);
+    expect(sarvamSettingsPatchSchema.safeParse({}).success).toBe(false);
+    expect(sarvamSettingsPatchSchema.safeParse({ model: 'other' }).success).toBe(false);
+    for (const bad of [0, 1001, 1.5, '20']) {
+      expect(sarvamSettingsPatchSchema.safeParse({ dailyLimitPerTenant: bad }).success, String(bad)).toBe(false);
+    }
+    expect(sarvamSettingsPatchSchema.safeParse({ enabled: 'yes' }).success).toBe(false);
+    expect(sarvamSettingsPatchSchema.safeParse({ enabled: true, extra: 1 }).success).toBe(false);
+  });
+});

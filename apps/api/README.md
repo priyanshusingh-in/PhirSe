@@ -118,3 +118,21 @@ All five need a valid admin session cookie (`phirse_admin`); without one they re
 | `GET /v1/admin/overview` | Readiness (pricing configured, which secret names exist) and KPI counts |
 
 The one rule that matters: **going live needs a pricing version first.** `PATCH /v1/admin/platform/config` with `{"isPlatformLive":true}` is refused with `409 PRICING_NOT_CONFIGURED` while `platform_pricing` is empty, and a combined patch (switch plus text) is refused as a whole.
+
+## Super-Admin integrations
+
+All four need a valid admin session cookie (`phirse_admin`); without one they return `401 UNAUTHENTICATED`.
+
+| Route | What it does |
+| :-- | :-- |
+| `GET /v1/admin/integrations/secrets` | Lists the six third-party secret names with `configured`, a masked hint and the update time |
+| `PUT /v1/admin/integrations/secrets` | Saves one secret (`{ "keyName": "...", "value": "..." }`); replacing is the only change |
+| `GET /v1/admin/integrations/sarvam` | Reads the Sarvam model, daily limit per cafe and on/off switch |
+| `PATCH /v1/admin/integrations/sarvam` | Edits those settings; every change is audited |
+
+Three rules that matter:
+
+- **Secrets are write-only.** No response ever returns a value; the hint is `••••` plus the last four characters for a value of 16 or more characters, and eight bullets for anything shorter. Values are stored encrypted with AES-256-GCM (the key version is stored alongside); changing a secret overwrites its row.
+- **Replacing is the only change.** There is no delete route and no reveal option.
+- **Sarvam cannot be enabled until `SARVAM_API_KEY` is saved.** `PATCH /v1/admin/integrations/sarvam` with `{"enabled":true}` is refused with `409 SECRET_NOT_CONFIGURED` when that secret is missing, and a combined patch is refused as a whole.
+

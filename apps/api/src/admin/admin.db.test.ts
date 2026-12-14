@@ -330,7 +330,8 @@ describe('admin routes', () => {
     const db = drizzle(client, { schema });
     const admin = await createAdmin(db, pepper, { email: 'route-admin@test.in', password: 'Correct-horse-battery-1' });
     adminId = admin.id;
-    const now = new Date('2026-12-13T10:00:00Z');
+    // Relative to the machine clock: a fixed date becomes an expired session once that day passes.
+    const now = new Date();
     sessionToken = await createSession(db, adminId, now);
   });
 

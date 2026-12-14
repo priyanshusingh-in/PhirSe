@@ -13,6 +13,7 @@ export const ERROR_CODES = [
   'CONFLICT',
   'RATE_LIMITED',
   'PRICING_NOT_CONFIGURED',
+  'SECRET_NOT_CONFIGURED',
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);
@@ -38,4 +39,5 @@ export const ERROR_STATUS = {
   CONFLICT: 409,
   RATE_LIMITED: 429,
   PRICING_NOT_CONFIGURED: 409,
+  SECRET_NOT_CONFIGURED: 409,
 } as const satisfies Record<ErrorCode, number>;
