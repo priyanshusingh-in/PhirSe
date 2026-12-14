@@ -1194,7 +1194,7 @@ Real run (by hand; paste the values, not pictures). Use the worker machine with 
 
 | | |
 | :-- | :-- |
-| Status | REPORTED |
+| Status | ACCEPTED |
 | Assignee | OpenCode (Inkling 2 Mini) |
 | Tracker IDs | ADM-3 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 8.2 item 2 ("Pricing & Plans") and section 8.1 line "Hard Activation Guard". `DESIGN.md` (all of it, especially Components: "Ledger table", "Confirmation dialog", "Text field"). Read A-007 and A-009 in `docs/AGENT_CONVERSATION.md`, then `packages/shared/src/admin-platform.ts` (`pricingInputSchema`, `pricingVersionSchema`, `pricingListResponseSchema`) and every file in `apps/dashboard/src/admin/` (especially `LaunchGate.tsx`, `ComingSoonForm.tsx`, `ConfirmDialog.tsx`, `errors.ts`, `session.tsx`). |
@@ -1300,5 +1300,111 @@ Real run (by hand; paste the values, not pictures). Use the worker machine with 
 - Deviations from the task: (1) The live toggle was driven twice in the real run (main run plus a second toggle to capture `curl` while live), so the audit log shows `PLATFORM_LIVE_ENABLED`/`DISABLED` twice instead of once. (2) FE-006: initial form fields were first set from loaded data in a `useEffect`, which silently overwrote same-tick edits and failed six tests; fields are now set synchronously inside `load()` and the effect is gone. (3) Puppeteer's Chrome needed locally extracted Debian libraries (`LD_LIBRARY_PATH` in the scratch folder only) because this machine has no passwordless sudo; nothing in the repo changed for this.
 - Questions or follow-ups: none blocking. ADM-3 is ready for review; ADM-4 (Integrations tab) is next per the spec.
 - Commit: `feat: add Pricing tab with integer paise conversion to the dashboard` on `release/dev`.
+
+**Master review:** accepted 2026-12-14. Light check: `git show --stat bc7e6a5` lists 14 files, all inside **Owns**; nothing under `apps/api`, `packages/shared` or `src/partner/`. I ran `pnpm typecheck`, `pnpm lint` and `pnpm test` in `apps/dashboard`: clean, 151 passed (matches your count; was 99). I grepped non-test `src/` for raw HTML, storage, arbitrary colours, `parseFloat` and `toFixed`: none. I read `money.ts`: the whole string is checked against the pattern first, then integer maths only (`whole * 100 + fraction`), `formatPaise` and `paiseToInput` use integer division and remainder. Evidence is real and covers the plan: the exact request list, the dialog focus and focus return, three saved versions with the paise values from `curl` (99900, 109950 and 7 for 0.07), the rejected `1.005` leaving the POST count at 3, the audit rows and `count(*) = 3`, the stopped-API and ended-session messages, 360 and 1280 widths, and four red-then-green runs including the date test failing under both time zones. Not re-run here: the browser run (needs the worker machine). Notes, not defects: the live toggle was run twice, which explains the extra audit rows; the worker found and fixed a real bug (FE-006, form fields first set in an effect overwrote same-tick edits); `document.fonts.check` returned `false` in the worker's headless Chrome, which the worker traced to missing system libraries, not the app; the earlier run (A-009) had returned `true`, so the Windows check below also covers the font; the `Commit:` line has no hash, the commit is `bc7e6a5`. Owner check still open: run the dashboard README on Windows and look at the Pricing page.
+
+---
+
+### A-011 · Super-Admin integrations: encrypted secrets and Sarvam settings (API-10, part 1)
+
+| | |
+| :-- | :-- |
+| Status | OPEN |
+| Assignee | OpenCode (Big Pickle) |
+| Tracker IDs | API-10 (part 1 of 2; the connection tests are part 2, task A-012) |
+| Spec | `docs/phirse_claude_code_implementation_plan.md`: section 5.2 bullet "Authenticated Encryption with Key Rotation", section 8.2 item 3, section 9.1 (`platform_secrets`, and the `sarvam_*` columns of `platform_config`), section 9.3 line "`GET/PUT /v1/admin/integrations/secrets`". Read `apps/api/src/crypto.ts` (`parseKeyRing`, `encrypt`, `decrypt`, `packEncrypted`, `unpackEncrypted`), the `platformSecrets` and `platformConfig` tables and `SECRET_NAMES` in `apps/api/src/db/schema.ts`, then `apps/api/src/admin/platform-admin.ts`, `platform-admin-routes.ts`, `audit.ts` and `routes.ts` (the `enrol/start` route shows how the key ring is read from `c.env.ENCRYPTION_KEYS`) before you write anything. |
+| Owns | `apps/api/src/admin/**` (new files named below, plus the one-line mount in `routes.ts`), `apps/api/README.md`, `packages/shared/src/errors.ts`, `packages/shared/src/admin-integrations.ts` (new), `packages/shared/src/index.ts`, `packages/shared/src/contracts.test.ts`, `docs/LESSONS_LEARNED.md` (append only) |
+| Commit and push | yes |
+
+**Goal:** a signed-in Super-Admin can save the six third-party secrets (Sarvam, Meta WhatsApp, Razorpay), see which are saved with a masked hint, and replace one at any time; and can read and change the Sarvam settings (model, daily limit per cafe, on or off). Secrets are stored encrypted (AES-256-GCM, key version stored) and are **never** returned, logged or written to the audit log. No migration is needed: the tables exist. Calling Sarvam, Meta or Razorpay is **not** part of this task (that is A-012).
+
+**Context (decisions already made; do not change them):**
+- The six secret names are exactly `SARVAM_API_KEY`, `META_WABA_TOKEN`, `META_APP_SECRET`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, in that order everywhere. The database already refuses any other `key_name`.
+- Encryption: reuse `crypto.ts` as it is. Read the key ring with `parseKeyRing(c.env.ENCRYPTION_KEYS)` inside the route (as `enrol/start` does). Store `packEncrypted(await encrypt(ring, value))` in `value_encrypted_aes256` and `ring.current` in `encryption_key_version`. A malformed `ENCRYPTION_KEYS` throws a plain error, which the app turns into `500 INTERNAL_ERROR` without the key; nothing is written. Nothing in this task decrypts a secret for a response.
+- **Masked hint** (the master's choice, stricter than the spec's example, which shows a prefix): the hint is `••••` plus the **last 4 characters** of the value when the value is at least 16 characters long, and `••••••••` (eight bullets, no characters of the value) when it is shorter. It is computed once when the secret is saved and stored in `masked_hint`. The bullet is the character U+2022.
+- A secret value is a string with no whitespace inside, 8 to 2048 characters, after trimming the ends. (Vendors paste tokens with a trailing newline; trimming handles that. Whitespace inside is almost always a bad paste, so it is refused.)
+- There is no delete route: replacing is the only change. (Spec 9.3 lists only `GET` and `PUT`.)
+- Audit rows (`writeAudit` from `src/admin/audit.ts`, written in the same transaction): `INTEGRATION_SECRET_SET` with `target_id` = the secret name and payload `{}`; **never** the value, the hint or any part of either. `SARVAM_SETTINGS_UPDATED` with `target_id` `platform_config` and payload `{ changes: { <field>: { from, to } } }` for the fields that actually changed.
+- Sarvam settings live in `platform_config` (`sarvam_model_id`, `sarvam_daily_limit_per_tenant`, `sarvam_enabled`). A-007's `PATCH /platform/config` deliberately leaves them alone; do not change that route or file's behaviour. These are new routes (the master's addition; spec 8.2 item 3 only names the fields). Allowed models: exactly `sarvam-105b` and `sarvam-105b-conversations`. Daily limit per cafe: an integer 1 to 1000.
+- **Guard (same idea as the pricing guard):** `enabled: true` is refused with `409 SECRET_NOT_CONFIGURED` when there is no `SARVAM_API_KEY` row. Check it inside the same transaction that locks the config row (`for('update')`, as `updatePlatformConfig` does), and refuse the **whole** patch (a combined patch writes nothing). A patch that changes nothing returns the current settings and writes nothing (no audit row, `updated_at` unchanged).
+- Every route needs a signed-in admin: `requireAdmin(deps)`, exactly as the other admin routes. No rate limit on these routes (as A-007). `z.strictObject` for request bodies; a body that is not JSON is `VALIDATION_ERROR` (400).
+- Drizzle: use the query builder; upsert with `db.insert(platformSecrets).values(...).onConflictDoUpdate({ target: platformSecrets.keyName, set: {...} })`. Do not cast the client.
+- Hono 4.13.23, zod 4.x (in `packages/shared`). zod 4 note from lesson BE-013: `z.string().trim()` before checks, do not rely on `.trim()` after `z.email()`.
+
+**Steps:**
+1. `git pull --rebase origin release/dev`. Read the files named in **Spec**. Baseline in `apps/api` (`pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:db`) and in `packages/shared` (`pnpm test`); paste the counts.
+2. **Shared contract** (`packages/shared`):
+   1. `src/errors.ts`: add `SECRET_NOT_CONFIGURED` with status `409`. Nothing else.
+   2. New `src/admin-integrations.ts`, exported from `src/index.ts`:
+      - `SECRET_NAMES` (the six names as a `readonly` tuple, in the order above) and `secretNameSchema = z.enum(SECRET_NAMES)`.
+      - `secretValueSchema`: `z.string().trim().min(8).max(2048)` plus a check that the trimmed value has no whitespace (a regex `^\S+$`).
+      - `putSecretRequestSchema`: `z.strictObject({ keyName: secretNameSchema, value: secretValueSchema })`.
+      - `integrationSecretSchema` (response item): `{ keyName: secretNameSchema, configured: boolean, maskedHint: string | null, updatedAt: string | null }`. When `configured` is false both `maskedHint` and `updatedAt` are `null`; when true both are strings (add a `.refine` for that rule).
+      - `secretsListResponseSchema`: `{ secrets: integrationSecretSchema[] }` (always six items).
+      - `SARVAM_MODELS = ['sarvam-105b', 'sarvam-105b-conversations']`, `sarvamSettingsSchema` (response): `{ model: z.enum(SARVAM_MODELS), dailyLimitPerTenant: z.int().min(1).max(1000), enabled: boolean }`.
+      - `sarvamSettingsPatchSchema` (request): `z.strictObject` with `model`, `dailyLimitPerTenant`, `enabled` all optional, and at least one key required.
+   3. `src/contracts.test.ts`: `SECRET_NOT_CONFIGURED` maps to 409; `SECRET_NAMES` is the six names in order; the put schema accepts each name with a 16-character value, trims the value, accepts 8 and 2048 characters, and rejects 7 and 2049 characters, whitespace inside (a space, a tab, a newline), an unknown `keyName`, a missing field and an extra key; the list schema accepts a configured and an unconfigured item and rejects `configured: true` with a `null` hint and `configured: false` with a hint; the Sarvam patch schema accepts each field alone, rejects `{}`, an unknown model, limit `0`, `1001`, `1.5`, `"20"`, a non-boolean `enabled` and an extra key.
+3. **Data functions** `apps/api/src/admin/integrations.ts` (plain functions taking a `Db` or a transaction; no Hono imports):
+   1. `maskedHint(value)`: the rule in Context.
+   2. `listSecrets(db)`: all six names in order; for each, `configured`, `maskedHint` and `updatedAt` (ISO string) from its row, or `false`, `null`, `null`.
+   3. `putSecret(db, ring, adminId, keyName, value)`: in one transaction encrypt and upsert the row (`updated_by_admin_id` = the admin, `updated_at` = now), write the `INTEGRATION_SECRET_SET` audit row, and return the list item for that name (never the value).
+   4. `getSarvamSettings(db)` (a missing config row throws `new AppError('NOT_FOUND', 'Platform config is not set up; run the seed')`, as `getPlatformConfig` does) and `updateSarvamSettings(db, adminId, patch)` (rules in Context: one transaction, lock, no-op writes nothing, guard, audit with only changed fields, set `updated_by_admin_id` and `updated_at`, return the settings).
+4. **Routes** `apps/api/src/admin/integrations-routes.ts` exporting `integrationsRoutes(deps)` (a Hono sub-app typed like `platformAdminRoutes`), mounted in `routes.ts` with one line (`app.route('/', integrationsRoutes(deps))`). Paths and results:
+   - `GET /integrations/secrets` → `200` list (`secretsListResponseSchema`).
+   - `PUT /integrations/secrets` → parse with `putSecretRequestSchema`; `200` with the one list item.
+   - `GET /integrations/sarvam` → `200` settings.
+   - `PATCH /integrations/sarvam` → parse with `sarvamSettingsPatchSchema`; `200` with the updated settings.
+5. **Docs** (`apps/api/README.md`): a short section "Super-Admin integrations" listing the four routes, one line each, plus the three rules that matter: secrets are write-only (never returned; only a hint of the last four characters), replacing is the only change, and Sarvam cannot be enabled until `SARVAM_API_KEY` is saved (`409 SECRET_NOT_CONFIGURED`).
+6. Run the whole test plan. Fix what fails. Add a row to `docs/LESSONS_LEARNED.md` for anything surprising.
+
+**Test plan:**
+Automated, no Docker (`pnpm test`): the shared contract tests from step 2.3 and a small unit test file `src/admin/integrations.test.ts` for `maskedHint` (a 16-character value shows only its last four; a 15-character value shows eight bullets and no character; a 2048-character value shows only the last four; the result never contains any other character of the value, checked with a value whose characters are all different from the bullet).
+
+Automated, with Docker (`pnpm test:db`; in `src/admin/integrations.db.test.ts`, with `createTestDatabase()`, a real admin and session as in `platform-admin.db.test.ts`, `seed(client, 'help@test.in')`, `createApp({ openDb, hit })` with a `hit` that always allows, and a test `ENCRYPTION_KEYS` in the env):
+- [ ] Auth: each of the four routes with no cookie, a garbage cookie and an expired session returns `401 UNAUTHENTICATED`, and the `platform_secrets` table and the config row are unchanged.
+- [ ] `GET /integrations/secrets` on a fresh database: `200`, parses with `secretsListResponseSchema`, six items in the exact order, every one `configured: false`, hint and date `null`.
+- [ ] `PUT` a secret (use obviously fake values such as `test-sarvam-key-1234567890abcd`): `200`, the item is `configured: true`, hint `••••abcd`, `updatedAt` set; the response and every later `GET` contain **no** part of the value (search the raw response text for the value and for its first 12 characters). The database row: `value_encrypted_aes256` matches `^\d+\.[^.]+\.[^.]+$`, does not contain the value, `encryption_key_version` equals the ring's current version, `masked_hint` is `••••abcd`, `updated_by_admin_id` is the admin; decrypting it with the test key ring (`unpackEncrypted` then `decrypt`) gives exactly the value.
+- [ ] Audit: one `INTEGRATION_SECRET_SET` row with `target_id` = the secret name and payload `{}`; the whole audit table serialised as text contains neither the value nor `abcd`.
+- [ ] Replace: `PUT` the same name with a new value → still one row for that name, a different `value_encrypted_aes256` (also when the **same** value is put twice: the random IV makes the ciphertext differ), the hint follows the new value, two audit rows. Put all six names: the list shows six configured items.
+- [ ] Trimming and short value: a value with spaces and a newline around it is trimmed (decrypts to the trimmed value); a 15-character value gets eight bullets and no character of the value in its hint.
+- [ ] Rejections (each `400 VALIDATION_ERROR`, nothing written, no audit row): unknown `keyName`; a 7-character value; a 2049-character value; a value with a space inside; a value with a tab inside; a missing `value`; a missing `keyName`; an extra key; a body that is not JSON; an empty body. The error body does not echo the value.
+- [ ] Key rotation: with a ring `{ current: 1, keys: { 1: K1 } }` put a secret; then run the app with a ring `{ current: 2, keys: { 1: K1, 2: K2 } }` and put a **different** name: the first row still has version 1 and still decrypts with the new ring; the new row has version 2. Replacing the first name under the new ring moves it to version 2.
+- [ ] Broken key ring: with `ENCRYPTION_KEYS` set to `not json`, `PUT` returns `500 INTERNAL_ERROR` with the generic message; the response text does not contain the value; nothing is written; the app's console output (spy on `console.error`) does not contain the value.
+- [ ] Concurrency: two `PUT`s for the same name at the same time (`Promise.all`, two separate database connections, as in `platform-admin.db.test.ts`) both return `200`, there is exactly one row for that name and it decrypts to one of the two values.
+- [ ] Overview: after a `PUT`, `GET /v1/admin/overview` lists that name in `secretsConfigured`, and the overview response text contains no hint and no value.
+- [ ] Sarvam settings, read: on the seeded platform `GET /integrations/sarvam` → `200`, parses, `{ model: 'sarvam-105b', dailyLimitPerTenant: 20, enabled: false }`. With the config row deleted (fresh database without seed): `404 NOT_FOUND`.
+- [ ] Sarvam settings, write: `PATCH { model: 'sarvam-105b-conversations' }` → `200`, only the model changed, `platform_config.updated_by_admin_id` is the admin, one `SARVAM_SETTINGS_UPDATED` audit row whose payload lists only `model` with `from` and `to`. `PATCH { dailyLimitPerTenant: 50 }` the same. `PATCH` the same values again: `200`, **no** new audit row, `updated_at` unchanged. `PATCH { model: 'other' }`, `{ dailyLimitPerTenant: 0 }`, `1001`, `1.5`, `"20"`, `{ enabled: "yes" }`, `{}`, an extra key and a non-JSON body each give `400` and change nothing.
+- [ ] **Guard:** with no `SARVAM_API_KEY` row, `PATCH { enabled: true }` → `409 SECRET_NOT_CONFIGURED`, `sarvam_enabled` still false, no audit row. A combined `PATCH { enabled: true, dailyLimitPerTenant: 99 }` is refused **as a whole** (the limit did not change). With another secret saved (say `META_WABA_TOKEN`) but not Sarvam's, the answer is still `409`. After `PUT SARVAM_API_KEY`, `PATCH { enabled: true }` → `200` with `enabled: true`, one audit row with `enabled` from `false` to `true`; `PATCH { enabled: false }` → `200`, and this works even if the key row existed or not (disabling is never refused).
+- [ ] Independence: the A-007 routes still behave: `GET /v1/admin/platform/config` does not contain any `sarvam` key; `PATCH /v1/admin/platform/config { isPlatformLive: ... }` is unaffected by Sarvam settings (the existing `platform-admin.db.test.ts` passes unchanged).
+- [ ] Drift guard: a test that `SECRET_NAMES` from `@phirse/shared` equals `SECRET_NAMES` from `src/db/schema.ts` (same six names, same order), and that the database check constraint accepts every one of them and refuses `OTHER_KEY` (insert directly with SQL).
+- [ ] Red-then-green: (1) temporarily store the plaintext value instead of the encrypted text, confirm the "does not contain the value" test fails, restore. (2) Temporarily remove the Sarvam `enabled` guard, confirm the guard test fails, restore. (3) Temporarily add the value to the audit payload, confirm the audit test fails, restore. (4) Temporarily make `maskedHint` return the last 4 characters for any length, confirm the short-value test fails, restore. Report all four.
+
+Real run (by hand; paste output): on the worker machine with Docker.
+- [ ] `pnpm dev:db:reset`, copy `.dev.vars.example` to `.dev.vars`, create the admin as in the README, start `pnpm dev` in the background with its output going to a log file **outside the repo**. Make a session by hand as in A-007's real run and use `-H "Cookie: phirse_admin=manual-test-token"`.
+- [ ] Without the cookie, `curl -i` each of the four routes: `401` (paste the status lines).
+- [ ] `GET /v1/admin/integrations/secrets`: six items, all not configured (paste).
+- [ ] `PUT` `SARVAM_API_KEY` with the fake value `test-sarvam-key-1234567890abcd` → `200` with hint `••••abcd` (paste). `GET` again (paste: no value anywhere).
+- [ ] `psql`: `select key_name, left(value_encrypted_aes256, 8) as start, encryption_key_version, masked_hint from platform_secrets;` (paste), and `select count(*) from platform_secrets where value_encrypted_aes256 like '%1234567890%';` is `0` (paste).
+- [ ] `grep -c "1234567890" <the log file>` for the dev server output is `0`; and `grep -c` of the same text in `admin_audit_logs` (`select count(*) from admin_audit_logs where payload_json::text like '%1234567890%'`) is `0`. Paste both counts.
+- [ ] `PATCH /v1/admin/integrations/sarvam` with `{"enabled":true}` before the secret exists → `409 SECRET_NOT_CONFIGURED` (do this **before** the `PUT`; reorder the steps as needed and say so), then after the `PUT` → `200`; `PATCH {"model":"sarvam-105b-conversations","dailyLimitPerTenant":30}` → `200`; `GET` shows the three values (paste).
+- [ ] `psql`: `select action, target_id, payload_json from admin_audit_logs order by created_at;` shows `ADMIN_CREATED`, then the integration rows in order (paste; no secret text in any row).
+- [ ] Stop everything you started, then `pnpm exec wrangler deploy --dry-run` succeeds (paste the last lines with the gzip size).
+- [ ] From a clean state: delete `apps/api/node_modules`, `pnpm install`, then `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:db` pass; same in `packages/shared`.
+- [ ] `git status` shows no `.dev.vars`, `.wrangler`, `node_modules`, log files or scratch files staged.
+
+**Evidence to paste in your reply:** the last lines of every gate command with counts (API and shared); every real-run command with its real output (never a real secret, only the fake test value); the four red-then-green results; the `psql` rows; `git show --stat`.
+
+**Do not:** call Sarvam, Meta or Razorpay, or any outside address (that is A-012); add a route that returns a secret value or a longer hint; add a delete route, a "reveal" option, a role or any other option; edit `platform-admin.ts`, `platform-admin-routes.ts`, `app.ts`, the schema or add a migration; change `crypto.ts`; add a dependency; use `minimumReleaseAgeExclude`; log a value, hint or request body; weaken a test to make it pass; cast the Drizzle client to `unknown`.
+
+**Worker reply:** (worker fills in)
+- Summary:
+- Files changed (must match `git show --stat`):
+- Evidence (commands and real output):
+- Tests added, and the red-then-green proof for each:
+- Not run, and why:
+- Needs owner check (Windows or other):
+- Deviations from the task:
+- Questions or follow-ups:
+- Commit:
 
 **Master review:** (master fills in)
