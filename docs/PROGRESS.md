@@ -79,7 +79,9 @@ ADM-2 (task A-009, written 2026-12-13): the Launch gate page: status tag, confir
 
 ADM-3 (task A-010, written 2026-12-13): the Pricing tab: current pricing, earlier versions, and a form that takes rupees, converts to paise with integer maths, and saves a new version after a confirmation dialog. Versions are never edited. Once one exists, "Go live" on the Launch gate is enabled.
 
-API-10 (task A-011 is part 1, written 2026-12-14): `GET/PUT /v1/admin/integrations/secrets` (six secret names, AES-256-GCM, write-only, hint is the last four characters, audit rows carry no secret text) and `GET/PATCH /v1/admin/integrations/sarvam` (model, daily limit per cafe, on or off; enabling needs `SARVAM_API_KEY` saved first, `409 SECRET_NOT_CONFIGURED`). Part 2 (task A-012, written 2026-12-14): `POST /v1/admin/integrations/sarvam/test` and `.../razorpay/test` decrypt the saved key in memory and make one small call to the vendor (Sarvam V2 chat, Razorpay read of one order); the answer is `{ ok }` or a short reason, never vendor text. Meta WhatsApp is not tested yet because its check needs a phone-number ID and app ID that are not saved anywhere; that comes with the WhatsApp provider. API-10 is ticked only after part 2.
+API-10 (task A-011 is part 1, written 2026-12-14): `GET/PUT /v1/admin/integrations/secrets` (six secret names, AES-256-GCM, write-only, hint is the last four characters, audit rows carry no secret text) and `GET/PATCH /v1/admin/integrations/sarvam` (model, daily limit per cafe, on or off; enabling needs `SARVAM_API_KEY` saved first, `409 SECRET_NOT_CONFIGURED`). Part 2 (task A-012, written 2026-12-14): `POST /v1/admin/integrations/sarvam/test` and `.../razorpay/test` decrypt the saved key in memory and make one small call to the vendor (Sarvam V2 chat, Razorpay read of one order); the answer is `{ ok }` or a short reason, never vendor text. Meta WhatsApp is not tested yet because its check needs a phone-number ID and app ID that are not saved anywhere; that comes with the WhatsApp provider. API-10 is done: both parts accepted. The two real vendor servers refused fake keys and the API reported `REJECTED_KEY`; a success answer with a real key has not been seen yet.
+
+ADM-4 (task A-013, written 2026-12-14): the AI and integrations tab: six write-only key rows with masked hints (a saved key can only be replaced, after a confirmation), Sarvam settings, and "Test connection" buttons for Sarvam and Razorpay that make real vendor calls on a click only. No Meta test yet.
 
 API-9 (task A-007, written 2026-12-13): five Super-Admin routes: config get and patch (Coming Soon text, support email, live switch), pricing get and post, overview. Pricing is versioned (new row per save, newest is current); the switch to live is refused with 409 `PRICING_NOT_CONFIGURED` until a pricing row exists; every change is audited. The overview counts (tenants by status, players, completed sessions, vouchers, OTPs verified in 30 days) are the master's choice. Sarvam settings and secrets wait for API-10.
 
@@ -130,7 +132,7 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [x] | API-8 | Super-Admin auth with authenticator-app 2FA and recovery codes, RBAC, `admin_audit_logs` | api | API-3, SPK-1, Q3, Q9 | 5.2 |
 | [x] | API-9 | Platform config and pricing endpoints, activation guard, platform KPIs | api | API-7, API-8 | 8.1, 8.2 |
-| [ ] | API-10 | Encrypted integration secrets and connection tests | api | API-4, API-8 | 5.2, 8.2 |
+| [x] | API-10 | Encrypted integration secrets and connection tests | api | API-4, API-8 | 5.2, 8.2 |
 | [ ] | API-11 | Game catalog endpoints | api | API-8 | 8.2 |
 | [x] | ADM-1 | Sidebar layout and admin login | dashboard | DSH-1, API-8 | 8.2 |
 | [x] | ADM-2 | Tab: Launch Gate and Overview | dashboard | ADM-1, API-9 | 8.2 |
