@@ -1576,7 +1576,7 @@ Real run (by hand; paste output): on the worker machine with Docker. This run re
 
 | | |
 | :-- | :-- |
-| Status | REPORTED |
+| Status | ACCEPTED |
 | Assignee | OpenCode (Big Pickle) |
 | Tracker IDs | ADM-4 |
 | Spec | `docs/phirse_claude_code_implementation_plan.md`: section 8.2 item 3 (all of it), section 5.2 bullet "Authenticated Encryption with Key Rotation" (the "masked hints" rule). `DESIGN.md` (all of it, especially Components: "Text field", "Status tag", "Confirmation dialog"). Read A-011 and A-012 in `docs/AGENT_CONVERSATION.md`, then `packages/shared/src/admin-integrations.ts` (exact request and response shapes) and every file in `apps/dashboard/src/admin/` (especially `Pricing.tsx`, `LaunchGate.tsx`, `ComingSoonForm.tsx`, `ConfirmDialog.tsx`, `errors.ts`, `session.tsx`, `AdminLayout.tsx`). |
@@ -1714,3 +1714,97 @@ Fix these, in order:
 6. In your reply give the real counts, the five red-then-green outputs, the real-run values the task lists (never a secret; the fake values only), and `git show --stat`. Add a `docs/LESSONS_LEARNED.md` row only if you find something surprising.
 
 Not re-run by me: the browser run. ADM-4 stays unticked until this is accepted.
+
+**Master review (round 2):** accepted 2026-12-14. Light check: `git show --stat 3b337de` lists 7 files, all inside **Owns**. I ran `pnpm typecheck`, `pnpm lint` and `pnpm test` in `apps/dashboard`: clean, 225 passed (matches your count; the first round had 154). I grepped non-test `src/` for raw HTML, storage, arbitrary colours, `console.` and `platform/status`: nothing. I read `Integrations.tsx` after the rework: a failed reload after a save keeps the page and shows the error under the Sarvam panel, the six names are checked in order so a bad list shows the load failure, and the comments are now short and useful. Every item of the REWORK list is answered with real output: the five red-then-green runs, the full real run (the fake value gone from the page, `input.value` empty after a save, the real vendors refusing the fake keys, the rate-limit line with minutes, the ended-session note, the stopped-API message with the typed value kept, the six encrypted rows, the audit rows and the zero counts for the three fake fragments in the audit table and in both server logs), 360 and 1280 widths with the dialog inside the viewport, the clean-state install, and the built CSS grep. Notes, not defects: the worker searched `outerHTML` because the existing source scan bans the word `innerHTML` in every file under `src/`; I agree with that choice. The worker reports two parallel full-suite runs that flaked under load (a SignIn test, then three of its own Sarvam tests, since given explicit waits); my one run passed all 225, but if a test flakes again, tell me which one and I will make a task for it. The `Commit:` line has no hash; the rework commit is `3b337de`. Owner check still open: run the dashboard README on Windows and open the AI and integrations page.
+
+---
+
+### A-014 · Super-Admin game catalog endpoints (API-11)
+
+| | |
+| :-- | :-- |
+| Status | OPEN |
+| Assignee | OpenCode (Big Pickle) |
+| Tracker IDs | API-11 |
+| Spec | `docs/phirse_claude_code_implementation_plan.md`: section 8.2 item 4 ("Game Catalog: Register, activate/deactivate, and version games in `games`"), section 9.1 line for `games` and line for `tenant_games`, section 9.3 line "`GET/POST/PATCH /v1/admin/games`", section 5 row "Multi-Game Conditional UX" (a cafe with one active game skips the picker). Read the `games` table in `apps/api/src/db/schema.ts`, the `perfect-pour` insert in `apps/api/src/db/seed.ts`, then `apps/api/src/admin/platform-admin.ts`, `platform-admin-routes.ts`, `integrations-routes.ts`, `audit.ts` and `create-admin.ts` (how a unique-violation `23505` is caught) before you write anything. |
+| Owns | `apps/api/src/admin/**` (new files named below, plus the one-line mount in `routes.ts`), `apps/api/README.md`, `packages/shared/src/admin-games.ts` (new), `packages/shared/src/index.ts`, `packages/shared/src/contracts.test.ts`, `docs/LESSONS_LEARNED.md` (append only) |
+| Commit and push | yes |
+
+**Goal:** a signed-in Super-Admin can list the game catalog, register a new game, and change a game's name, description, active switch and default configuration. Changing the default configuration raises the game's `version` by one. Every change is written to `admin_audit_logs`. No migration is needed: the `games` table exists and the seed already inserts `perfect-pour`. Nothing here builds a game: a registered game only becomes playable when its module exists in the player app (a later task).
+
+**Context (decisions already made; do not change them):**
+- Table `games`: `id` (text primary key, the game's code name), `name`, `description` (default empty), `is_active` (default true), `default_config_json` (jsonb, default `{}`), `version` (integer, default 1), `created_at`. The API names are camelCase: `id`, `name`, `description`, `isActive`, `defaultConfig`, `version`, `createdAt` (ISO string).
+- **Game id:** lowercase letters and digits in groups separated by single hyphens, 3 to 40 characters: regex `^[a-z0-9]+(-[a-z0-9]+)*$`. It is chosen when the game is registered and **never changes**.
+- **Registering** (`POST`) creates the game **inactive** (`is_active = false`), version 1, whatever the client says (the client cannot send `isActive` on create). Reason: a game must not be offered to players before its module exists in the player app; the admin switches it on later with a `PATCH`. A duplicate id is `409 CONFLICT` (catch the Postgres unique violation `23505` on insert, as `createAdmin` does; do not pre-check with a select).
+- **Version rule:** `version` goes up by exactly 1 each time a `PATCH` actually changes `defaultConfig` (compare the stored JSON with the new JSON by value, key order ignored). Changing only name, description or `isActive` never changes `version`. A `PATCH` that changes nothing writes nothing (no audit row, no change).
+- **Default configuration:** any JSON **object** (not an array, string, number, `null`), at most 16384 characters when serialised with `JSON.stringify`. Its inner shape belongs to each game's own code and is not checked here.
+- **Deactivating** a game is always allowed, even the last active one or one cafes already use (`tenant_games` has no API yet). Nothing is deleted anywhere; there is no delete route.
+- **Text limits:** `name` trimmed, 1 to 60 characters; `description` trimmed, 0 to 280 characters (empty string allowed).
+- Every route needs a signed-in admin: `requireAdmin(deps)`. No rate limit (as A-007 and A-011). `z.strictObject` for request bodies; a body that is not JSON is `VALIDATION_ERROR` (400). A `:id` in the path that does not match the id regex, or does not exist, is `404 NOT_FOUND` (message "Game not found").
+- Audit rows (`writeAudit`, in the same transaction): `GAME_CREATED` with `target_id` = the game id and payload `{ name }`; `GAME_UPDATED` with `target_id` = the game id and payload `{ changes: { <field>: { from, to } } }` for `name`, `description` and `isActive` when they changed, plus `{ version: { from, to } }` inside `changes` when the configuration changed. The configuration JSON itself is **not** written to the audit log (it can be large).
+- Same conventions as A-007 and A-011: Hono sub-app typed like `platformAdminRoutes`, Drizzle query builder, `db.transaction`, `tx.select(...).for('update')` for the row lock, zod 4 in `packages/shared`.
+
+**Steps:**
+1. `git pull --rebase origin release/dev`. Read the files named in **Spec**. Baseline in `apps/api` (`pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:db`) and in `packages/shared` (`pnpm test`); paste the counts.
+2. **Shared contract**: new `packages/shared/src/admin-games.ts`, exported from `src/index.ts`:
+   - `gameIdSchema`: a string matching the regex above, length 3 to 40.
+   - `defaultConfigSchema`: a `z.record(z.string(), z.unknown())` (so arrays and `null` fail) with a refine that `JSON.stringify(value).length <= 16384`.
+   - `gameSchema` (response): `{ id, name, description, isActive, defaultConfig, version: z.int().min(1), createdAt }`.
+   - `createGameRequestSchema`: `z.strictObject({ id: gameIdSchema, name: <trimmed 1..60>, description: <trimmed 0..280>.optional(), defaultConfig: defaultConfigSchema.optional() })`.
+   - `gamePatchSchema`: `z.strictObject` with `name`, `description`, `isActive` (boolean), `defaultConfig`, all optional, and at least one key required.
+   - `gamesListResponseSchema`: `{ games: gameSchema[] }`.
+   - Tests in `contracts.test.ts`: ids `perfect-pour`, `abc`, `a1-b2-c3` accepted; `ab` (too short), 41 characters, `Perfect-Pour`, `perfect_pour`, `-abc`, `abc-`, `a--b`, `a b`, an empty string rejected; the create schema trims the name, accepts a missing description and config, rejects an empty name, a 61-character name, a 281-character description, `isActive` (extra key), a missing id; the config schema accepts `{}` and nested objects and rejects `[]`, `"x"`, `5`, `null` and a 16385-character object; the patch schema accepts each field alone, rejects `{}`, an extra key, a non-boolean `isActive`; the game schema rejects `version: 0` and a missing field; the list schema accepts an empty list.
+3. **Data functions** `apps/api/src/admin/games.ts` (plain functions taking a `Db` or a transaction; no Hono imports):
+   1. `listGames(db)`: all games ordered by `created_at` then `id`, mapped to the response shape.
+   2. `createGame(db, adminId, input)`: insert (`is_active` false, version 1, `description` default `''`, `defaultConfigJson` default `{}`) and write `GAME_CREATED` in one transaction; on a unique violation `23505` throw `new AppError('CONFLICT', 'A game with this id already exists')`. Return the game.
+   3. `updateGame(db, adminId, id, patch)`: one transaction; select the row `for('update')` (missing → `NOT_FOUND`); work out the real changes (strings compared as stored, `defaultConfig` compared by value with a small key-order-independent deep equal you write; no new dependency); if nothing changes return the current game and write nothing; otherwise update the changed columns, add 1 to `version` only when the configuration changed, write `GAME_UPDATED`, return the updated game.
+4. **Routes** `apps/api/src/admin/games-routes.ts` exporting `gamesRoutes(deps)`, mounted in `routes.ts` with one line (`app.route('/', gamesRoutes(deps))`): `GET /games` → `200 { games }`; `POST /games` → `201` with the game; `PATCH /games/:id` → `200` with the game.
+5. **Docs** (`apps/api/README.md`): a short section "Super-Admin game catalog" listing the three routes and the rules that matter: new games start inactive, only a configuration change raises the version, no delete.
+6. Run the whole test plan. Fix what fails. Add a row to `docs/LESSONS_LEARNED.md` for anything surprising.
+
+**Test plan:**
+Automated, no Docker (`pnpm test`): the shared contract tests from step 2, and unit tests in `src/admin/games.test.ts` for the deep-equal helper (equal objects with different key order; nested objects and arrays; arrays are order-sensitive; `1` is not `'1'`; `null` is not missing; `{}` equals `{}`).
+
+Automated, with Docker (`pnpm test:db`; in `src/admin/games.db.test.ts`, set up like `platform-admin.db.test.ts`: `createTestDatabase()`, a real admin and session, `seed(client, 'help@test.in')`, `createApp({ openDb, hit })` with an always-allow `hit`):
+- [ ] Auth: each of the three routes with no cookie, a garbage cookie and an expired session returns `401 UNAUTHENTICATED`, and the `games` table is unchanged.
+- [ ] `GET /games` on the seeded platform: `200`, parses with `gamesListResponseSchema`, exactly one game `perfect-pour`, `isActive: true`, `version: 1`, `defaultConfig: {}`.
+- [ ] `POST /games` with `{ id: 'chai-catch', name: ' Chai Catch ' }` → `201`, parses with `gameSchema`, name trimmed, `isActive: false`, `version: 1`, `description: ''`, `defaultConfig: {}`; one `GAME_CREATED` audit row (target = the id, payload `{ name: 'Chai Catch' }`); the list now has two games, `perfect-pour` first (older), `chai-catch` second. With a description and a config object they are stored and returned exactly.
+- [ ] Duplicate id: `POST` the same id again → `409 CONFLICT`, one row only, no second audit row. `POST` `perfect-pour` (the seeded one) → `409`.
+- [ ] Create rejections (each `400 VALIDATION_ERROR`, nothing written, no audit row): invalid ids (`ab`, `Chai`, `chai_catch`, `-chai`, `chai-`, `chai--catch`, 41 characters, empty), empty name, 61-character name, 281-character description, `isActive: true` (extra key), `defaultConfig` as `[]`, `"x"`, `null`, an object over 16384 characters, a missing id, a missing name, a body that is not JSON, an empty body.
+- [ ] `PATCH` name, description and `isActive` together → `200`, values changed, `version` still 1, one `GAME_UPDATED` row whose `changes` lists exactly the three fields with `from` and `to` and no `version`. `PATCH { isActive: true }` on `chai-catch` then `{ isActive: false }` → each is one audit row.
+- [ ] Version: `PATCH { defaultConfig: { speed: 2 } }` → `version` 2, one audit row whose `changes` contains `version: { from: 1, to: 2 }` and **not** the config itself (assert the audit payload text does not contain `speed`); the same patch again → `200`, still version 2, no new audit row; `PATCH { defaultConfig: { speed: 3, nested: { a: [1, 2] } } }` → version 3; the same object with keys in a different order → no change, version stays 3, no audit row; an array in the config with a different order → version 4.
+- [ ] No-op: `PATCH` with the stored name, description, `isActive` → `200`, no audit row, the row is byte-for-byte unchanged.
+- [ ] Patch rejections (each `400`, nothing written): `{}`, an extra key (`version: 5`, `id: 'x'`, `createdAt`), `name: ''`, 61-character name, `isActive: 'yes'`, `defaultConfig: []`, `defaultConfig: null`, a non-JSON body. The `id` and `version` cannot be set by any request (assert the row after each).
+- [ ] Not found: `PATCH /games/does-not-exist` and `PATCH /games/Bad_Id` → `404 NOT_FOUND`, nothing written.
+- [ ] Concurrency (two separate database connections as in `platform-admin.db.test.ts`): two simultaneous `PATCH` requests with **different** `defaultConfig` values both return `200` and the final `version` is exactly 2 higher than before (the row lock serialises them); two simultaneous `POST`s with the same id: exactly one `201` and one `409`, one row.
+- [ ] Independence: a `PATCH` on one game never changes another game's row; the A-007 and A-011 tests still pass unchanged.
+- [ ] Red-then-green: (1) temporarily bump `version` on every real change (not only configuration changes), confirm the version tests fail, restore. (2) Temporarily remove the `for('update')` lock, confirm the concurrency test fails (or, if it still passes, say so honestly and explain), restore. (3) Temporarily make the create insert `is_active` true, confirm the "starts inactive" test fails, restore. (4) Temporarily write the config into the audit payload, confirm the audit test fails, restore. (5) Temporarily compare configs with `JSON.stringify` equality, confirm the key-order test fails, restore. Report all five.
+
+Real run (by hand; paste output): on the worker machine with Docker.
+- [ ] `pnpm dev:db:reset`, copy `.dev.vars.example` to `.dev.vars`, create the admin as in the README, start `pnpm dev` in the background. Make a session by hand as in A-007's real run and use `-H "Cookie: phirse_admin=manual-test-token"`.
+- [ ] Without the cookie, `curl -i` each of the three routes: `401` (paste the status lines).
+- [ ] `GET /v1/admin/games` → the one seeded game (paste).
+- [ ] `POST /v1/admin/games` `{"id":"chai-catch","name":"Chai Catch"}` → `201`, inactive, version 1 (paste); the same `POST` again → `409` (paste).
+- [ ] `PATCH /v1/admin/games/chai-catch` with `{"isActive":true}` → `200`; with `{"defaultConfig":{"speed":2}}` → version 2; the same again → version still 2 (paste each).
+- [ ] `GET /v1/admin/games` shows both games with the final values (paste).
+- [ ] `psql`: `select id, is_active, version, default_config_json from games order by created_at;` and `select action, target_id, payload_json from admin_audit_logs order by created_at;` (paste; the config JSON is not in any audit row).
+- [ ] Stop everything you started, then `pnpm exec wrangler deploy --dry-run` succeeds (paste the last lines with the gzip size).
+- [ ] From a clean state: delete `apps/api/node_modules`, `pnpm install`, then `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:db` pass; same in `packages/shared`.
+- [ ] `git status` shows no `.dev.vars`, `.wrangler`, `node_modules`, log files or scratch files staged.
+
+**Evidence to paste in your reply:** the last lines of every gate command with counts (API and shared); every real-run command with its real output; the five red-then-green results; the `psql` rows; `git show --stat`.
+
+**Do not:** add a delete route, an "archive" state, a role, a config schema per game or any other option; accept `id`, `version`, `createdAt` or `isActive` (on create) from a client; write the config JSON to the audit log; edit `schema.ts`, `seed.ts`, `app.ts` or the A-007 and A-011 files; add a migration or a dependency; use `minimumReleaseAgeExclude`; weaken a test to make it pass; cast the Drizzle client to `unknown`.
+
+**Worker reply:** (worker fills in)
+- Summary:
+- Files changed (must match `git show --stat`):
+- Evidence (commands and real output):
+- Tests added, and the red-then-green proof for each:
+- Not run, and why:
+- Needs owner check (Windows or other):
+- Deviations from the task:
+- Questions or follow-ups:
+- Commit:
+
+**Master review:** (master fills in)
