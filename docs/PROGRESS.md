@@ -90,6 +90,7 @@ The customer loop, API-12 to API-19, DSH-3, DSH-4, DSH-6 and PLY-3 to PLY-9 (202
 The cafe directory batch, API-34, API-36, PLY-14, PLY-15 and DSH-5 (2026-12-25): public list with search and city filter, login, logout, consent at a new cafe, QR code and A3, A4 and A6 posters. Checked by `loop.db.test.ts` and `pnpm test:fullstack:headless`. Limits:
 
 - No cafe photos yet (API-35, needs R2), so DSH-11 is partly done: city, area, address and the hide switch work.
+- API-26 to API-30 and DSH-10 (done, mock providers only): the cost is held when the offer is made and each message that is skipped or fails is refunded. A message is never sent twice; if the Worker cannot tell whether it left, it is refunded and not resent. An hourly job queues again what never reached the queue. Network offers need the Pro plan and wait for approval (API-32). Before live use: the live WhatsApp adapter is not built (no phone number ID is stored), the two marketing templates need Meta approval with a stop-link button, set the META_VERIFY_TOKEN Worker secret and the META_APP_SECRET integration, create the two queues, and check the Sarvam `v2` chat URL from the spec against Sarvam's current docs (the public page shows `v1`).
 - API-25, DSH-9, API-20 and PLY-11 (done): counts for today, 7 or 30 days, never a person. Returning players play without a new code, so the funnel need not fall at each step.
 - API-31, API-33, ADM-6 and ADM-8 (done): cafe list with suspend and activate, consent and admin logs with players shown only as a short tag, code limits with a timed override. WhatsApp alerts stay empty until the Meta webhook (API-30).
 - A cafe is listed only after its email is confirmed. The spec does not ask for this; it keeps made-up cafes off the list.
@@ -102,7 +103,7 @@ Privacy rights, API-21 and PLY-13 (2026-12-25): `/privacy` in the player app (no
 - Erasure empties the player row and keeps it, so counts and vouchers still add up. The number can sign up again as a new player.
 - The consent log is append-only, so its earlier rows keep the IP hash and browser type after erasure. The owner should confirm this with legal advice.
 - A player can erase, sign up again and pass the daily win limit a second time. The limit on codes per phone and the cafe's daily cap bound it. Closing it means remembering erased numbers, which is the owner's decision.
-- The notice says "Reply STOP". That reply is not handled yet (API-30), so it must be built before any offer is sent.
+- "Reply STOP" is handled by the WhatsApp webhook (API-30).
 - Nothing sends a stop link yet: campaigns (API-27) must build it with `optOutToken`. An opt-out is for good; ticking a consent box again later does not undo it.
 - The Hindi on the page needs a Hindi-speaking reviewer.
 
@@ -257,12 +258,12 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-26 | Sarvam copy improver with injection defense, output filter, daily limit | api | API-10, API-12 | 5.3 |
-| [ ] | API-27 | Estimate and create campaign, wallet hold | api | API-22, API-25 | 9.3 |
-| [ ] | API-28 | Queue stage 1: audience snapshot with 7 and 14 day cooldowns | api | API-27, Q12 | 3, 9.2 |
-| [ ] | API-29 | Queue stage 2: throttled send, retry, dead-letter queue | api | API-5, API-28 | 9.2 |
-| [ ] | API-30 | Meta webhooks: delivery status, STOP opt-out, refunds | api | API-29 | 9.2 |
-| [ ] | DSH-10 | Blast composer with templates, estimator, Improve Copy | dashboard | DSH-3, API-26, API-27 | 8.3 |
+| [x] | API-26 | Sarvam copy improver with injection defense, output filter, daily limit | api | API-10, API-12 | 5.3 |
+| [x] | API-27 | Estimate and create campaign, wallet hold | api | API-22, API-25 | 9.3 |
+| [x] | API-28 | Queue stage 1: audience snapshot with 7 and 14 day cooldowns | api | API-27, Q12 | 3, 9.2 |
+| [x] | API-29 | Queue stage 2: throttled send, retry, dead-letter queue | api | API-5, API-28 | 9.2 |
+| [x] | API-30 | Meta webhooks: delivery status, STOP opt-out, refunds | api | API-29 | 9.2 |
+| [x] | DSH-10 | Blast composer with templates, estimator, Improve Copy | dashboard | DSH-3, API-26, API-27 | 8.3 |
 
 ### F13. Admin oversight
 

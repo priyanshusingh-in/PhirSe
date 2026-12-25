@@ -13,3 +13,6 @@ PHONE_HMAC_PEPPER=dev-only-phone-pepper
 OTP_PEPPER=dev-only-otp-pepper
 STAFF_PIN_PEPPER=dev-only-pin-pepper
 DASHBOARD_ORIGIN=http://localhost:5174
+
+# Development-only string for the WhatsApp webhook address check.
+META_VERIFY_TOKEN=local-verify-token

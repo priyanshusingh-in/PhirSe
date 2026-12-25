@@ -160,6 +160,7 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   await page.goto(`${playerOrigin}/smoke-cafe`);
   await heading('Play and win');
   await page.getByLabel('Mobile number (+91)').fill('9876543210');
+  await page.getByLabel(/offers and voucher updates from Smoke Cafe/).check();
   await page.getByLabel(/18/).check();
   await page.getByRole('button', { name: 'Send code on WhatsApp' }).click();
   await heading('Enter your code');
@@ -202,6 +203,24 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   assert.equal(await page.getByLabel('Voucher code').inputValue(), code);
   await page.getByRole('button', { name: 'Redeem', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Hand over: Free chai' }).waitFor();
+
+  // An offer goes through the local queue to the one player who agreed.
+  await page.getByRole('link', { name: 'Offers' }).click();
+  await page.getByRole('button', { name: 'Rainy day chai' }).click();
+  await page.getByRole('button', { name: 'Check cost' }).click();
+  await page.getByRole('button', { name: /^Send and pay/ }).click();
+  await page.getByText('Your offer is on its way.').waitFor();
+  const offers = page.getByRole('region', { name: 'Sent offers' });
+  for (let tries = 0; tries < 20 && !(await offers.getByText('1 sent').isVisible()); tries += 1) {
+    await page.waitForTimeout(1000);
+    await page.getByRole('button', { name: 'Refresh' }).click();
+  }
+  await offers.getByText('1 sent').waitFor();
+  const stop = await page.request.post(`${dashboardOrigin}/v1/webhooks/meta-whatsapp`, {
+    headers: { 'x-hub-signature-256': 'mock' },
+    data: { entry: [{ changes: [{ field: 'messages', value: { messages: [{ from: '919876543210', text: { body: 'STOP' } }] } }] }] },
+  });
+  assert.equal(stop.status(), 200, await stop.text());
 
   await page.getByRole('link', { name: 'Analytics' }).click();
   await page.getByRole('region', { name: 'Funnel' }).getByText('Rewards redeemed').waitFor();
@@ -305,8 +324,7 @@ async function privacyLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) {
   await limits.getByRole('button', { name: 'Ignore limits' }).click();
   await limits.getByRole('button', { name: 'End now' }).click();
   await page.getByRole('region', { name: 'Admin actions' }).getByText('TENANT_SUSPENDED').waitFor();
-  // This customer ticked no offers box, so there is no choice to log.
-  await page.getByRole('region', { name: 'Consent log' }).getByText('Nothing yet.').waitFor();
+  await page.getByRole('region', { name: 'Consent log' }).getByText('OPT_OUT').waitFor();
 
   await page.goto(`${dashboardOrigin}/admin`);
   await page.getByLabel(/^Grievance officer name/).fill('Asha Rao');

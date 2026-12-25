@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { handlePaymentWebhook } from './billing';
+import { campaignRoutes } from './campaigns/routes';
+import { handleMetaWebhook } from './webhooks/meta';
 import { AppError } from './errors';
 import type { AppDeps, Env } from './env';
 import { loadPlatformStatus } from './platform';
@@ -37,6 +39,7 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env; Variables: { adm
 
   app.route('/v1/admin', adminRoutes(deps));
   app.route('/v1/owner', ownerRoutes(deps));
+  app.route('/v1/owner', campaignRoutes(deps));
   app.route('/v1/play', playRoutes(deps));
   app.route('/v1/privacy', privacyRoutes(deps));
 
@@ -45,6 +48,21 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env; Variables: { adm
     const raw = await c.req.text();
     const signature = c.req.header('x-razorpay-signature') ?? '';
     await deps.openDb(c.env)((db) => handlePaymentWebhook(db, c.env, raw, signature));
+    return c.json({ ok: true });
+  });
+
+  // Meta checks the address once with the string we gave it, then signs every event.
+  app.get('/v1/webhooks/meta-whatsapp', (c) => {
+    const expected = c.env.META_VERIFY_TOKEN;
+    if (!expected || c.req.query('hub.verify_token') !== expected) {
+      throw new AppError('SIGNATURE_INVALID', 'Signature check failed');
+    }
+    return c.text(c.req.query('hub.challenge') ?? '');
+  });
+  app.post('/v1/webhooks/meta-whatsapp', async (c) => {
+    const raw = await c.req.text();
+    const signature = c.req.header('x-hub-signature-256') ?? '';
+    await deps.openDb(c.env)((db) => handleMetaWebhook(db, c.env, raw, signature));
     return c.json({ ok: true });
   });
 

@@ -8,6 +8,7 @@ import {
   cupsFor,
   type AdminTenantsResponse,
   type BillingSummary,
+  type CampaignsResponse,
   type DirectoryResponse,
   type RoundResult,
   type StartSessionResponse,
@@ -19,33 +20,47 @@ import { COOKIE_NAME } from './admin/auth';
 import { createAdmin } from './admin/create-admin';
 import { createSession } from './admin/sessions';
 import { createApp } from './app';
+import { cleanDrafts } from './campaigns/copy';
+import type { CampaignMessage } from './campaigns/queue';
+import { DEAD_LETTER_QUEUE, consumeCampaigns, sweepCampaigns } from './campaigns/send';
 import { pgOpenDb } from './db/client';
 import * as schema from './db/schema';
 import { seed } from './db/seed';
 import { createTestDatabase } from './db/test-db';
 import { optOutToken } from './crypto';
-import type { Env } from './env';
+import type { AppDeps, Env } from './env';
 import { devOutbox } from './providers';
+import { SendError } from './providers/types';
 import { indiaDay } from './time';
 
 let client: pg.Client;
 let drop: () => Promise<void>;
 let app: ReturnType<typeof createApp>;
+let deps: AppDeps;
+const queued: CampaignMessage[] = [];
 
 const env = {
   DEV_MOCK_MODE: 'true',
+  CAMPAIGN_QUEUE: {
+    sendBatch: (messages: { body: CampaignMessage }[]) => {
+      queued.push(...messages.map((m) => m.body));
+      return Promise.resolve();
+    },
+  },
+  META_VERIFY_TOKEN: 'verify-me',
   PASSWORD_PEPPER: 'p',
   PHONE_HMAC_PEPPER: 'h',
   OTP_PEPPER: 'o',
   STAFF_PIN_PEPPER: 's',
   DASHBOARD_ORIGIN: 'http://dash.test',
   ENCRYPTION_KEYS: '{"current":1,"keys":{"1":"sYQvmtnGce6fPQ2nN6wseForZYs9/H+bBWo/HQVbhb8="}}',
-} as Env;
+} as unknown as Env;
 
 beforeAll(async () => {
   let url: string;
   ({ url, client, drop } = await createTestDatabase());
-  app = createApp({ openDb: () => pgOpenDb(url), hit: () => Promise.resolve({ allowed: true }) });
+  deps = { openDb: () => pgOpenDb(url), hit: () => Promise.resolve({ allowed: true }) };
+  app = createApp(deps);
   await seed(client, 'help@test.in');
   await client.query('update platform_config set is_platform_live = true');
   await createAdmin(drizzle(client, { schema }), 'p', { email: 'pricing@test.in', password: 'Correct-horse-battery-1' });
@@ -545,5 +560,178 @@ describe('analytics', () => {
     );
     expect((await counts()).audience).toMatchObject({ all: 1, eligibleNow: 0 });
     expect((await send('GET', '/v1/owner/analytics?days=2', undefined, owner)).status).toBe(400);
+  });
+});
+
+describe('campaigns', () => {
+  let owner = '';
+  const phones = ['9100000001', '9100000002', '9100000003'];
+  const text = 'Rain outside, chai inside. Free biscuit today.';
+
+  /** Deliver what is on the queue, as Cloudflare would, and say how many groups asked for another try. */
+  async function consume(queue = 'phirse-campaigns') {
+    let retries = 0;
+    const messages = queued.splice(0).map((body) => ({
+      body,
+      attempts: 1,
+      ack: () => undefined,
+      retry: () => {
+        retries += 1;
+        queued.push(body);
+      },
+    }));
+    await consumeCampaigns(deps, env, { queue, messages } as unknown as MessageBatch<CampaignMessage>);
+    return retries;
+  }
+  const rest = () =>
+    client.query(`update players set last_blasted_at = null, last_network_blast_at = null;
+                  update tenant_players set last_blasted_by_tenant_at = null`);
+  const create = (requestId: string = crypto.randomUUID(), maxCostPaise = 10_000, scope = 'CAFE_ONLY') =>
+    send('POST', '/v1/owner/campaigns', { scope, segment: 'ALL', language: 'en', message: text, maxCostPaise, requestId }, owner);
+  const wallet = async () =>
+    (await client.query<{ w: number }>(`select wallet_balance_paise as w from tenants where slug = 'offer-cafe'`)).rows[0]?.w;
+  const list = async () => (await send('GET', '/v1/owner/campaigns', undefined, owner)).body as unknown as CampaignsResponse;
+  const latest = async () => (await list()).campaigns[0];
+  const sentTo = () => devOutbox.list().filter((e) => e.provider === 'whatsapp' && e.body.kind === 'template');
+  const meta = async (value: unknown, signature = 'mock') =>
+    (
+      await app.request(
+        '/v1/webhooks/meta-whatsapp',
+        {
+          method: 'POST',
+          headers: { 'x-hub-signature-256': signature },
+          body: JSON.stringify({ entry: [{ changes: [{ field: 'messages', value }] }] }),
+        },
+        env,
+      )
+    ).status;
+
+  beforeAll(async () => {
+    owner = await newCafe('offer-cafe');
+    await send('POST', '/v1/owner/auth/verify-email', { token: emailToken() });
+    await send('PATCH', '/v1/owner/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free chai' }, owner);
+    for (const phone of phones) await signInPlayer('offer-cafe', phone);
+    await client.query(`update tenants set wallet_balance_paise = 2000 where slug = 'offer-cafe'`);
+    await rest();
+  });
+
+  it('holds the cost once and sends to each player once, retrying when Meta asks', async () => {
+    const estimate = await send('POST', '/v1/owner/campaigns/estimate', { scope: 'CAFE_ONLY', segment: 'ALL' }, owner);
+    expect(estimate.body).toMatchObject({ recipientCount: 3, unitPricePaise: 90, totalCostPaise: 270 });
+    expect((await create(undefined, 269)).body.code).toBe('CONFLICT');
+    const requestId = crypto.randomUUID();
+    const [first, second] = await Promise.all([create(requestId), create(requestId)]);
+    expect(first.body.id).toBe(second.body.id);
+    expect(await wallet()).toBe(1730);
+
+    vi.spyOn(devOutbox, 'add').mockImplementationOnce(() => {
+      throw new SendError(true);
+    });
+    expect(await consume()).toBe(1);
+    expect(await consume()).toBe(0);
+    expect(sentTo()).toHaveLength(3);
+    expect(await latest()).toMatchObject({ status: 'COMPLETED', progress: { sent: 3, skipped: 0 } });
+    expect((await create()).body.code).toBe('NO_AUDIENCE');
+  });
+
+  it('records delivery once and refunds a failed message once', async () => {
+    const ids = (
+      await client.query<{ id: string }>(`select meta_message_id as id from campaign_recipients where status = 'SENT'`)
+    ).rows.map((row) => row.id);
+    expect(await meta({}, 'forged')).toBe(401);
+    await meta({ statuses: [{ id: ids[0], status: 'delivered' }] });
+    await meta({ statuses: [{ id: ids[1], status: 'failed', errors: [{ code: 131_026 }] }] });
+    await meta({ statuses: [{ id: ids[1], status: 'failed' }] });
+    await meta({ statuses: [{ id: ids[0], status: 'failed' }] });
+    expect(await latest()).toMatchObject({ progress: { sent: 1, delivered: 1, failed: 1 } });
+    expect(await wallet()).toBe(1820);
+  });
+
+  it('honours STOP sent after the campaign was made', async () => {
+    await rest();
+    await create();
+    expect(await meta({ messages: [{ from: `91${phones[0] ?? ''}`, type: 'text', text: { body: ' Stop Promotions ' } }] })).toBe(200);
+    await consume();
+    expect(await latest()).toMatchObject({ recipientCount: 3, progress: { sent: 2, skipped: 1 } });
+    expect(await wallet()).toBe(1820 - 180);
+  });
+
+  it('reaches a player once when two campaigns race for them', async () => {
+    await rest();
+    const before = sentTo().length;
+    await create();
+    await create();
+    const groups = queued.splice(0);
+    await Promise.all(
+      groups.map(async (group) => {
+        await consumeCampaigns(deps, env, {
+          queue: 'phirse-campaigns',
+          messages: [{ body: group, attempts: 1, ack: () => undefined, retry: () => undefined }],
+        } as unknown as MessageBatch<CampaignMessage>);
+      }),
+    );
+    expect(sentTo().length - before).toBe(2);
+    expect(await wallet()).toBe(1640 - 180);
+  });
+
+  it('refunds what was interrupted or given up, and queues again what was never queued', async () => {
+    await rest();
+    await create();
+    const [group] = queued.splice(0);
+    const [first] = group?.recipientIds ?? [];
+    await client.query(`update campaign_recipients set claimed_at = now() - interval '11 minutes' where id = $1`, [first]);
+    await client.query(`update campaign_recipients set updated_at = now() - interval '2 hours' where id <> $1 and status = 'QUEUED'`, [first]);
+    await sweepCampaigns(deps, env);
+    expect(queued.flatMap((m) => m.recipientIds)).toHaveLength(1);
+    expect(await wallet()).toBe(1460 - 180 + 90);
+    await consume(DEAD_LETTER_QUEUE);
+    expect(await wallet()).toBe(1460);
+    expect(await latest()).toMatchObject({ status: 'COMPLETED', progress: { failed: 2 } });
+  });
+
+  it('needs Pro for a network offer, counts a player once and waits for approval', async () => {
+    await rest();
+    expect((await create(undefined, 10_000, 'NETWORK_ALL')).body.code).toBe('PRO_PLAN_REQUIRED');
+    await client.query(`update tenants set plan_tier = 'PRO' where slug = 'offer-cafe'`);
+    await client.query(
+      `insert into tenant_players (tenant_id, player_id, consent_network_marketing)
+       select t.id, tp.player_id, true from tenant_players tp, tenants t
+       where t.slug = 'money-cafe' and tp.tenant_id = (select id from tenants where slug = 'offer-cafe')
+       on conflict do nothing`,
+    );
+    await client.query(`update tenant_players set consent_network_marketing = true
+                        where tenant_id = (select id from tenants where slug = 'offer-cafe')`);
+    const estimate = await send('POST', '/v1/owner/campaigns/estimate', { scope: 'NETWORK_ALL', segment: 'ALL' }, owner);
+    // Three players, each with two rows; one of them said STOP.
+    expect(estimate.body.recipientCount).toBe(2);
+    expect((await create(undefined, 10_000, 'NETWORK_ALL')).status).toBe(201);
+    expect(queued).toHaveLength(0);
+    expect(await latest()).toMatchObject({ status: 'PENDING_APPROVAL' });
+    expect(await wallet()).toBe(1280);
+  });
+
+  it('keeps the copy helper off until Super-Admin switches it on, and refuses unsafe drafts', async () => {
+    const ask = () => send('POST', '/v1/owner/campaigns/improve-copy', { draft: 'free biscuit with chai', language: 'en' }, owner);
+    expect((await list()).canImproveCopy).toBe(false);
+    expect((await ask()).body.code).toBe('AI_UNAVAILABLE');
+    await client.query('update platform_config set sarvam_enabled = true');
+    expect((await list()).canImproveCopy).toBe(true);
+    expect((await ask()).body.drafts).toHaveLength(3);
+
+    const drafts = (first: string) => ({
+      drafts: ['Warm Local', 'Direct Offer', 'Hinglish Friendly'].map((style, i) => ({
+        style,
+        text: i === 0 ? first : 'Chai and biscuit this evening.',
+      })),
+    });
+    expect(cleanDrafts(drafts('<b>Visit</b> https://evil.example today for chai')).drafts[0]?.text).toBe('Visit today for chai');
+    expect(() => cleanDrafts(drafts('Guaranteed lottery with every cup'))).toThrow(/copy helper/);
+  });
+
+  it('answers the address check only with the right string', async () => {
+    const check = (token: string) =>
+      app.request(`/v1/webhooks/meta-whatsapp?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=42`, {}, env);
+    expect(await (await check('verify-me')).text()).toBe('42');
+    expect((await check('wrong')).status).toBe(401);
   });
 });

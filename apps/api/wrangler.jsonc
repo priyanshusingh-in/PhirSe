@@ -5,6 +5,21 @@
   "compatibility_flags": ["nodejs_compat"],
   "durable_objects": { "bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiter" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiter"] }],
+  "queues": {
+    "producers": [{ "binding": "CAMPAIGN_QUEUE", "queue": "phirse-campaigns" }],
+    "consumers": [
+      {
+        "queue": "phirse-campaigns",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_retries": 5,
+        "max_concurrency": 2,
+        "dead_letter_queue": "phirse-campaigns-dlq"
+      },
+      { "queue": "phirse-campaigns-dlq", "max_batch_size": 1, "max_batch_timeout": 1 }
+    ]
+  },
+  "triggers": { "crons": ["17 * * * *"] },
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",

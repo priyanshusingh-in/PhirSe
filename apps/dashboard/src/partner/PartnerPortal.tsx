@@ -10,6 +10,7 @@ import { Billing } from './Billing';
 import { ForgotPassword, Login, Register, ResetPassword, VerifyEmail } from './AuthPages';
 import { CafeGames } from './CafeGames';
 import { CafeSettings } from './CafeSettings';
+import { Offers } from './Offers';
 import { Poster } from './Poster';
 import { Redeem } from './Redeem';
 
@@ -78,6 +79,7 @@ export function PartnerPortal() {
         <NavLink className={navLinkClass} to="/games">Games</NavLink>
         <NavLink className={navLinkClass} to="/redeem">Redeem</NavLink>
         <NavLink className={navLinkClass} to="/poster">QR and posters</NavLink>
+        <NavLink className={navLinkClass} to="/offers">Offers</NavLink>
         <NavLink className={navLinkClass} to="/analytics">Analytics</NavLink>
         <NavLink className={navLinkClass} to="/billing">Billing</NavLink>
         <button className={`ml-auto ${secondaryButtonClass}`} onClick={signOut} type="button">Sign out</button>
@@ -95,6 +97,7 @@ export function PartnerPortal() {
         <Route element={<CafeGames />} path="games" />
         <Route element={<Redeem />} path="redeem" />
         <Route element={<Poster />} path="poster" />
+        <Route element={<Offers />} path="offers" />
         <Route element={<Analytics />} path="analytics" />
         <Route element={<Billing />} path="billing" />
         <Route element={<Navigate replace to="/" />} path="*" />

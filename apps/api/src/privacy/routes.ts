@@ -5,7 +5,7 @@ import {
   optOutRequestSchema,
   type PrivacyContact,
 } from '@phirse/shared';
-import { and, eq, isNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { optOutPlayerId, phoneHmac } from '../crypto';
 import type { Conn } from '../db/client';
@@ -22,6 +22,7 @@ import { AppError } from '../errors';
 import { body, clientIp, limit, requestTrace } from '../http';
 import { PHONE_LIMITS, checkOtp, sendOtp } from '../play/otp';
 import { createProviders } from '../providers';
+import { stopAllOffers } from './opt-out';
 
 const IP_LIMIT = { limit: 10, windowSeconds: 900 };
 const VERIFY_LIMIT = { limit: 30, windowSeconds: 900 };
@@ -85,20 +86,7 @@ export function privacyRoutes(deps: AppDeps) {
     const playerId = await optOutPlayerId(c.env.PHONE_HMAC_PEPPER, token);
     if (playerId === null) throw new AppError('LINK_INVALID', 'This link is not valid');
     const trace = await requestTrace(c, c.env.PHONE_HMAC_PEPPER);
-    await deps.openDb(c.env)((db) =>
-      db.transaction(async (tx) => {
-        const [changed] = await tx
-          .update(players)
-          .set({ globalOptOut: true })
-          .where(and(eq(players.id, playerId), eq(players.globalOptOut, false), isNull(players.erasedAt)))
-          .returning({ id: players.id });
-        // A second tap changes nothing and logs nothing.
-        if (!changed) return;
-        await tx
-          .insert(consentAuditLogs)
-          .values({ playerId, action: 'OPT_OUT', scope: 'ALL', consentTextVersion: CONSENT_VERSION, ...trace });
-      }),
-    );
+    await deps.openDb(c.env)((db) => stopAllOffers(db, playerId, trace));
     return c.json({ ok: true });
   });
 

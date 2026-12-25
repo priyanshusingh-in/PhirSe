@@ -1,5 +1,15 @@
 // Interfaces for everything the API buys or calls outside (spec 10). Features depend on these, never on a vendor.
 
+/** A send that did not happen. `retryable` when Meta asked us to try again (429 or 5xx). */
+export class SendError extends Error {
+  readonly retryable: boolean;
+
+  constructor(retryable: boolean) {
+    super('send failed');
+    this.retryable = retryable;
+  }
+}
+
 export interface WhatsAppProvider {
   /** Send the 4-digit code with the AUTHENTICATION template. */
   sendOtp(phone: string, code: string): Promise<{ messageId: string }>;

@@ -1,3 +1,4 @@
+import type { CampaignMessage } from './campaigns/queue';
 import type { OpenDb } from './db/client';
 import type { RateLimiter } from './rate-limit/durable';
 import type { Rule, Verdict } from './rate-limit/hit-log';
@@ -6,6 +7,9 @@ import type { Rule, Verdict } from './rate-limit/hit-log';
 export interface Env {
   HYPERDRIVE: Hyperdrive;
   RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
+  CAMPAIGN_QUEUE: Queue<CampaignMessage>;
+  /** The string typed into Meta's webhook setup, echoed back when Meta checks the address. */
+  META_VERIFY_TOKEN?: string;
   /** "true" swaps every provider for a mock and turns on `/v1/dev/outbox`. Never set in production. */
   DEV_MOCK_MODE?: string;
   PASSWORD_PEPPER: string;
