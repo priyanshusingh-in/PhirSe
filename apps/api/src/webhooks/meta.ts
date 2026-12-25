@@ -19,8 +19,23 @@ interface Change {
   value?: {
     statuses?: { id?: string; status?: string; errors?: { code?: number }[] }[];
     messages?: { from?: string; type?: string; text?: { body?: string }; button?: { text?: string } }[];
+    user_preferences?: { wa_id?: string; category?: string; value?: string }[];
     event?: string;
   } & Record<string, unknown>;
+}
+
+/**
+ * Notices about PhirSe's own WhatsApp account, and the only parts of them that are kept. Other fields can carry a
+ * customer's number, so a payload is never stored whole.
+ */
+const ALERT_FIELDS = ['account_alerts', 'account_update', 'phone_number_quality_update', 'message_template_status_update'];
+const ALERT_DETAILS = ['message_template_name', 'current_limit', 'reason'];
+
+function alertFor(field: string, value: NonNullable<Change['value']>) {
+  const info = value.alert_info as { alert_type?: unknown } | undefined;
+  const event = value.event ?? info?.alert_type;
+  const kept = ALERT_DETAILS.map((key) => value[key]).filter((item) => typeof item === 'string');
+  return { field, event: typeof event === 'string' ? event : 'notice', detail: kept.join(' ').slice(0, 300) };
 }
 
 /** Meta signs the raw body with the app secret: `X-Hub-Signature-256: sha256=<hex>`. */
@@ -82,13 +97,14 @@ export async function handleMetaWebhook(db: Db, env: Env, rawBody: string, signa
       const text = message.text?.body ?? message.button?.text ?? '';
       if (message.from && STOP.test(text)) await stop(db, env, message.from);
     }
-    // Every other subscribed field is an account, quality or template notice.
-    if (change.field && change.field !== 'messages') {
-      await db.insert(metaAlerts).values({
-        field: change.field,
-        event: typeof value.event === 'string' ? value.event : 'notice',
-        detail: JSON.stringify(value).slice(0, 300),
-      });
+    // WhatsApp's own "stop marketing messages" choice arrives separately from a typed STOP.
+    for (const choice of value.user_preferences ?? []) {
+      if (choice.wa_id && choice.category === 'marketing_messages' && choice.value === 'stop') {
+        await stop(db, env, choice.wa_id);
+      }
+    }
+    if (change.field && ALERT_FIELDS.includes(change.field)) {
+      await db.insert(metaAlerts).values(alertFor(change.field, value));
     }
   }
 }
