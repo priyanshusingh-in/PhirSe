@@ -12,7 +12,7 @@ Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackath
 
 A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Customers sign in with Google. Cafes manage rewards and email offers without ever seeing customer email addresses.
 
-Status: the customer, cafe owner and Super-Admin flows work end to end with mock email, sign-in and payment services. Not yet deployed. See [docs/PROGRESS.md](docs/PROGRESS.md).
+Status: **work in progress.** Much is built and runs locally with mock email, sign-in and payment services; the UI is not final and nothing is deployed yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Layout
 
