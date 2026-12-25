@@ -31,6 +31,11 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 
 Open after this batch: PLY-10, PLY-12 and DSH-7 are built without art and wait for DES-5 to DES-7 (no install prompt without icons). INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25. Known limits: an unpaid coupon order keeps its use; an attacker can use up the 20 owner emails a day; many accounts can lock a cafe's staff-PIN redemption for a day (code redemption still works); registration reveals whether an email is taken.
 
+Known issues to fix later (logged 2026-12-25):
+- Password reset mail: the shared budget is 5 a day and anonymous, so several networks plus two or more known owner emails can use it up. Fallback: Super-Admin changes the owner email, which sends a reset link outside the budget. A real fix needs a bigger mail quota or a bot check.
+- CI no longer runs the browser smoke on `release/dev` pushes. Run the CI workflow by hand before a dev deploy.
+- One billing request returned 500 once in a full-stack run; not seen again, cause unknown.
+
 ## 0. Foundation
 
 | St | ID | Task | Area | Needs | Spec |
