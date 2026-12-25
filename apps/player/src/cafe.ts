@@ -66,7 +66,7 @@ export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
     } else if (cafe.visitor === 'NEEDS_CONSENT') {
       askConsent(root, cafe, header, reload);
     } else {
-      const high = cafe.highScoreToday === null ? null : el('p', { textContent: `Today's best score: ${String(cafe.highScoreToday)}` });
+      const high = cafe.highScoreToday === null ? null : el('p', { className: 'pill', textContent: `Today's best score: ${String(cafe.highScoreToday)}` });
       const cards = playable.map((game) =>
         el(
           'section',

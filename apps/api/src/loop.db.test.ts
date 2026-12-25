@@ -2,6 +2,7 @@
 import {
   CONSENT_VERSION,
   adminTenantsResponseSchema,
+  analyticsSchema,
   complianceLogsResponseSchema,
   complianceSummarySchema,
   cupsFor,
@@ -519,5 +520,30 @@ describe('Super-Admin oversight', () => {
     expect(ended.body.overrideUntil).toBeNull();
     const summary = complianceSummarySchema.parse((await send('GET', '/v1/admin/compliance/summary', undefined, admin)).body);
     expect(summary.erased).toBeGreaterThan(0);
+  });
+});
+
+describe('analytics', () => {
+  it('counts one cafe only, and reaches only players who agreed and are outside both pauses', async () => {
+    const owner = await newCafe('count-cafe');
+    await send('POST', '/v1/owner/auth/verify-email', { token: emailToken() });
+    await send('PATCH', '/v1/owner/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free chai' }, owner);
+    await send('GET', '/v1/play/tenants/count-cafe');
+    const player = await signInPlayer('count-cafe', '9000000020');
+    await playRound(player, 'count-cafe');
+
+    const counts = async () =>
+      analyticsSchema.parse((await send('GET', '/v1/owner/analytics?days=1', undefined, owner)).body);
+    expect(await counts()).toEqual({
+      days: 1,
+      funnel: { scans: 1, otpSent: 1, verified: 1, played: 1, wins: 1, redeemed: 0 },
+      audience: { all: 1, winners: 1, nonWinners: 0, eligibleNow: 1 },
+    });
+    await client.query(
+      `update tenant_players set last_blasted_by_tenant_at = now() - interval '13 days'
+       where tenant_id = (select id from tenants where slug = 'count-cafe')`,
+    );
+    expect((await counts()).audience).toMatchObject({ all: 1, eligibleNow: 0 });
+    expect((await send('GET', '/v1/owner/analytics?days=2', undefined, owner)).status).toBe(400);
   });
 });

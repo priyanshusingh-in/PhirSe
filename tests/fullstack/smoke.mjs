@@ -203,6 +203,9 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   await page.getByRole('button', { name: 'Redeem', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Hand over: Free chai' }).waitFor();
 
+  await page.getByRole('link', { name: 'Analytics' }).click();
+  await page.getByRole('region', { name: 'Funnel' }).getByText('Rewards redeemed').waitFor();
+
   await page.goto(`${playerOrigin}/smoke-cafe`);
   await heading('Ready to play?');
 

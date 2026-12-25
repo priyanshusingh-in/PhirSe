@@ -90,6 +90,7 @@ The customer loop, API-12 to API-19, DSH-3, DSH-4, DSH-6 and PLY-3 to PLY-9 (202
 The cafe directory batch, API-34, API-36, PLY-14, PLY-15 and DSH-5 (2026-12-25): public list with search and city filter, login, logout, consent at a new cafe, QR code and A3, A4 and A6 posters. Checked by `loop.db.test.ts` and `pnpm test:fullstack:headless`. Limits:
 
 - No cafe photos yet (API-35, needs R2), so DSH-11 is partly done: city, area, address and the hide switch work.
+- API-25, DSH-9, API-20 and PLY-11 (done): counts for today, 7 or 30 days, never a person. Returning players play without a new code, so the funnel need not fall at each step.
 - API-31, API-33, ADM-6 and ADM-8 (done): cafe list with suspend and activate, consent and admin logs with players shown only as a short tag, code limits with a timed override. WhatsApp alerts stay empty until the Meta webhook (API-30).
 - A cafe is listed only after its email is confirmed. The spec does not ask for this; it keeps made-up cafes off the list.
 - The list is cached for 60 seconds through the Cache API, which works only on a custom domain. That has not been seen running.
@@ -224,8 +225,8 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [ ] | PLY-10 | Story share card via Web Share | player | PLY-9, DES-6 | 8.4 |
-| [ ] | API-20 | Anonymous daily cafe high score | api | API-17 | 8.4 |
-| [ ] | PLY-11 | High score pill | player | PLY-3, API-20 | 8.4 |
+| [x] | API-20 | Anonymous daily cafe high score | api | API-17 | 8.4 |
+| [x] | PLY-11 | High score pill | player | PLY-3, API-20 | 8.4 |
 | [ ] | PLY-12 | Manifest and service worker | player | PLY-1, DES-7 | 4 |
 | [ ] | DSH-7 | Dashboard PWA manifest | dashboard | DSH-1, DES-7 | 4 |
 
@@ -249,8 +250,8 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-25 | Anonymous funnel and reachable audience counts, zero PII | api | API-16, API-19, Q14 | 8.3, 9.3 |
-| [ ] | DSH-9 | Analytics page | dashboard | DSH-3, API-25 | 8.3 |
+| [x] | API-25 | Anonymous funnel and reachable audience counts, zero PII | api | API-16, API-19, Q14 | 8.3, 9.3 |
+| [x] | DSH-9 | Analytics page | dashboard | DSH-3, API-25 | 8.3 |
 
 ### F12. Campaigns and WhatsApp blasts
 

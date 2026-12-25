@@ -2,6 +2,7 @@ import {
   DEFAULT_DAILY_REWARD_LIMIT,
   DEFAULT_WINS_PER_PLAYER,
   GAME_RULES,
+  analyticsQuerySchema,
   forgotPasswordRequestSchema,
   ownerCafePatchSchema,
   ownerGamePatchSchema,
@@ -18,6 +19,7 @@ import {
 } from '@phirse/shared';
 import { and, count, eq, gt, gte, isNull, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { analytics } from '../analytics';
 import { billingSummary, createPaymentOrder } from '../billing';
 import { branding, planState, type Tenant } from '../cafe';
 import { sha256Hex, staffPinHash } from '../crypto';
@@ -234,6 +236,12 @@ export function ownerRoutes(deps: AppDeps) {
       }),
     );
     return c.json({ ok: true });
+  });
+
+  app.get('/analytics', owner, async (c) => {
+    const query = analyticsQuerySchema.safeParse(c.req.query());
+    if (!query.success) throw new AppError('VALIDATION_ERROR', 'Choose 1, 7 or 30 days');
+    return c.json(await deps.openDb(c.env)((db) => analytics(db, c.get('tenant').id, query.data.days, new Date())));
   });
 
   app.get('/billing', owner, async (c) =>
