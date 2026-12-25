@@ -41,16 +41,20 @@ DES-2 and DES-3: [DESIGN.md](../DESIGN.md) and [styleguide.html](styleguide.html
 
 ## 2. Shared contracts
 
-SHR-1 and SHR-2: `packages/shared` ships TypeScript source (no build step). Apps depend on it as `link:../../packages/shared`, because pnpm copies a `file:` dependency and later changes would not reach the app until a reinstall (tested 2026-12-06). Error codes hold only what is used so far (`PLATFORM_NOT_LIVE`, `VALIDATION_ERROR`, `NOT_FOUND`, `INTERNAL_ERROR`); add a code in the task that needs it (for example `PIN_LOCKED` in API-19). The status contract carries both Coming Soon texts, as Q8 requires.
+SHR-1 and SHR-2: `packages/shared` ships TypeScript source (no build step). Apps depend on it as `link:../../packages/shared`, because pnpm copies a `file:` dependency and later changes would not reach the app until a reinstall (tested 2026-12-06). The error codes were later written ahead with the other contracts (see below). The status contract carries both Coming Soon texts, as Q8 requires.
+
+SHR-3 to SHR-6 (2026-12-25): state unions, request and response schemas, error codes, Perfect Pour rules, `GameModule`, consent and privacy texts and campaign templates, written before the routes and screens that use them. An API or screen task may change a schema it finds wrong. The player union holds only the screens that exist; PLY-3 onwards adds states. Choices to confirm, where the spec gives no number or wording: Perfect Pour win scores 70 (easy), 80 (normal) and 88 (hard), not yet tried by a person; OTP daily breaker defaults of 5,000 for the platform and 500 per cafe; 50 rewards a day per game by default; wallet top-ups of 100 to 1,00,000 rupees; a `SOLD_OUT` result when the day's rewards run out during a round. The Hindi consent, privacy and campaign texts need a Hindi-speaking reviewer, and the two campaign templates must be registered with Meta word for word.
+
+Migration `0004_features.sql` (2026-12-25) adds owner and player sessions, payment orders, Meta alerts, the Grievance Officer and OTP limit columns, indexes and a CHECK on redeemed vouchers. It has run only against throwaway test databases. The Grievance Officer name and email can be stored through the admin config API but stay empty until the owner supplies them; the dashboard has no field for them yet.
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [x] | SHR-1 | Package scaffold, strict TypeScript, lint | shared | | 4 |
 | [x] | SHR-2 | Error codes and platform status contract | shared | SHR-1 | 8.1 |
-| [ ] | SHR-3 | State machine unions (player, voucher, session, campaign) | shared | SHR-1 | 2.1 |
-| [ ] | SHR-4 | Zod request and response schemas | shared | SHR-1 | 9.3 |
-| [ ] | SHR-5 | `GameModule` interface and game config schemas | shared | SHR-1 | 4, 8.4 |
-| [ ] | SHR-6 | DPDP consent texts, English and Hindi, versioned | shared | SHR-1 | 5.1 |
+| [x] | SHR-3 | State machine unions (player, voucher, session, campaign) | shared | SHR-1 | 2.1 |
+| [x] | SHR-4 | Zod request and response schemas | shared | SHR-1 | 9.3 |
+| [x] | SHR-5 | `GameModule` interface and game config schemas | shared | SHR-1 | 4, 8.4 |
+| [x] | SHR-6 | DPDP consent texts, English and Hindi, versioned | shared | SHR-1 | 5.1 |
 
 ## 3. Platform infrastructure
 
@@ -85,7 +89,7 @@ ADM-4 (task A-013, written 2026-12-14): the AI and integrations tab: six write-o
 
 API-11 (task A-014, written 2026-12-14): `GET/POST/PATCH /v1/admin/games`. A new game starts inactive (it must not be offered before its module exists in the player app); only a change to the default configuration raises `version`; the id never changes; there is no delete. The configuration JSON is kept out of the audit log.
 
-ADM-5 (task A-015, written 2026-12-14): the Game catalog tab at `/admin/games`: one editable panel per game (name, description, default configuration as JSON text, on or off switch with a confirmation), a register form, version shown. Only changed fields are sent.
+ADM-5 (task A-015, written 2026-12-14): the Game catalog tab at `/admin/games`: one editable panel per game (name, description, default configuration as JSON text, on or off switch with a confirmation), a register form, version shown. Only changed fields are sent. Accepted 2026-12-25: the master took the task over after the first attempt re-read the list without end. Its plan's manual checks at 360 and 1280 px, with the API stopped, after deleting the session row and of the audit rows in `psql` were not run; component tests and one real-browser smoke run cover the flow.
 
 API-9 (task A-007, written 2026-12-13): five Super-Admin routes: config get and patch (Coming Soon text, support email, live switch), pricing get and post, overview. Pricing is versioned (new row per save, newest is current); the switch to live is refused with 409 `PRICING_NOT_CONFIGURED` until a pricing row exists; every change is audited. The overview counts (tenants by status, players, completed sessions, vouchers, OTPs verified in 30 days) are the master's choice. Sarvam settings and secrets wait for API-10.
 
@@ -99,7 +103,7 @@ API-4: `apps/api/src/crypto.ts` (Web Crypto, so it runs in Workers and Node). Th
 
 API-7: the gate covers `/v1/play/*` and `/v1/owner/*`, fails closed when no config row exists, and leaves `/health`, `/v1/platform/status`, `/v1/admin/*` and `/v1/privacy/*` open. The Hyperdrive binding in `wrangler.jsonc` is added in INF-1 (it needs the Hyperdrive id); until then only routes that need no database work in `wrangler dev`.
 
-QA-1 (partly done): `tests/fullstack/with-db.mjs` starts the throwaway Postgres, runs a command with `DATABASE_URL`, and always removes the container (`pnpm test:db` in `apps/api`). The full-stack orchestrator (API, frontends, Playwright) is still to do.
+QA-1: `tests/fullstack/with-db.mjs` starts the throwaway Postgres, runs a command with `DATABASE_URL`, and always removes the container (`pnpm test:db` in `apps/api`). `pnpm test:fullstack:headless` (`stack.mjs`, 2026-12-25) adds migrate, seed, a Super-Admin, the built player and dashboard, the API under `wrangler dev` and a short smoke check in the installed Edge. A failure saves a screenshot and prints page errors only; DOM snapshots and network traces (spec 10.1) come with the wider suites in QA-3.
 
 Local development (task A-001, no tracker ID): `pnpm dev:db:up`, `dev:db:migrate` and `dev:db:seed` in `apps/api` run a persistent Postgres on port 54329; `pnpm dev` reaches it through a local Hyperdrive connection string. The Hyperdrive `id` in `wrangler.jsonc` is a placeholder (Wrangler requires one) until INF-1.
 
@@ -114,11 +118,11 @@ API-1: Hono app with `/health`, a structured 404 and one error handler (`AppErro
 | [x] | API-5 | Provider interfaces and mocks (WhatsApp, Razorpay, Turnstile, Sarvam), dev outbox | api | API-1 | 10 |
 | [x] | API-6 | Rate limiter (Durable Object counters) | api | API-1, Q4 | 5.4 |
 | [x] | SPK-1 | Spike: measure password hashing CPU time on a free Worker | api (throwaway) | Cloudflare login | 5.2 |
-| [~] | QA-1 | `docker-compose.test.yml` and orchestrator with guaranteed teardown | tests | API-2 | 10.1 |
+| [x] | QA-1 | `docker-compose.test.yml` and orchestrator with guaranteed teardown | tests | API-2 | 10.1 |
 
 ### F2. Launch Gate and Coming Soon
 
-PLY-1, PLY-2 (task A-003): `apps/player` is Vite, TypeScript and plain DOM. It asks `/v1/platform/status` first and shows one of four screens (`loading`, `coming-soon`, `live`, `unavailable`); the shipped size is 53 KB against the 150 KB budget, checked by `pnpm check:budget`. In dev, Vite proxies `/v1` to the API on port 8787; cross-origin access for the deployed domains (CORS) is still to do with INF-5. The privacy link is left out until PLY-13. The state union in `apps/player/src/state.ts` is temporary until SHR-3.
+PLY-1, PLY-2 (task A-003): `apps/player` is Vite, TypeScript and plain DOM. It asks `/v1/platform/status` first and shows one of four screens (`loading`, `coming-soon`, `live`, `unavailable`); the shipped size is 53 KB against the 150 KB budget, checked by `pnpm check:budget`. In dev, Vite proxies `/v1` to the API on port 8787; cross-origin access for the deployed domains (CORS) is still to do with INF-5. The privacy link is left out until PLY-13. The state union comes from `packages/shared` (SHR-3).
 
 DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and React Router. `/admin/*` is the Super-Admin area and never calls the gate; every other path is the partner area and shows Coming Soon while not live. The two areas cannot import each other (lint rule), and the `@theme` colour lock is tested. Choosing the area by hostname (`admin.phirse.in`) waits for INF-5.
 
@@ -142,7 +146,7 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 | [x] | ADM-2 | Tab: Launch Gate and Overview | dashboard | ADM-1, API-9 | 8.2 |
 | [x] | ADM-3 | Tab: Pricing and Plans | dashboard | ADM-1, API-9 | 8.2 |
 | [x] | ADM-4 | Tab: AI and Integrations | dashboard | ADM-1, API-10 | 8.2 |
-| [ ] | ADM-5 | Tab: Game Catalog | dashboard | ADM-1, API-11 | 8.2 |
+| [x] | ADM-5 | Tab: Game Catalog | dashboard | ADM-1, API-11 | 8.2 |
 
 ### F4. Partner onboarding and game setup
 

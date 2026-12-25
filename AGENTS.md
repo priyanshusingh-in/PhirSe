@@ -4,15 +4,15 @@ Cafe loyalty game platform: player PWA, partner/admin dashboard, one Cloudflare 
 
 ## Repository shape
 
-- No root `package.json`, pnpm workspace or Turborepo. Each scaffolded project is independent: run `pnpm install` and every script from inside its own directory (`apps/api`, `packages/shared`).
+- No root `package.json`, pnpm workspace or Turborepo. Each scaffolded project is independent: run `pnpm install` and every script from inside its own directory (`apps/api`, `apps/player`, `apps/dashboard`, `packages/shared`, `tests/fullstack`).
 - `apps/api` — Hono on Cloudflare Workers with Drizzle ORM and `pg`. Entrypoint `src/index.ts`; `createApp({ openDb })` in `src/app.ts` takes injected DB access, so unit tests pass fakes and call `app.request(...)` without a server. Keep DB access flowing through `openDb`.
 - `packages/shared` — TypeScript source only, no build step, exported from `src/index.ts`. Zod contracts, error codes and shared types live here. It must never import from an app.
-- `apps/player` and `apps/dashboard` contain only a README and planned stack, not scaffolding. `tests/fullstack` has the throwaway-Postgres harness, but not the API/frontend/Playwright orchestration yet. Do not invent configs; follow their README and the spec sections when starting.
+- `apps/player` is Vite, TypeScript and plain DOM; `apps/dashboard` is React, react-router and Tailwind v4. `tests/fullstack` has the throwaway-Postgres harness and `pnpm test:fullstack:headless`, which runs the built apps against the local API.
 - Apps never import each other. Shared is consumed as `"link:../../packages/shared"` (symlink, immediate edits). Never change it to `file:` (pnpm copies it and changes go stale); after install verify `node_modules/@phirse/shared` is a symlink.
 
 ## Commands
 
-Run inside `apps/api` or `packages/shared`:
+Run inside `apps/api`, `apps/player`, `apps/dashboard` or `packages/shared` (`test:db` and the API notes are for `apps/api`):
 
 - `pnpm install`
 - `pnpm typecheck`
