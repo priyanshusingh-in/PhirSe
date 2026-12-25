@@ -8,7 +8,7 @@ import {
   type DirectoryResponse,
 } from '@phirse/shared';
 import { button, el, messageOf, show } from './dom';
-import { call } from './request';
+import { API_BASE, call } from './request';
 
 const TYPING_PAUSE_MS = 300;
 
@@ -53,6 +53,7 @@ export function openDirectory(root: HTMLElement): void {
       'article',
       { className: 'card' },
       name,
+      cafe.imagePath === null ? null : el('img', { className: 'cafe-photo', src: `${API_BASE}${cafe.imagePath}`, alt: '', loading: 'lazy' }),
       el('p', { textContent: address }),
       el('p', {}, el('a', { href: map, target: '_blank', rel: 'noopener', textContent: 'Open map' })),
       cafe.rewardTitle === null ? null : el('p', { textContent: `Win: ${cafe.rewardTitle}` }),

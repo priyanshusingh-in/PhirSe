@@ -20,6 +20,7 @@ import type { Conn } from '../db/client';
 import { consentAuditLogs, games, players, tenantDailyScans, tenantGames, tenantPlayers, tenants, vouchers } from '../db/schema';
 import type { AppDeps, Env } from '../env';
 import { AppError } from '../errors';
+import { imagePath } from '../images';
 import { body, clientIp, limit, requestTrace } from '../http';
 import { createProviders } from '../providers';
 import { indiaDay, startOfIndiaDay } from '../time';
@@ -182,7 +183,7 @@ export function playRoutes(deps: AppDeps) {
         slug: cafe.slug,
         name: cafe.name,
         ...branding(cafe),
-        imagePath: null,
+        imagePath: imagePath(cafe.imageKey),
         isOpen: canServe(cafe, now) && offered.length > 0,
         games: offered,
         highScoreToday: await highScoreToday(db, cafe.id, now),

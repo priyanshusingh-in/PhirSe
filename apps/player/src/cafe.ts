@@ -10,7 +10,7 @@ import {
   type RoundResult,
 } from '@phirse/shared';
 import { button, el, messageOf, show } from './dom';
-import { ApiError, call } from './request';
+import { API_BASE, ApiError, call } from './request';
 import { askConsent, signIn } from './signin';
 import { isMuted, setMuted } from './sound';
 
@@ -43,6 +43,9 @@ export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
     const bar = el('header', { className: 'top-bar cafe-bar' }, el('span', { className: 'cafe-name', textContent: cafe.name }));
     bar.style.background = cafe.accent;
     bar.style.color = textOnAccent(cafe.accent);
+    if (cafe.imagePath !== null) {
+      bar.prepend(el('img', { className: 'cafe-logo', src: `${API_BASE}${cafe.imagePath}`, alt: '' }));
+    }
     return bar;
   };
   const reload = () => void openCafe(root, slug);

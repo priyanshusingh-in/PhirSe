@@ -1,6 +1,7 @@
 import {
   DEFAULT_DAILY_REWARD_LIMIT,
   DEFAULT_WINS_PER_PLAYER,
+  CAFE_IMAGE_MAX_BYTES,
   GAME_RULES,
   analyticsQuerySchema,
   forgotPasswordRequestSchema,
@@ -27,6 +28,7 @@ import type { Conn } from '../db/client';
 import { cities, emailTokens, games, ownerSessions, tenantGames, tenants, vouchers } from '../db/schema';
 import type { AppDeps, Env } from '../env';
 import { AppError } from '../errors';
+import { imagePath, imageType, objectKey } from '../images';
 import { body, clientIp, limit, randomToken } from '../http';
 import { hashPassword, verifyPassword } from '../admin/passwords.ts';
 import { createProviders } from '../providers';
@@ -39,6 +41,7 @@ const EMAIL_LIMIT = { limit: 50, windowSeconds: 3600 };
 const IP_LIMIT = { limit: 20, windowSeconds: 900 };
 const CODE_LIMIT = { limit: 60, windowSeconds: 900 };
 const PAY_LIMIT = { limit: 10, windowSeconds: 900 };
+const PHOTO_LIMIT = { limit: 20, windowSeconds: 3600 };
 const VERIFY_HOURS = 24;
 const RESET_MINUTES = 30;
 
@@ -67,7 +70,7 @@ function toCafe(tenant: Tenant): OwnerCafe {
     cityId: tenant.cityId,
     area: tenant.area,
     address: tenant.address,
-    imagePath: null,
+    imagePath: imagePath(tenant.imageKey),
     isListed: tenant.isListed,
   };
 }
@@ -299,6 +302,26 @@ export function ownerRoutes(deps: AppDeps) {
       return toCafe(tenant);
     });
     return c.json(cafe);
+  });
+
+  app.put('/tenant/image', owner, async (c) => {
+    const current = c.get('tenant');
+    await limit(deps, c.env, `photo:${current.id}`, [PHOTO_LIMIT]);
+    // Refused by its declared size before it is read into memory.
+    if (Number(c.req.header('content-length') ?? 0) > CAFE_IMAGE_MAX_BYTES) {
+      throw new AppError('VALIDATION_ERROR', 'The photo is larger than 300 KB');
+    }
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const contentType = imageType(bytes);
+    const key = objectKey(crypto.randomUUID());
+    await c.env.IMAGES.put(key, bytes, { httpMetadata: { contentType } });
+    const tenant = await deps.openDb(c.env)(async (db) => {
+      const [row] = await db.update(tenants).set({ imageKey: key }).where(eq(tenants.id, current.id)).returning();
+      if (!row) throw new AppError('NOT_FOUND', 'Cafe not found');
+      return row;
+    });
+    if (current.imageKey !== null) await c.env.IMAGES.delete(current.imageKey);
+    return c.json(toCafe(tenant));
   });
 
   app.get('/cities', owner, async (c) => {

@@ -3,6 +3,7 @@ import { LANGUAGES, citiesResponseSchema, contrastRatio, ownerCafeSchema, textOn
 
 import { cardClass, errorClass, hintClass, inputClass, labelClass, pageTitleClass, primaryButtonClass, statusClass } from '../shared/ui';
 import { PLAYER_ORIGIN, errorText, ownerRequest, useOwner } from './api';
+import { CafePhoto } from './CafePhoto';
 
 const LANGUAGE_NAMES = { en: 'English', hi: 'हिन्दी', hinglish: 'Hinglish' };
 
@@ -114,6 +115,7 @@ export function CafeSettings() {
         {error !== '' && <p className={errorClass} role="alert">{error}</p>}
         {saved && <p className={statusClass} role="status">Saved.</p>}
       </form>
+      <CafePhoto />
     </div>
   );
 }

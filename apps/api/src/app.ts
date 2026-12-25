@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { handlePaymentWebhook } from './billing';
+import { objectKey } from './images';
 import { campaignRoutes } from './campaigns/routes';
 import { handleMetaWebhook } from './webhooks/meta';
 import { AppError } from './errors';
@@ -29,6 +30,20 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env; Variables: { adm
   });
 
   app.get('/health', (c) => c.json({ ok: true }));
+  // Public, and never changed under one address: a new upload gets a new one.
+  app.get('/v1/images/:id', async (c) => {
+    const id = c.req.param('id');
+    const object = /^[0-9a-f-]{36}$/.test(id) ? await c.env.IMAGES.get(objectKey(id)) : null;
+    if (!object) throw new AppError('NOT_FOUND', 'Photo not found');
+    return new Response(object.body, {
+      headers: {
+        'content-type': object.httpMetadata?.contentType ?? 'application/octet-stream',
+        'cache-control': 'public, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      },
+    });
+  });
+
   app.get('/v1/platform/status', async (c) => c.json(await deps.openDb(c.env)(loadPlatformStatus)));
 
   // Only exists in mock mode; in any other mode it is a plain 404.

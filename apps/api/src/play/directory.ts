@@ -1,6 +1,7 @@
 import { DIRECTORY_PAGE_SIZE, GAME_RULES, type CafeCard, type DirectoryQuery, type DirectoryResponse } from '@phirse/shared';
 import { and, asc, eq, ilike, inArray, isNotNull, ne } from 'drizzle-orm';
 import { branding, canServe } from '../cafe';
+import { imagePath } from '../images';
 import type { Conn } from '../db/client';
 import { cities, games, tenantGames, tenants } from '../db/schema';
 
@@ -52,7 +53,7 @@ export async function directory(db: Conn, query: DirectoryQuery): Promise<Direct
     slug: cafe.slug,
     name: cafe.name,
     accent: branding(cafe).accent,
-    imagePath: null,
+    imagePath: imagePath(cafe.imageKey),
     area: cafe.area || null,
     city,
     address: cafe.address ?? '',

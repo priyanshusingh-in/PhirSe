@@ -20,6 +20,7 @@
     ]
   },
   "triggers": { "crons": ["17 * * * *"] },
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "phirse-images" }],
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",

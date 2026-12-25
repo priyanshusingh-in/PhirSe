@@ -8,6 +8,8 @@ export interface Env {
   HYPERDRIVE: Hyperdrive;
   RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   CAMPAIGN_QUEUE: Queue<CampaignMessage>;
+  /** Cafe photos. */
+  IMAGES: R2Bucket;
   /** The string typed into Meta's webhook setup, echoed back when Meta checks the address. */
   META_VERIFY_TOKEN?: string;
   /** "true" swaps every provider for a mock and turns on `/v1/dev/outbox`. Never set in production. */

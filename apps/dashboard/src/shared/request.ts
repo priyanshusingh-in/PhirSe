@@ -42,9 +42,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions, schem
       headers: {
         accept: 'application/json',
         ...options.headers,
-        ...(payload === undefined ? {} : { 'content-type': 'application/json' }),
+        // A file is sent as it is, with its own type.
+        ...(payload === undefined ? {} : { 'content-type': payload instanceof Blob ? payload.type : 'application/json' }),
       },
-      body: payload === undefined ? null : JSON.stringify(payload),
+      body: payload === undefined ? null : payload instanceof Blob ? payload : JSON.stringify(payload),
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
   } catch {

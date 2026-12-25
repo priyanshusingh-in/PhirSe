@@ -39,6 +39,7 @@ let drop: () => Promise<void>;
 let app: ReturnType<typeof createApp>;
 let deps: AppDeps;
 const queued: CampaignMessage[] = [];
+const photos = new Map<string, { body: Uint8Array; httpMetadata: { contentType: string } }>();
 
 const env = {
   DEV_MOCK_MODE: 'true',
@@ -49,6 +50,14 @@ const env = {
     },
   },
   META_VERIFY_TOKEN: 'verify-me',
+  IMAGES: {
+    put: (key: string, value: Uint8Array, options: { httpMetadata: { contentType: string } }) => {
+      photos.set(key, { body: value, httpMetadata: options.httpMetadata });
+      return Promise.resolve();
+    },
+    get: (key: string) => Promise.resolve(photos.get(key) ?? null),
+    delete: (key: string) => Promise.resolve(void photos.delete(key)),
+  },
   PASSWORD_PEPPER: 'p',
   PHONE_HMAC_PEPPER: 'h',
   OTP_PEPPER: 'o',
@@ -797,5 +806,29 @@ describe('campaign approval', () => {
     expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
     expect(queued.flatMap((m) => m.recipientIds)).toHaveLength(2);
     expect((await queue()).recent.map((c) => c.status)).toEqual(['QUEUED', 'REJECTED']);
+  });
+});
+
+describe('cafe photos', () => {
+  it('stores a real image, serves it, replaces the old one and refuses anything else', async () => {
+    const owner = await newCafe('photo-cafe');
+    const upload = (body: BodyInit, type: string) =>
+      app.request('/v1/owner/tenant/image', { method: 'PUT', headers: { cookie: owner, 'content-type': type }, body }, env);
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+
+    expect((await upload('<svg/>', 'image/jpeg')).status).toBe(400);
+    expect((await upload(new Uint8Array(300 * 1024 + 1), 'image/jpeg')).status).toBe(400);
+    const first = await (await upload(jpeg, 'image/png')).json<{ imagePath: string }>();
+    const served = await app.request(first.imagePath, {}, env);
+    // The type comes from the bytes, not from what the upload claimed.
+    expect(served.headers.get('content-type')).toBe('image/jpeg');
+    expect(served.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(jpeg);
+
+    const second = await (await upload(jpeg, 'image/jpeg')).json<{ imagePath: string }>();
+    expect(second.imagePath).not.toBe(first.imagePath);
+    expect(photos.size).toBe(1);
+    expect((await app.request(first.imagePath, {}, env)).status).toBe(404);
+    expect((await send('GET', '/v1/play/tenants/photo-cafe')).body.imagePath).toBe(second.imagePath);
   });
 });

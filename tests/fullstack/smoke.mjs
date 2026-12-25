@@ -247,6 +247,11 @@ async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin })
   await page.getByRole('button', { name: 'Save cafe' }).click();
   await page.getByRole('status').filter({ hasText: 'Saved.' }).waitFor();
 
+  // Any picture will do: the poster's own icon size is enough to shrink and upload.
+  const picture = await page.screenshot({ clip: { x: 0, y: 0, width: 300, height: 200 } });
+  await page.getByLabel('Choose a photo').setInputFiles({ name: 'cafe.png', mimeType: 'image/png', buffer: picture });
+  await page.getByRole('status').filter({ hasText: 'Photo saved.' }).waitFor();
+
   await page.getByRole('link', { name: 'QR and posters' }).click();
   const saved = async (button) => {
     const download = page.waitForEvent('download');
@@ -289,6 +294,9 @@ async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin })
   await page.getByText('No cafe matches yet.').waitFor();
   await page.getByLabel('Search by cafe name').fill('smoke');
   await page.getByLabel('City').selectOption({ label: 'Pune' });
+  const shown = page.locator('img.cafe-photo');
+  await shown.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => document.querySelector('img.cafe-photo')?.naturalWidth > 0);
   await page.getByRole('link', { name: 'Play here' }).click();
   await heading('Ready to play?');
 
