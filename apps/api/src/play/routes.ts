@@ -15,24 +15,20 @@ import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { cache } from 'hono/cache';
 import { branding, type Tenant } from '../cafe';
-import { encrypt, parseKeyRing, phoneHmac, safeEqual, sha256Hex, staffPinHash } from '../crypto';
+import { encrypt, parseKeyRing, phoneHmac, safeEqual, staffPinHash } from '../crypto';
 import type { Conn } from '../db/client';
 import { consentAuditLogs, games, players, tenantDailyScans, tenantGames, tenantPlayers, tenants, vouchers } from '../db/schema';
 import type { AppDeps, Env } from '../env';
 import { AppError } from '../errors';
-import { body, clientIp, limit } from '../http';
+import { body, clientIp, limit, requestTrace } from '../http';
 import { createProviders } from '../providers';
 import { indiaDay, startOfIndiaDay } from '../time';
-import { checkOtp, sendOtp } from './otp';
+import { PHONE_LIMITS, checkOtp, sendOtp } from './otp';
 import { completeRound, highScoreToday, startRound } from './rounds';
 import { directory } from './directory';
 import { endPlayerSession, findPlayerId, requirePlayer, startPlayerSession } from './session';
 import { ownVoucher, settle, toVoucher } from './vouchers';
 
-const PHONE_LIMITS = [
-  { limit: 3, windowSeconds: 900 },
-  { limit: 5, windowSeconds: 86_400 },
-];
 const IP_LIMIT = { limit: 10, windowSeconds: 900 };
 const VERIFY_LIMIT = { limit: 30, windowSeconds: 900 };
 const START_LIMIT = { limit: 30, windowSeconds: 600 };
@@ -94,8 +90,7 @@ async function recordConsent(c: PlayContext, db: Conn, cafeId: string, playerId:
     .values({ tenantId: cafeId, playerId, ...values })
     .onConflictDoUpdate({ target: [tenantPlayers.tenantId, tenantPlayers.playerId], set: values });
 
-  const ipHash = await sha256Hex(`${c.env.PHONE_HMAC_PEPPER}:${clientIp(c)}`);
-  const userAgent = (c.req.header('User-Agent') ?? '').slice(0, 300);
+  const trace = await requestTrace(c, c.env.PHONE_HMAC_PEPPER);
   const scopes = [
     { scope: `CAFE:${cafeId}`, now: consent.cafeMarketing, was: before?.consentCafeMarketing ?? false },
     { scope: 'NETWORK', now: consent.networkMarketing, was: before?.consentNetworkMarketing ?? false },
@@ -108,8 +103,7 @@ async function recordConsent(c: PlayContext, db: Conn, cafeId: string, playerId:
       action: now ? 'OPT_IN' : 'OPT_OUT',
       scope,
       consentTextVersion: consent.textVersion,
-      ipHash,
-      userAgent,
+      ...trace,
     });
   }
 }

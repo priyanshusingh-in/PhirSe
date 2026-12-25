@@ -29,6 +29,8 @@ interface Fields {
   partnerComingSoonHeadline: string;
   partnerComingSoonSubtext: string;
   supportEmail: string;
+  grievanceName: string;
+  grievanceEmail: string;
 }
 
 function fieldsOf(config: AdminPlatformConfig): Fields {
@@ -38,6 +40,8 @@ function fieldsOf(config: AdminPlatformConfig): Fields {
     partnerComingSoonHeadline: config.partnerComingSoonHeadline,
     partnerComingSoonSubtext: config.partnerComingSoonSubtext,
     supportEmail: config.supportEmail,
+    grievanceName: config.grievanceName,
+    grievanceEmail: config.grievanceEmail,
   };
 }
 
@@ -171,6 +175,35 @@ export function ComingSoonForm({ config, onSaved }: ComingSoonFormProps) {
           onChange={(event) => { setField('supportEmail', event.target.value); }}
           type="email"
           value={fields.supportEmail}
+        />
+
+        <label className={`${labelClass} mt-4`} htmlFor="grievance-name">
+          Grievance officer name (shown on the privacy page)
+        </label>
+        <input
+          aria-describedby={describedBy}
+          aria-invalid={error !== null}
+          autoComplete="off"
+          className={inputClass}
+          id="grievance-name"
+          maxLength={80}
+          onChange={(event) => { setField('grievanceName', event.target.value); }}
+          type="text"
+          value={fields.grievanceName}
+        />
+
+        <label className={`${labelClass} mt-4`} htmlFor="grievance-email">
+          Grievance officer email
+        </label>
+        <input
+          aria-describedby={describedBy}
+          aria-invalid={error !== null}
+          autoComplete="off"
+          className={inputClass}
+          id="grievance-email"
+          onChange={(event) => { setField('grievanceEmail', event.target.value); }}
+          type="email"
+          value={fields.grievanceEmail}
         />
 
         {error !== null && (

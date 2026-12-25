@@ -8,6 +8,16 @@ import { AppError } from '../errors';
 import { createProviders } from '../providers';
 import { indiaDay, startOfIndiaDay } from '../time';
 
+/** Codes one phone may ask for, whoever pays. */
+export const PHONE_LIMITS = [
+  { limit: 3, windowSeconds: 900 },
+  { limit: 5, windowSeconds: 86_400 },
+];
+
+/** A code belongs to one cafe, or to none when it is for the privacy page. */
+const forCafe = (tenantId: string | null) =>
+  tenantId === null ? isNull(otpVerifications.tenantId) : eq(otpVerifications.tenantId, tenantId);
+
 function newCode(): string {
   // Rejection sampling: every 4-digit code is equally likely.
   const value = new Uint32Array(1);
@@ -17,21 +27,24 @@ function newCode(): string {
 }
 
 /** Daily circuit breakers (spec 5.4): too many codes in one day means abuse or a fault. */
-async function checkBreakers(db: Db, tenantId: string, now: Date): Promise<void> {
+async function checkBreakers(db: Db, tenantId: string | null, now: Date): Promise<void> {
   const [config] = await db.select().from(platformConfig).limit(1);
   if (!config || (config.otpOverrideUntil !== null && config.otpOverrideUntil > now)) return;
   const since = startOfIndiaDay(now);
   const [all] = await db.select({ n: count() }).from(otpVerifications).where(gte(otpVerifications.createdAt, since));
-  const [cafe] = await db
-    .select({ n: count() })
-    .from(otpVerifications)
-    .where(and(eq(otpVerifications.tenantId, tenantId), gte(otpVerifications.createdAt, since)));
+  const [cafe] =
+    tenantId === null
+      ? []
+      : await db
+          .select({ n: count() })
+          .from(otpVerifications)
+          .where(and(forCafe(tenantId), gte(otpVerifications.createdAt, since)));
   if ((all?.n ?? 0) >= config.otpDailyLimitGlobal || (cafe?.n ?? 0) >= config.otpDailyLimitPerTenant) {
     throw new AppError('OTP_PAUSED', 'Codes are paused for today. Try again tomorrow.');
   }
 }
 
-export async function sendOtp(db: Db, env: Env, tenantId: string, phone: string, hmac: string): Promise<void> {
+export async function sendOtp(db: Db, env: Env, tenantId: string | null, phone: string, hmac: string): Promise<void> {
   const now = new Date();
   await checkBreakers(db, tenantId, now);
   const code = newCode();
@@ -42,7 +55,7 @@ export async function sendOtp(db: Db, env: Env, tenantId: string, phone: string,
     .where(
       and(
         eq(otpVerifications.phoneHmac, hmac),
-        eq(otpVerifications.tenantId, tenantId),
+        forCafe(tenantId),
         isNull(otpVerifications.verifiedAt),
         gt(otpVerifications.expiresAt, now),
       ),
@@ -60,6 +73,7 @@ export async function sendOtp(db: Db, env: Env, tenantId: string, phone: string,
     throw new AppError('MESSAGE_NOT_SENT', 'We could not send the code. Try again.');
   }
   // Counted for billing; quota and overage charges come with billing (API-24).
+  if (tenantId === null) return;
   await db
     .insert(otpUsageMonthly)
     .values({ tenantId, yearMonth: indiaDay(now).slice(0, 7), otpsSent: 1 })
@@ -70,12 +84,12 @@ export async function sendOtp(db: Db, env: Env, tenantId: string, phone: string,
 }
 
 /** Spend the latest code for this phone at this cafe, or throw. */
-export async function checkOtp(db: Db, env: Env, tenantId: string, hmac: string, code: string): Promise<void> {
+export async function checkOtp(db: Db, env: Env, tenantId: string | null, hmac: string, code: string): Promise<void> {
   const now = new Date();
   const [latest] = await db
     .select()
     .from(otpVerifications)
-    .where(and(eq(otpVerifications.phoneHmac, hmac), eq(otpVerifications.tenantId, tenantId)))
+    .where(and(eq(otpVerifications.phoneHmac, hmac), forCafe(tenantId)))
     .orderBy(desc(otpVerifications.createdAt))
     .limit(1);
   const expired = new AppError('OTP_EXPIRED', 'This code has expired. Ask for a new one.');

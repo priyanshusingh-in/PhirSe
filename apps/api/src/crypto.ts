@@ -44,6 +44,20 @@ export const staffPinHash = (pepper: string, tenantId: string, pin: string) =>
 export const otpHash = (pepper: string, tenantId: string | null, phoneHmacValue: string, otp: string) =>
   hmacSha256Hex(pepper, (tenantId ?? '') + phoneHmacValue + otp);
 
+/**
+ * The token in an offer's stop link: the player id and its signature. It does not expire, because an old message must
+ * still be able to stop the next one. The prefix keeps this use of the pepper apart from phone hashes.
+ */
+export const optOutToken = async (pepper: string, playerId: string) =>
+  `${playerId}.${await hmacSha256Hex(pepper, `opt-out:${playerId}`)}`;
+
+/** The player a stop link was made for, or null when the token was not made by us. */
+export async function optOutPlayerId(pepper: string, token: string): Promise<string | null> {
+  const playerId = /^([0-9a-f-]{36})\./.exec(token)?.[1];
+  if (playerId === undefined) return null;
+  return safeEqual(token, await optOutToken(pepper, playerId)) ? playerId : null;
+}
+
 /** SHA-256 of UTF-8 text, lowercase hex. Used for session token hashes. */
 export async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', encoder.encode(text));

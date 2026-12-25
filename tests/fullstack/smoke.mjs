@@ -265,4 +265,34 @@ async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin })
   await heading('Choose your cafe');
   await page.getByRole('link', { name: 'Sign in here' }).click();
   await heading('Play and win');
+
+  await privacyLoop({ page, apiOrigin, playerOrigin, dashboardOrigin });
+}
+
+/** The privacy page keeps working with the platform closed: the contact, a stop link and deletion. */
+async function privacyLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) {
+  const heading = (name) => page.getByRole('heading', { name, exact: true }).waitFor();
+
+  await page.goto(`${dashboardOrigin}/admin`);
+  await page.getByLabel(/^Grievance officer name/).fill('Asha Rao');
+  await page.getByLabel('Grievance officer email').fill('grievance@example.com');
+  await page.getByRole('button', { name: 'Save text' }).click();
+  await page.getByRole('status').filter({ hasText: 'Saved.' }).waitFor();
+  const closed = await page.request.patch(`${dashboardOrigin}/v1/admin/platform/config`, { data: { isPlatformLive: false } });
+  assert.equal(closed.status(), 200, await closed.text());
+
+  await page.goto(`${playerOrigin}/privacy#token=not-ours`);
+  await page.getByRole('button', { name: 'Stop all messages' }).click();
+  await page.getByRole('alert').filter({ hasText: 'This link is not valid' }).waitFor();
+
+  await page.goto(playerOrigin);
+  await page.getByRole('link', { name: 'Privacy' }).click();
+  await heading('Grievance Officer');
+  await page.getByText('Asha Rao').waitFor();
+  await page.getByLabel('Mobile number (+91)').fill('9876543210');
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel(/^Code/).waitFor();
+  await page.getByLabel(/^Code/).fill((await sent(apiOrigin, 'whatsapp')).code);
+  await page.getByRole('button', { name: 'Delete my data' }).click();
+  await page.getByRole('status').filter({ hasText: 'Your data is deleted.' }).waitFor();
 }

@@ -11,6 +11,7 @@ import { pgOpenDb } from './db/client';
 import * as schema from './db/schema';
 import { seed } from './db/seed';
 import { createTestDatabase } from './db/test-db';
+import { optOutToken } from './crypto';
 import type { Env } from './env';
 import { devOutbox } from './providers';
 
@@ -293,5 +294,57 @@ describe('cafe directory', () => {
     // The old cookie is dead on the server, not only cleared in the browser.
     expect((await send('GET', '/v1/play/auth/session', undefined, player)).body.signedIn).toBe(false);
     expect((await page()).body.visitor).toBe('SIGNED_OUT');
+  });
+});
+
+describe('privacy page', () => {
+  const erasePhone = '9000000007';
+  const request = (phone: string) => send('POST', '/v1/privacy/erase/request', { phone, turnstileToken: 'ok' });
+  const confirm = (phone: string, code: string) => send('POST', '/v1/privacy/erase/confirm', { phone, code });
+  const playerCount = async (where: string) =>
+    (await client.query<{ n: number }>(`select count(*)::int as n from players where ${where}`)).rows[0]?.n;
+
+  it('stops offers from a signed link, once, and refuses a forged one', async () => {
+    await signInPlayer('chai-corner', erasePhone);
+    const { rows } = await client.query<{ id: string }>('select id from players order by created_at desc limit 1');
+    const id = rows[0]?.id ?? '';
+    const forged = await send('POST', '/v1/privacy/opt-out', { token: await optOutToken('wrong', id) });
+    expect(forged.body.code).toBe('LINK_INVALID');
+    const token = await optOutToken('h', id);
+    expect((await send('POST', '/v1/privacy/opt-out', { token })).status).toBe(200);
+    expect((await send('POST', '/v1/privacy/opt-out', { token })).status).toBe(200);
+    expect(await playerCount(`global_opt_out and id = '${id}'`)).toBe(1);
+    const logs = await client.query(`select 1 from consent_audit_logs where player_id = $1 and action = 'OPT_OUT'`, [id]);
+    expect(logs.rows).toHaveLength(1);
+  });
+
+  it('erases a number by a code no cafe pays for, even while the platform is closed', async () => {
+    const player = await signInPlayer('chai-corner', erasePhone);
+    const billed = async () =>
+      (await client.query<{ n: number }>('select coalesce(sum(otps_sent), 0)::int as n from otp_usage_monthly')).rows[0]?.n;
+    const before = await billed();
+    await client.query('update platform_config set is_platform_live = false');
+    expect((await request(erasePhone)).status).toBe(200);
+    expect(await billed()).toBe(before);
+    const code = String(lastSent('whatsapp').code);
+    const wrong = code === '0000' ? '0001' : '0000';
+    expect((await confirm(erasePhone, wrong)).body.code).toBe('OTP_INVALID');
+    expect((await confirm(erasePhone, code)).status).toBe(200);
+    expect((await confirm(erasePhone, code)).body.code).toBe('OTP_EXPIRED');
+    expect(await playerCount(`erased_at is not null and phone_encrypted_aes256 is null and phone_hmac like 'erased:%'`)).toBe(1);
+    const erasures = await client.query(`select scope from consent_audit_logs where action = 'ERASURE'`);
+    expect(erasures.rows).toEqual([{ scope: 'ALL' }]);
+    expect((await send('GET', '/v1/privacy/contact')).body).toMatchObject({ supportEmail: 'help@test.in', grievanceOfficer: null });
+    await client.query('update platform_config set is_platform_live = true');
+    expect((await send('GET', '/v1/play/auth/session', undefined, player)).body.signedIn).toBe(false);
+    // The number signs up again as somebody new.
+    const before2 = await playerCount('true');
+    await signInPlayer('chai-corner', erasePhone);
+    expect(await playerCount('true')).toBe((before2 ?? 0) + 1);
+  });
+
+  it('answers the same for a number it has never seen', async () => {
+    expect((await request('9000000099')).status).toBe(200);
+    expect((await confirm('9000000099', String(lastSent('whatsapp').code))).status).toBe(200);
   });
 });

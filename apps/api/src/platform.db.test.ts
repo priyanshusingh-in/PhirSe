@@ -54,7 +54,7 @@ describe('Launch Gate', () => {
     it('keeps health, status, admin and privacy routes outside the gate', async () => {
       expect((await get('/health')).status).toBe(200);
       expect((await get('/v1/platform/status')).status).toBe(200);
-      // No such routes yet: 404 (not 503) shows the gate did not stop them.
+      // Paths that match no route: 404 (not 503) shows the gate did not stop them.
       expect((await get('/v1/admin/anything')).status).toBe(404);
       expect((await get('/v1/privacy/anything')).status).toBe(404);
     });

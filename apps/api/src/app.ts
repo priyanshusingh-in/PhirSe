@@ -6,6 +6,7 @@ import { devOutbox, isMockMode } from './providers';
 import { adminRoutes } from './admin/routes.ts';
 import { ownerRoutes } from './owner/routes.ts';
 import { playRoutes } from './play/routes.ts';
+import { privacyRoutes } from './privacy/routes.ts';
 import type { AdminSession } from './admin/auth.ts';
 
 export function createApp(deps: AppDeps): Hono<{ Bindings: Env; Variables: { admin: AdminSession } }> {
@@ -36,6 +37,7 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env; Variables: { adm
   app.route('/v1/admin', adminRoutes(deps));
   app.route('/v1/owner', ownerRoutes(deps));
   app.route('/v1/play', playRoutes(deps));
+  app.route('/v1/privacy', privacyRoutes(deps));
 
   app.notFound((c) => c.json(new AppError('NOT_FOUND', 'Route not found').toBody(), 404));
 

@@ -126,6 +126,7 @@ export function openDirectory(root: HTMLElement): void {
     list,
     status,
     more,
+    el('p', {}, el('a', { href: '/privacy', textContent: 'Privacy' })),
   );
   draw();
   account.hidden = true;

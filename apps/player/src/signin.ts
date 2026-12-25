@@ -42,7 +42,9 @@ function consentBoxes(language: ConsentLanguage, cafeName: string) {
   const box = () => el('input', { type: 'checkbox' });
   const [cafeBox, networkBox, ageBox] = [box(), box(), box()];
   const row = (input: HTMLInputElement, text: string) => el('label', { className: 'consent' }, input, el('span', {}, text));
-  const rows = [row(cafeBox, texts.cafe(cafeName)), row(networkBox, texts.network), row(ageBox, texts.age)];
+  // A new tab, so that what was typed stays.
+  const notice = el('p', {}, el('a', { href: '/privacy', target: '_blank', textContent: texts.privacyLink }));
+  const rows = [row(cafeBox, texts.cafe(cafeName)), row(networkBox, texts.network), row(ageBox, texts.age), notice];
   return { rows, cafeBox, networkBox, ageBox };
 }
 

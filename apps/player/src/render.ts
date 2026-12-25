@@ -51,7 +51,13 @@ function screenBody(state: PlayerState, onRetry: RetryHandler): HTMLElement {
       supportLink.textContent = 'Write to support';
       support.append(supportLink);
 
-      main.append(mascot, headline, subtext, support);
+      const privacy = document.createElement('p');
+      const privacyLink = document.createElement('a');
+      privacyLink.href = '/privacy';
+      privacyLink.textContent = 'Privacy';
+      privacy.append(privacyLink);
+
+      main.append(mascot, headline, subtext, support, privacy);
       break;
     }
 

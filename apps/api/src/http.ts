@@ -1,4 +1,5 @@
 import type { Context } from 'hono';
+import { sha256Hex } from './crypto';
 import { AppError } from './errors';
 import type { AppDeps, Env } from './env';
 import type { Rule } from './rate-limit/hit-log';
@@ -28,6 +29,14 @@ export async function limit(deps: AppDeps, env: Env, key: string, rules: Rule[])
   if (!verdict.allowed) {
     throw new AppError('RATE_LIMITED', 'Too many attempts. Try again later.', verdict.retryAfterSeconds);
   }
+}
+
+/** What the consent log keeps about a request. The address is stored only as a salted hash. */
+export async function requestTrace(c: Context, pepper: string): Promise<{ ipHash: string; userAgent: string }> {
+  return {
+    ipHash: await sha256Hex(`${pepper}:${clientIp(c)}`),
+    userAgent: (c.req.header('User-Agent') ?? '').slice(0, 300),
+  };
 }
 
 export function randomToken(): string {

@@ -26,5 +26,12 @@ async function retry(): Promise<void> {
   show(await loadStatus());
 }
 
-show({ kind: 'loading' });
-void loadStatus().then(show);
+// The privacy page works while the platform is closed, so it does not wait for the status.
+if (location.pathname.split('/')[1] === 'privacy') {
+  void import('./privacy').then(({ openPrivacy }) => {
+    openPrivacy(root);
+  });
+} else {
+  show({ kind: 'loading' });
+  void loadStatus().then(show);
+}

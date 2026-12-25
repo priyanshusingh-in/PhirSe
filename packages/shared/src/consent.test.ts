@@ -41,6 +41,6 @@ describe('consent texts', () => {
 
   it('gets a new version whenever a word changes', () => {
     // If this fails you changed a text: set CONSENT_VERSION to today's date, then update both values here.
-    expect([CONSENT_VERSION, fingerprint()]).toEqual(['2026-12-25', 3378296244]);
+    expect([CONSENT_VERSION, fingerprint()]).toEqual(['2026-12-25.2', 3878216750]);
   });
 });

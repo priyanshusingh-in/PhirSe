@@ -96,6 +96,15 @@ The cafe directory batch, API-34, API-36, PLY-14, PLY-15 and DSH-5 (2026-12-25):
 - "Lapsed cafes show as unavailable" waits for plan enforcement (API-23). A cafe with no game turned on shows as unavailable.
 - Not checked: a printed poster, scanning it with a phone, and the map link.
 
+Privacy rights, API-21 and PLY-13 (2026-12-25): `/privacy` in the player app (notice in English and Hindi, stop link, delete my data, Grievance Officer), open while the platform is closed. The officer is entered on the admin Launch gate tab. Checked by `loop.db.test.ts` and `pnpm test:fullstack:headless`. Limits:
+
+- Erasure empties the player row and keeps it, so counts and vouchers still add up. The number can sign up again as a new player.
+- The consent log is append-only, so its earlier rows keep the IP hash and browser type after erasure. The owner should confirm this with legal advice.
+- A player can erase, sign up again and pass the daily win limit a second time. The limit on codes per phone and the cafe's daily cap bound it. Closing it means remembering erased numbers, which is the owner's decision.
+- The notice says "Reply STOP". That reply is not handled yet (API-30), so it must be built before any offer is sent.
+- Nothing sends a stop link yet: campaigns (API-27) must build it with `optOutToken`. An opt-out is for good; ticking a consent box again later does not undo it.
+- The Hindi on the page needs a Hindi-speaking reviewer.
+
 API-3 (done): `pnpm db:seed` creates the closed `platform_config` row and the `perfect-pour` game (needs `SUPPORT_EMAIL`). The `create-admin` script is done (A-005): `pnpm dev:db:admin` locally, `pnpm admin:create` elsewhere. The hidden password prompt was checked on Windows by the owner (2026-12-13).
 
 ADM-1 (task A-008, written 2026-12-13): two-step sign-in in the dashboard (email and password, then code), first-time authenticator setup with a QR code drawn from the `uqr` 0.1.3 matrix (no dependency of its own), recovery codes shown once, a session check on load and a Sign out button. The password stays in memory only. The Launch Gate and Pricing tabs follow in ADM-2 and ADM-3.
@@ -222,8 +231,8 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-21 | Opt-out by signed link; erasure request and confirm (OTP paid by PhirSe, no cafe) | api | API-15 | 5.1 |
-| [ ] | PLY-13 | `/privacy` portal, English and Hindi | player | API-21, SHR-6, Q6 | 5.1 |
+| [x] | API-21 | Opt-out by signed link; erasure request and confirm (OTP paid by PhirSe, no cafe) | api | API-15 | 5.1 |
+| [x] | PLY-13 | `/privacy` portal, English and Hindi | player | API-21, SHR-6, Q6 | 5.1 |
 
 ### F10. Wallet and billing
 

@@ -2,7 +2,7 @@
 // word below changes, and never reuse one.
 // The Hindi texts were written with the English ones and still need a check by a Hindi-speaking reviewer.
 
-export const CONSENT_VERSION = '2026-12-25';
+export const CONSENT_VERSION = '2026-12-25.2';
 
 export type ConsentLanguage = 'en' | 'hi';
 
@@ -53,7 +53,7 @@ export const PRIVACY_NOTICE: Readonly<Record<ConsentLanguage, readonly NoticeSec
     },
     {
       heading: 'Your choices',
-      body: 'Reply STOP to any offer, or use the link in it, and offers stop. You can delete your data on this page. Deleting removes your number for good; counts that do not identify you stay.',
+      body: 'Reply STOP to any offer, or use the link in it, and offers stop. You can delete your data on this page. Deleting removes your number for good. Scores, vouchers and the record of your choices, with your browser type and scrambled IP address, stay without your number.',
     },
     { heading: 'Age', body: 'PhirSe is for people aged 18 or over.' },
   ],
@@ -76,7 +76,7 @@ export const PRIVACY_NOTICE: Readonly<Record<ConsentLanguage, readonly NoticeSec
     },
     {
       heading: 'आपके विकल्प',
-      body: 'किसी भी ऑफ़र पर STOP लिखकर भेजें या उसमें दिया लिंक खोलें, ऑफ़र बंद हो जाएँगे। इस पेज पर आप अपना डेटा मिटा सकते हैं। मिटाने पर आपका नंबर हमेशा के लिए हट जाता है; सिर्फ़ ऐसी गिनती रहती है जिससे आपकी पहचान नहीं होती।',
+      body: 'किसी भी ऑफ़र पर STOP लिखकर भेजें या उसमें दिया लिंक खोलें, ऑफ़र बंद हो जाएँगे। इस पेज पर आप अपना डेटा मिटा सकते हैं। मिटाने पर आपका नंबर हमेशा के लिए हट जाता है। स्कोर, वाउचर और आपकी पसंद का रिकॉर्ड, आपके ब्राउज़र के प्रकार और बदले हुए IP पते के साथ, आपके नंबर के बिना रहते हैं।',
     },
     { heading: 'उम्र', body: 'PhirSe 18 साल या उससे ज़्यादा उम्र के लोगों के लिए है।' },
   ],
