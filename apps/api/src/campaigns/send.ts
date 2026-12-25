@@ -162,7 +162,8 @@ export async function consumeCampaigns(deps: AppDeps, env: Env, batch: MessageBa
         message.ack();
         continue;
       }
-      let again = !isLive;
+      // While the platform is closed nothing is sent or given up: the hourly sweep queues these again.
+      let again = false;
       if (isLive) {
         for (const id of recipientIds) if ((await deliver(db, env, id)) === 'retry') again = true;
       }

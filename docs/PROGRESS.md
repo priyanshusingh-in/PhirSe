@@ -91,6 +91,7 @@ The cafe directory batch, API-34, API-36, PLY-14, PLY-15 and DSH-5 (2026-12-25):
 
 - API-35 and DSH-11 (done): one photo or logo for each cafe, shrunk in the browser to at most 300 KB, type checked from the bytes, served through the API. Before deploy: create the R2 bucket `phirse-images` (needs R2 enabled with a card).
 - API-26 to API-30 and DSH-10 (done, mock providers only): the cost is held when the offer is made and each message that is skipped or fails is refunded. A message is never sent twice; if the Worker cannot tell whether it left, it is refunded and not resent. An hourly job queues again what never reached the queue. Network offers need the Pro plan and wait for Super-Admin approval (API-32, ADM-7); rejecting returns the money. Before live use: the live WhatsApp adapter is not built (no phone number ID is stored), the two marketing templates need Meta approval with a stop-link button, set the META_VERIFY_TOKEN Worker secret and the META_APP_SECRET integration, create the two queues, and check the Sarvam `v2` chat URL from the spec against Sarvam's current docs (the public page shows `v1`).
+- QA-2 and QA-5 (done): security and state tests run against Postgres (API `loop.db.test.ts`, `providers/sarvam.test.ts`). The audit found every status change guarded by the state it starts from, and one fault, now fixed: offers queued while the platform was closed were given up and refunded instead of waiting. Known limits: a Meta delivery report that arrives before the message id is saved is ignored; an interrupted send that did leave is refunded. The tap-size, viewport and screenshot checks belong to QA-3 and are not done.
 - API-25, DSH-9, API-20 and PLY-11 (done): counts for today, 7 or 30 days, never a person. Returning players play without a new code, so the funnel need not fall at each step.
 - API-31, API-33, ADM-6 and ADM-8 (done): cafe list with suspend and activate, consent and admin logs with players shown only as a short tag, code limits with a timed override. WhatsApp alerts stay empty until the Meta webhook (API-30).
 - A cafe is listed only after its email is confirmed. The spec does not ask for this; it keeps made-up cafes off the list.
@@ -301,10 +302,10 @@ Do not start. See spec 8.6 for the reason, unblock conditions and agreed design.
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | QA-2 | Security and state-overlap test suites against Docker Postgres | tests | features | 10.2 |
+| [x] | QA-2 | Security and state-overlap test suites against Docker Postgres | tests | features | 10.2 |
 | [ ] | QA-3 | Playwright flows at four viewports, including multi-game | tests | features | 10.2 |
 | [ ] | QA-4 | Anti-slop gate and bundle budget gate in CI | tests | DES-1, PLY-1, DSH-1 | 10.2 |
-| [ ] | QA-5 | State-overlap audit | all | features | 2.1 |
+| [x] | QA-5 | State-overlap audit | all | features | 2.1 |
 | [ ] | QA-6 | Adversarial code and security review loop (score at least 9.0, max 4 rounds) | all | QA-2 | 2.2 |
 | [ ] | QA-7 | Full-stack QA and UI/UX loop (score at least 9.0, max 4 rounds) | all | QA-3 | 2.3 |
 | [ ] | QA-8 | Real-device check: 4-digit code accepted by Meta, iPhone keyboard suggestion on the web page, Android copy and paste, QR scan on iPhone and Android | all | PLY-4, PLY-9, DSH-6, Meta account | 5.4 |

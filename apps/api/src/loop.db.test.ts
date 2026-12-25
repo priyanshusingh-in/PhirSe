@@ -818,6 +818,21 @@ describe('cafe photos', () => {
 
     expect((await upload('<svg/>', 'image/jpeg')).status).toBe(400);
     expect((await upload(new Uint8Array(300 * 1024 + 1), 'image/jpeg')).status).toBe(400);
+    // A stream has no Content-Length: it is still cut off, not read whole.
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(new Uint8Array(64 * 1024));
+      },
+    });
+    const streamed = await app.request(
+      '/v1/owner/tenant/image',
+      { method: 'PUT', headers: { cookie: owner, 'content-type': 'image/jpeg' }, body: endless, duplex: 'half' } as RequestInit,
+      env,
+    );
+    expect(streamed.status).toBe(400);
+    expect(pulled).toBeLessThan(20);
     const first = await (await upload(jpeg, 'image/png')).json<{ imagePath: string }>();
     const served = await app.request(first.imagePath, {}, env);
     // The type comes from the bytes, not from what the upload claimed.
@@ -830,5 +845,171 @@ describe('cafe photos', () => {
     expect(photos.size).toBe(1);
     expect((await app.request(first.imagePath, {}, env)).status).toBe(404);
     expect((await send('GET', '/v1/play/tenants/photo-cafe')).body.imagePath).toBe(second.imagePath);
+  });
+});
+
+describe('security and state overlaps', () => {
+  let owner = '';
+  let player = '';
+  const phone = '9200000001';
+  const askCode = (number: string) =>
+    send('POST', '/v1/play/auth/send-otp', { slug: 'safe-cafe', phone: number, turnstileToken: 'ok' });
+  const verify = (number: string, code: unknown) =>
+    send('POST', '/v1/play/auth/verify-otp', {
+      slug: 'safe-cafe',
+      phone: number,
+      code,
+      consent: { cafeMarketing: true, networkMarketing: false, ageConfirmed: true, textVersion: CONSENT_VERSION },
+    });
+  const target = { scope: 'CAFE_ONLY', segment: 'ALL' };
+  const reach = async () => (await send('POST', '/v1/owner/campaigns/estimate', target, owner)).body.recipientCount;
+  const voucherCount = async () =>
+    Number(
+      (await client.query<{ n: string }>(`select count(*) as n from vouchers v join tenants t on t.id = v.tenant_id where t.slug = 'safe-cafe'`))
+        .rows[0]?.n,
+    );
+
+  beforeAll(async () => {
+    owner = await newCafe('safe-cafe');
+    await send('POST', '/v1/owner/auth/verify-email', { token: emailToken() });
+    await send('PATCH', '/v1/owner/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free chai' }, owner);
+    await send('PATCH', '/v1/owner/tenant', { staffPin: '2468' }, owner);
+    player = await signInPlayer('safe-cafe', phone);
+  });
+
+  it('kills an older code when a new one is asked for, and refuses an expired one', async () => {
+    const number = '9200000002';
+    await askCode(number);
+    const first = String(lastSent('whatsapp').code);
+    await askCode(number);
+    const second = String(lastSent('whatsapp').code);
+    expect(second).toMatch(/^\d{4}$/);
+    if (first !== second) expect((await verify(number, first)).body.code).toBe('OTP_INVALID');
+    await client.query(`update otp_verifications set expires_at = '2000-01-01' where verified_at is null`);
+    expect((await verify(number, second)).body.code).toBe('OTP_EXPIRED');
+  });
+
+  it('never reopens a rejected round and never pays a replayed one twice', async () => {
+    const start = async () =>
+      (await send('POST', '/v1/play/sessions/start', { slug: 'safe-cafe', gameId: 'perfect-pour' }, player))
+        .body as unknown as StartSessionResponse;
+    const back = (id: string) =>
+      client.query(`update game_sessions set started_at = started_at - interval '60 seconds' where id = $1`, [id]);
+    const finish = (id: string, pours: unknown) =>
+      send('POST', '/v1/play/sessions/complete', { sessionToken: id, telemetry: { pours } }, player);
+
+    const cheated = await start();
+    // Finished the instant it began: the pours cannot have happened.
+    expect((await finish(cheated.sessionToken, goodPours(cheated.seed))).body.code).toBe('SESSION_INVALID');
+    await back(cheated.sessionToken);
+    expect((await finish(cheated.sessionToken, goodPours(cheated.seed))).body.code).toBe('SESSION_INVALID');
+
+    const honest = await start();
+    await back(honest.sessionToken);
+    const both = await Promise.all([
+      finish(honest.sessionToken, goodPours(honest.seed)),
+      finish(honest.sessionToken, goodPours(honest.seed)),
+    ]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect((await finish(honest.sessionToken, goodPours(honest.seed))).status).toBe(200);
+    expect(await voucherCount()).toBe(1);
+  });
+
+  it('keeps an expired voucher expired', async () => {
+    const voucher = (await send('GET', '/v1/play/tenants/safe-cafe', undefined, player)).body.voucher as {
+      id: string;
+      code: string;
+    };
+    await client.query(`update vouchers set expires_at = '2000-01-01' where id = $1`, [voucher.id]);
+    expect((await send('POST', '/v1/owner/vouchers/redeem-code', { code: voucher.code }, owner)).body.code).toBe('VOUCHER_EXPIRED');
+    const byPin = await send('POST', `/v1/play/vouchers/${voucher.id}/redeem-pin`, { pin: '2468' }, player);
+    expect(byPin.body.code).toBe('VOUCHER_EXPIRED');
+    expect((await send('GET', `/v1/play/vouchers/${voucher.id}/status`, undefined, player)).body.status).toBe('EXPIRED');
+  });
+
+  it('pauses offers for 7 days after any offer and 14 after one from the same cafe', async () => {
+    const after = async (anyDays: number | null, sameDays: number | null) => {
+      const at = (days: number | null) => (days === null ? null : new Date(Date.now() - days * 86_400_000 + 60_000));
+      await client.query('update players set last_blasted_at = $1', [at(anyDays)]);
+      await client.query('update tenant_players set last_blasted_by_tenant_at = $1', [at(sameDays)]);
+      return reach();
+    };
+    expect(await after(null, null)).toBe(1);
+    expect(await after(7, null)).toBe(0);
+    expect(await after(8, null)).toBe(1);
+    expect(await after(8, 14)).toBe(0);
+    expect(await after(8, 15)).toBe(1);
+  });
+
+  it('shows neither Partner nor Super-Admin a phone number, its hash or its ciphertext', async () => {
+    await client.query('update players set last_blasted_at = null');
+    await client.query('update tenant_players set last_blasted_by_tenant_at = null');
+    await client.query(`update tenants set wallet_balance_paise = 1000 where slug = 'safe-cafe'`);
+    await send('POST', '/v1/owner/campaigns', { ...target, language: 'en', message: 'Chai at half price today', maxCostPaise: 90, requestId: crypto.randomUUID() }, owner);
+    const made = await createAdmin(drizzle(client, { schema }), 'p', { email: 'pii@test.in', password: 'Correct-horse-battery-1' });
+    const admin = `${COOKIE_NAME}=${await createSession(drizzle(client, { schema }), made.id, new Date())}`;
+
+    const answers = await Promise.all([
+      ...['tenant', 'games', 'vouchers/today', 'billing', 'analytics?days=30', 'campaigns'].map((path) =>
+        send('GET', `/v1/owner/${path}`, undefined, owner),
+      ),
+      ...['tenants', 'campaigns', 'compliance/summary', 'compliance/logs?kind=consent', 'compliance/logs?kind=admin'].map(
+        (path) => send('GET', `/v1/admin/${path}`, undefined, admin),
+      ),
+    ]);
+    expect(answers.map((a) => a.status)).toEqual(answers.map(() => 200));
+    const seen = JSON.stringify(answers.map((a) => a.body));
+    const secrets = (
+      await client.query<{ a: string | null; b: string; c: string }>(
+        'select phone_encrypted_aes256 as a, phone_hmac as b, id::text as c from players',
+      )
+    ).rows.flatMap((row) => [row.a, row.b, row.c]);
+    for (const secret of secrets) if (secret) expect(seen).not.toContain(secret);
+    expect(seen).not.toMatch(/(?<!\d)9[0-9]{9}(?!\d)/);
+  });
+
+  it('sends nothing while the platform is closed, and refunds nothing either', async () => {
+    const groups = queued.splice(0);
+    const sent = () => devOutbox.list().filter((e) => e.body.kind === 'template').length;
+    const before = sent();
+    const consume = () =>
+      consumeCampaigns(deps, env, {
+        queue: 'phirse-campaigns',
+        messages: groups.map((body) => ({ body, attempts: 1, ack: () => undefined, retry: () => undefined })),
+      } as unknown as MessageBatch<CampaignMessage>);
+    await client.query('update platform_config set is_platform_live = false');
+    await consume();
+    expect(sent()).toBe(before);
+    await client.query('update platform_config set is_platform_live = true');
+    await consume();
+    expect(sent()).toBe(before + groups.flatMap((g) => g.recipientIds).length);
+  });
+
+  it('gives an erased player no offers, even after they come back without agreeing again', async () => {
+    await client.query('update players set last_blasted_at = null');
+    await client.query('update tenant_players set last_blasted_by_tenant_at = null');
+    expect(await reach()).toBe(1);
+    await send('POST', '/v1/privacy/erase/request', { phone, turnstileToken: 'ok' });
+    expect((await send('POST', '/v1/privacy/erase/confirm', { phone, code: lastSent('whatsapp').code })).status).toBe(200);
+    expect(await reach()).toBe(0);
+    expect((await send('GET', '/v1/play/auth/session', undefined, player)).body.signedIn).toBe(false);
+  });
+
+  it('limits the copy helper to the Super-Admin number of tries a day', async () => {
+    const keys: string[] = [];
+    const strict = createApp({
+      ...deps,
+      hit: (_env, key, rules) => {
+        keys.push(`${key} ${String(rules[0]?.limit)}/${String(rules[0]?.windowSeconds)}`);
+        return Promise.resolve(key.startsWith('ai:') ? { allowed: false, retryAfterSeconds: 60 } : { allowed: true });
+      },
+    });
+    const response = await strict.request(
+      '/v1/owner/campaigns/improve-copy',
+      { method: 'POST', headers: { cookie: owner, 'content-type': 'application/json' }, body: JSON.stringify({ draft: 'free biscuit', language: 'en' }) },
+      env,
+    );
+    expect(response.status).toBe(429);
+    expect(keys.some((key) => /^ai:\S+ 20\/86400$/.test(key))).toBe(true);
   });
 });
