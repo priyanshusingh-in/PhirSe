@@ -1,0 +1,12 @@
+{
+  "name": "@phirse/fullstack",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:fullstack:headless": "node with-db.mjs node stack.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}
