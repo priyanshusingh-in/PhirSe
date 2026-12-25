@@ -51,8 +51,11 @@ export const OWNER_MAIL_DAY = { limit: 15, windowSeconds: 86_400 };
 const RESET_MAIL_DAY = { limit: 5, windowSeconds: 86_400 };
 /** One network address may take only part of the reset share. */
 const RESET_PER_IP_DAY = { limit: 2, windowSeconds: 86_400 };
-/** Short, so a stranger asking for a cafe's reset cannot keep its owner out for the day. */
-const RESET_PER_CAFE = { limit: 2, windowSeconds: 1800 };
+/** A short wait between tries, and never more than 3 of the day's 5, so one cafe cannot use up everyone's recovery. */
+const RESET_PER_CAFE = [
+  { limit: 2, windowSeconds: 1800 },
+  { limit: 3, windowSeconds: 86_400 },
+];
 /** Account emails one address may cause in a day. */
 const MAIL_IP_DAY = { limit: 5, windowSeconds: 86_400 };
 const VERIFY_HOURS = 24;
@@ -282,7 +285,7 @@ export function ownerRoutes(deps: AppDeps) {
         const [tenant] = await tx.select().from(tenants).where(eq(tenants.ownerEmail, input.email)).limit(1).for('update');
         // A spent budget skips the mail silently, so the answer never shows whether the email has an account.
         if (!tenant || !fromAddress.allowed) return;
-        if (!(await deps.hit(c.env, `reset-cafe:${tenant.id}`, [RESET_PER_CAFE])).allowed) return;
+        if (!(await deps.hit(c.env, `reset-cafe:${tenant.id}`, RESET_PER_CAFE)).allowed) return;
         if (!(await deps.hit(c.env, 'owner-mail:reset', [RESET_MAIL_DAY])).allowed) {
           console.warn('password reset mail budget spent for today');
           return;

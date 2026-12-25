@@ -103,9 +103,9 @@ describe('the owner mail budget', () => {
     const budgeted = createApp({
       openDb: () => pgOpenDb(dbUrl),
       hit: (_env, key, rules) => {
+        seen.push({ key, rules });
         // Only the owner mail budget is counted here; the other limits are not under test.
         if (!key.startsWith('owner-mail')) return Promise.resolve({ allowed: true });
-        seen.push({ key, rules });
         const n = used.get(key) ?? 0;
         if (n >= (rules[0]?.limit ?? 0)) return Promise.resolve({ allowed: false, retryAfterSeconds: 3600 });
         used.set(key, n + 1);
@@ -129,7 +129,7 @@ describe('the owner mail budget', () => {
       );
 
     for (let i = 1; i <= 15; i += 1) expect((await register(i)).status).toBe(201);
-    expect(seen[0]?.rules).toEqual([{ limit: 15, windowSeconds: 86_400 }]);
+    expect(seen.find((hit) => hit.key.startsWith('owner-mail'))?.rules).toEqual([{ limit: 15, windowSeconds: 86_400 }]);
 
     const refused = await register(16);
     expect(refused.status).toBe(429);
@@ -156,5 +156,10 @@ describe('the owner mail budget', () => {
     expect(await unknown.json()).toEqual({ ok: true });
     // Recovery has its own share, so the spent sign-up budget did not stop the reset mail.
     expect(used.get('owner-mail:reset')).toBe(1);
+    // One cafe can never take the whole reset share.
+    expect(seen.find((hit) => hit.key.startsWith('reset-cafe:'))?.rules).toEqual([
+      { limit: 2, windowSeconds: 1800 },
+      { limit: 3, windowSeconds: 86_400 },
+    ]);
   }, 60_000);
 });
