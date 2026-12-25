@@ -16,7 +16,7 @@ import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, ne, 
 import { Hono } from 'hono';
 import { planState } from '../cafe';
 import { enqueue } from '../campaigns/queue';
-import { decideCampaign, toCampaigns } from '../campaigns/store';
+import { decideCampaign, toCampaigns, type TemplateVars } from '../campaigns/store';
 import { sha256Hex } from '../crypto';
 import type { Conn } from '../db/client';
 import {
@@ -164,13 +164,15 @@ async function moderationQueue(db: Conn): Promise<AdminCampaignsResponse> {
   const cafes = cafeIds.length === 0 ? [] : await db.select().from(tenants).where(inArray(tenants.id, cafeIds));
   const named = async (rows: (typeof campaigns.$inferSelect)[]) =>
     (await toCampaigns(db, rows)).map((campaign, index) => {
-      const cafe = cafes.find((row) => row.id === rows[index]?.tenantId);
-      const name = cafe?.name ?? '';
+      const row = rows[index];
+      const cafe = cafes.find((tenant) => tenant.id === row?.tenantId);
+      // The name saved with the campaign is the one that is sent, whatever the cafe is called now.
+      const { cafeName } = row?.templateVarsJson as TemplateVars;
       return {
         ...campaign,
-        cafeName: name,
+        cafeName,
         cafeSlug: cafe?.slug ?? '',
-        preview: renderCampaign(campaign.language, name, campaign.message),
+        preview: renderCampaign(campaign.language, cafeName, campaign.message),
       };
     });
   return { pending: await named(pending), recent: await named(recent) };

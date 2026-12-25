@@ -771,6 +771,8 @@ describe('campaign approval', () => {
       (await client.query<{ w: number }>(`select wallet_balance_paise as w from tenants where slug = 'offer-cafe'`)).rows[0]?.w ?? 0;
 
     queued.length = 0;
+    // A rename after asking must not change what the Super-Admin reads: the old name is what would be sent.
+    await client.query(`update tenants set name = 'Renamed' where slug = 'offer-cafe'`);
     const [waiting] = (await queue()).pending;
     expect(waiting).toMatchObject({ cafeSlug: 'offer-cafe', recipientCount: 2 });
     expect(waiting?.preview).toContain('Hello from Cafe offer-cafe!');
