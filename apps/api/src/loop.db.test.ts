@@ -323,6 +323,9 @@ describe('privacy page', () => {
     const billed = async () =>
       (await client.query<{ n: number }>('select coalesce(sum(otps_sent), 0)::int as n from otp_usage_monthly')).rows[0]?.n;
     const before = await billed();
+    const codes = async () =>
+      (await client.query<{ n: number }>('select count(*)::int as n from otp_verifications')).rows[0]?.n;
+    const codesBefore = (await codes()) ?? 0;
     await client.query('update platform_config set is_platform_live = false');
     expect((await request(erasePhone)).status).toBe(200);
     expect(await billed()).toBe(before);
@@ -331,6 +334,8 @@ describe('privacy page', () => {
     expect((await confirm(erasePhone, wrong)).body.code).toBe('OTP_INVALID');
     expect((await confirm(erasePhone, code)).status).toBe(200);
     expect((await confirm(erasePhone, code)).body.code).toBe('OTP_EXPIRED');
+    // Erasing must not lower the count that the daily breakers read: only the new code was added.
+    expect(await codes()).toBe(codesBefore + 1);
     expect(await playerCount(`erased_at is not null and phone_encrypted_aes256 is null and phone_hmac like 'erased:%'`)).toBe(1);
     const erasures = await client.query(`select scope from consent_audit_logs where action = 'ERASURE'`);
     expect(erasures.rows).toEqual([{ scope: 'ALL' }]);

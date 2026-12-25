@@ -35,7 +35,11 @@ type Trace = Awaited<ReturnType<typeof requestTrace>>;
  */
 async function erase(db: Conn, hmac: string, trace: Trace): Promise<void> {
   const now = new Date();
-  await db.delete(otpVerifications).where(eq(otpVerifications.phoneHmac, hmac));
+  // The code rows stay, without the number and no longer usable: the daily breakers count them.
+  await db
+    .update(otpVerifications)
+    .set({ phoneHmac: `erased:${crypto.randomUUID()}`, expiresAt: now })
+    .where(eq(otpVerifications.phoneHmac, hmac));
   const [player] = await db
     .update(players)
     .set({
