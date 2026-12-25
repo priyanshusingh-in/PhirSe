@@ -14,7 +14,7 @@ import {
   type OwnerCafe,
   type OwnerGame,
 } from '@phirse/shared';
-import { and, count, eq, gt, gte, isNull, sql } from 'drizzle-orm';
+import { and, count, eq, gt, gte, isNull, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { branding, planState, type Tenant } from '../cafe';
 import { sha256Hex, staffPinHash } from '../crypto';
@@ -66,18 +66,17 @@ function toCafe(tenant: Tenant): OwnerCafe {
   };
 }
 
-/** Only the newest link of a kind works. */
-async function retireLinks(db: Conn, tenantId: string, purpose: 'VERIFY' | 'RESET'): Promise<void> {
+/** After a reset, no other reset link works. Asking for a link retires nothing: anyone can ask. */
+async function retireResetLinks(db: Conn, tenantId: string): Promise<void> {
   await db
     .update(emailTokens)
     .set({ usedAt: new Date() })
-    .where(and(eq(emailTokens.tenantId, tenantId), eq(emailTokens.purpose, purpose), isNull(emailTokens.usedAt)));
+    .where(and(eq(emailTokens.tenantId, tenantId), eq(emailTokens.purpose, 'RESET'), isNull(emailTokens.usedAt)));
 }
 
 async function sendLink(db: Conn, env: Env, tenant: Tenant, purpose: 'VERIFY' | 'RESET'): Promise<void> {
   const token = randomToken();
   const lifetimeMs = purpose === 'VERIFY' ? VERIFY_HOURS * 3_600_000 : RESET_MINUTES * 60_000;
-  await retireLinks(db, tenant.id, purpose);
   await db.insert(emailTokens).values({
     tenantId: tenant.id,
     purpose,
@@ -224,7 +223,7 @@ export function ownerRoutes(deps: AppDeps) {
     await deps.openDb(c.env)((db) =>
       db.transaction(async (tx) => {
         const tenantId = await useToken(tx, input.token, 'RESET');
-        await retireLinks(tx, tenantId, 'RESET');
+        await retireResetLinks(tx, tenantId);
         const passwordHash = await hashPassword(tx, c.env.PASSWORD_PEPPER, input.password);
         await tx.update(tenants).set({ passwordHash }).where(eq(tenants.id, tenantId));
         await tx.delete(ownerSessions).where(eq(ownerSessions.tenantId, tenantId));
@@ -239,8 +238,13 @@ export function ownerRoutes(deps: AppDeps) {
     const patch = await body(c, ownerCafePatchSchema);
     const current = c.get('tenant');
     const cafe = await deps.openDb(c.env)(async (db) => {
-      if (typeof patch.cityId === 'string') {
-        const [city] = await db.select().from(cities).where(eq(cities.id, patch.cityId)).limit(1);
+      // A city that was turned off stays with the cafes that have it, but no other cafe can pick it.
+      if (typeof patch.cityId === 'string' && patch.cityId !== current.cityId) {
+        const [city] = await db
+          .select()
+          .from(cities)
+          .where(and(eq(cities.id, patch.cityId), eq(cities.isActive, true)))
+          .limit(1);
         if (!city) throw new AppError('VALIDATION_ERROR', 'Unknown city');
       }
       const set: Partial<typeof tenants.$inferInsert> = {};
@@ -261,6 +265,18 @@ export function ownerRoutes(deps: AppDeps) {
       return toCafe(tenant);
     });
     return c.json(cafe);
+  });
+
+  app.get('/cities', owner, async (c) => {
+    const current = c.get('tenant').cityId;
+    const list = await deps.openDb(c.env)((db) =>
+      db
+        .select({ id: cities.id, name: cities.name })
+        .from(cities)
+        .where(current === null ? eq(cities.isActive, true) : or(eq(cities.isActive, true), eq(cities.id, current)))
+        .orderBy(cities.name),
+    );
+    return c.json({ cities: list });
   });
 
   app.get('/games', owner, async (c) => {

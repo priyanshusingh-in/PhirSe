@@ -1,6 +1,7 @@
 // One walk through the running stack in a real browser: closed platform, Super-Admin sign-in and catalog, go live,
 // then one customer loop (owner sets up, customer verifies, plays and wins, counter redeems). Wider flows: QA-2, QA-3.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import { chromium } from 'playwright-core';
@@ -194,4 +195,74 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
 
   await page.goto(`${playerOrigin}/smoke-cafe`);
   await heading('Ready to play?');
+
+  await directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin });
+}
+
+/** The cafe gets listed and prints its poster; the customer browses, joins a second cafe and logs out. */
+async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) {
+  const heading = (name) => page.getByRole('heading', { name, exact: true }).waitFor();
+
+  await page.goto(`${dashboardOrigin}/admin/cities`);
+  await page.getByLabel('New city').fill('Pune');
+  await page.getByRole('button', { name: 'Add city' }).click();
+  await page.getByText('0 cafes').waitFor();
+
+  await page.goto(dashboardOrigin);
+  await heading('Your cafe');
+  await page.getByLabel('City').selectOption({ label: 'Pune' });
+  await page.getByLabel('Full address').fill('12 MG Road');
+  await page.getByRole('button', { name: 'Save cafe' }).click();
+  await page.getByRole('status').filter({ hasText: 'Saved.' }).waitFor();
+
+  await page.getByRole('link', { name: 'QR and posters' }).click();
+  const saved = async (button) => {
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: button }).click();
+    return readFile(await (await download).path());
+  };
+  const pdf = await saved('A4 wall poster (PDF)');
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  assert.ok(pdf.length > 20_000, 'the poster holds the drawing');
+  assert.equal((await saved('QR only (PNG)')).subarray(1, 4).toString(), 'PNG');
+  assert.match((await saved('QR only (SVG)')).toString(), /<svg/);
+
+  // A second cafe, set up over the API. This replaces the owner's cookie, which is no longer needed.
+  const post = async (path, data, method = 'post') => {
+    const response = await page.request[method](`${dashboardOrigin}/v1/owner${path}`, { data });
+    assert.ok(response.ok(), await response.text());
+  };
+  await post('/auth/register', {
+    cafeName: 'Second Cafe',
+    slug: 'second-cafe',
+    email: 'second@example.com',
+    password: 'smoke-owner-password',
+  });
+  const token = (await sent(apiOrigin, 'email')).text.split('#token=')[1];
+  await post('/auth/verify-email', { token });
+  await post('/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free bun' }, 'patch');
+
+  await page.goto(playerOrigin);
+  await heading('Cafes to play at');
+  await page.getByText('Win: Free chai').waitFor();
+  assert.equal(await page.getByText('Show more cafes').isVisible(), false, 'one cafe has no next page');
+  await page.getByLabel('Search by cafe name').fill('nothing like this');
+  await page.getByText('No cafe matches yet.').waitFor();
+  await page.getByLabel('Search by cafe name').fill('smoke');
+  await page.getByLabel('City').selectOption({ label: 'Pune' });
+  await page.getByRole('link', { name: 'Play here' }).click();
+  await heading('Ready to play?');
+
+  await page.goto(`${playerOrigin}/second-cafe`);
+  await heading('One thing first');
+  await page.getByLabel(/18/).check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await heading('Ready to play?');
+
+  await page.goto(playerOrigin);
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await page.getByRole('button', { name: 'Login' }).click();
+  await heading('Choose your cafe');
+  await page.getByRole('link', { name: 'Sign in here' }).click();
+  await heading('Play and win');
 }

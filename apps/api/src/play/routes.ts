@@ -2,6 +2,8 @@ import {
   CONSENT_VERSION,
   GAME_RULES,
   completeSessionRequestSchema,
+  consentInputSchema,
+  directoryQuerySchema,
   redeemPinRequestSchema,
   sendOtpRequestSchema,
   startSessionRequestSchema,
@@ -11,6 +13,7 @@ import {
 } from '@phirse/shared';
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
+import { cache } from 'hono/cache';
 import { branding, type Tenant } from '../cafe';
 import { encrypt, parseKeyRing, phoneHmac, safeEqual, sha256Hex, staffPinHash } from '../crypto';
 import type { Conn } from '../db/client';
@@ -22,7 +25,8 @@ import { createProviders } from '../providers';
 import { indiaDay, startOfIndiaDay } from '../time';
 import { checkOtp, sendOtp } from './otp';
 import { completeRound, highScoreToday, startRound } from './rounds';
-import { findPlayerId, requirePlayer, startPlayerSession } from './session';
+import { directory } from './directory';
+import { endPlayerSession, findPlayerId, requirePlayer, startPlayerSession } from './session';
 import { ownVoucher, settle, toVoucher } from './vouchers';
 
 const PHONE_LIMITS = [
@@ -32,6 +36,7 @@ const PHONE_LIMITS = [
 const IP_LIMIT = { limit: 10, windowSeconds: 900 };
 const VERIFY_LIMIT = { limit: 30, windowSeconds: 900 };
 const START_LIMIT = { limit: 30, windowSeconds: 600 };
+const SEARCH_LIMIT = { limit: 60, windowSeconds: 60 };
 const PIN_ATTEMPTS = 3;
 /** Three lockouts a day at one cafe; after that only the counter can redeem. */
 const PIN_DAY_LIMIT = { limit: 9, windowSeconds: 86_400 };
@@ -111,6 +116,42 @@ async function recordConsent(c: PlayContext, db: Conn, cafeId: string, playerId:
 
 export function playRoutes(deps: AppDeps) {
   const app = new Hono<{ Bindings: Env }>();
+
+  app.get(
+    '/cafes',
+    async (c, next) => {
+      await limit(deps, c.env, `cafes:ip:${clientIp(c)}`, [SEARCH_LIMIT]);
+      await next();
+    },
+    // The list is the same for everyone. The Cache API exists on the deployed domain only, not in tests.
+    cache({ cacheName: 'cafes', cacheControl: 'public, max-age=60', onCacheNotAvailable: false }),
+    async (c) => {
+      const query = directoryQuerySchema.safeParse(c.req.query());
+      if (!query.success) throw new AppError('VALIDATION_ERROR', 'Check the search and try again');
+      return c.json(await deps.openDb(c.env)((db) => directory(db, query.data)));
+    },
+  );
+
+  app.get('/auth/session', async (c) => {
+    const playerId = await deps.openDb(c.env)((db) => findPlayerId(c, db));
+    return c.json({ signedIn: playerId !== null });
+  });
+
+  app.post('/auth/logout', async (c) => {
+    await deps.openDb(c.env)((db) => endPlayerSession(c, db));
+    return c.json({ ok: true });
+  });
+
+  /** A signed-in player at a cafe for the first time: its own two boxes, no new code. */
+  app.post('/tenants/:slug/consent', async (c) => {
+    const consent = await body(c, consentInputSchema);
+    await deps.openDb(c.env)(async (db) => {
+      const playerId = await requirePlayer(c, db);
+      const cafe = await openCafe(db, c.req.param('slug'));
+      await db.transaction((tx) => recordConsent(c, tx, cafe.id, playerId, consent));
+    });
+    return c.json({ ok: true });
+  });
 
   app.get('/tenants/:slug', async (c) => {
     const page = await deps.openDb(c.env)(async (db): Promise<CafePage> => {

@@ -7,7 +7,7 @@ pnpm install          # here, after installing packages/shared and the three app
 pnpm test:fullstack:headless
 ```
 
-`with-db.mjs` starts `postgres:16-alpine` in RAM and always removes it. `stack.mjs` then migrates and seeds it (platform closed, no pricing), creates a Super-Admin with a random password, builds the player and the dashboard, starts the API with `wrangler dev` and both builds with Vite's preview server on free ports, runs `smoke.mjs` and stops everything it started. `smoke.mjs` walks one customer loop: go live, owner sign-up and setup, OTP, a won round, sign-in from a redeem link and redeem. The round is played with the Space key; touch and the camera scan are not covered. A failure leaves a screenshot in `test-results/`.
+`with-db.mjs` starts `postgres:16-alpine` in RAM and always removes it. `stack.mjs` then migrates and seeds it (platform closed, no pricing), creates a Super-Admin with a random password, builds the player and the dashboard, starts the API with `wrangler dev` and both builds with Vite's preview server on free ports, runs `smoke.mjs` and stops everything it started. `smoke.mjs` walks one customer loop: go live, owner sign-up and setup, OTP, a won round, sign-in from a redeem link and redeem. It then adds a city, lists the cafe, downloads a poster and QR code, browses the home page, consents at a second cafe and logs out. The round is played with the Space key; touch and the camera scan are not covered. A failure leaves a screenshot in `test-results/`.
 
 The smoke check uses the installed Microsoft Edge, so nothing is downloaded. Set `BROWSER_CHANNEL=chrome` (or another Playwright channel) where Edge is not installed.
 

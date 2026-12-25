@@ -92,6 +92,10 @@ export type CafePage = z.infer<typeof cafePageSchema>;
 
 // ---- Sign-in and consent
 
+/** `GET /v1/play/auth/session`: whether the home page offers Login or Log out. */
+export const playerSessionSchema = z.object({ signedIn: z.boolean() });
+export type PlayerSession = z.infer<typeof playerSessionSchema>;
+
 /** Marketing boxes start unticked and playing never depends on them. The age line does. */
 export const consentInputSchema = z.strictObject({
   cafeMarketing: z.boolean(),

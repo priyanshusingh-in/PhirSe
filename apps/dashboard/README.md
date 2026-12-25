@@ -8,7 +8,7 @@ Files under `src/partner/` must not import from `src/admin/`, and files under `s
 
 Tailwind's default colour palette is switched off in `src/styles.css` (`--color-*: initial;`), so only the PhirSe tokens from [`DESIGN.md`](../../DESIGN.md) exist. Components use those token utilities only — no arbitrary values such as `bg-[#123456]`.
 
-So far: the scaffold, the locked theme, the partner launch-gate screens, Super-Admin sign-in (email, password, authenticator code or recovery code, first-time authenticator setup with QR code and one-time recovery codes), the signed-in admin shell with a Sign out button, the **Launch gate** tab (platform status with a confirmation dialog, readiness checklist, Coming Soon text form, platform counts), the **Pricing** tab (current pricing, earlier versions, and a form that takes rupees, converts to paise with integer maths, and saves a new version after a confirmation dialog), the **AI and integrations** tab (encrypted third-party secrets with masked hints, Sarvam settings, and connection test buttons), and the **Game catalog** tab (list games, edit name/description/config/on-off switch, versioning on config change, register new games). Tasks: `DSH-*` and `ADM-*` in [docs/PROGRESS.md](../../docs/PROGRESS.md). Spec: sections 4, 6.2, 8.1 and 8.2.
+So far: the scaffold, the locked theme, the partner launch-gate screens, Super-Admin sign-in (email, password, authenticator code or recovery code, first-time authenticator setup with QR code and one-time recovery codes), the signed-in admin shell with a Sign out button, the **Launch gate** tab (platform status with a confirmation dialog, readiness checklist, Coming Soon text form, platform counts), the **Pricing** tab (current pricing, earlier versions, and a form that takes rupees, converts to paise with integer maths, and saves a new version after a confirmation dialog), the **AI and integrations** tab (encrypted third-party secrets with masked hints, Sarvam settings, and connection test buttons), the **Game catalog** tab (list games, edit name/description/config/on-off switch, versioning on config change, register new games), and the **Cities** tab (add, rename and turn off the cities cafes choose from). The partner portal has sign-up and sign-in, cafe settings with the directory listing, game setup, voucher redeem by code or camera, and QR code and posters. Tasks: `DSH-*` and `ADM-*` in [docs/PROGRESS.md](../../docs/PROGRESS.md). Spec: sections 4, 6.2, 8.1 and 8.2.
 
 ## Run locally
 
@@ -27,7 +27,7 @@ Needs pnpm 12. Run every command from `apps/dashboard` except where shown.
 
 3. Start the dashboard: `pnpm dev`. It serves `http://localhost:5173` and proxies `/v1` to `http://localhost:8787`.
 
-For the partner area on local ports, set `DASHBOARD_ORIGIN` in `apps/api/.dev.vars` to the address this server prints, so email links open here. `VITE_PLAYER_ORIGIN` (default `https://play.phirse.in`) is the player address shown to owners.
+For the partner area on local ports, set `DASHBOARD_ORIGIN` in `apps/api/.dev.vars` to the address this server prints, so email links open here. `VITE_PLAYER_ORIGIN` (default `https://play.phirse.in`) is the player address shown to owners and printed in the QR code and posters, so check it before anyone prints.
 
 The API address can be overridden with `VITE_API_URL` (default empty, which means same origin). Fonts are loaded from `packages/shared/assets/fonts/`; do not copy them or use a CDN.
 

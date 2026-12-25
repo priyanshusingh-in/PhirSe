@@ -1,11 +1,10 @@
-import { useState, type SubmitEvent } from 'react';
-import { LANGUAGES, contrastRatio, ownerCafeSchema, textOnAccent } from '@phirse/shared';
+import { useEffect, useState, type SubmitEvent } from 'react';
+import { LANGUAGES, citiesResponseSchema, contrastRatio, ownerCafeSchema, textOnAccent, type CityOption } from '@phirse/shared';
 
 import { cardClass, errorClass, hintClass, inputClass, labelClass, pageTitleClass, primaryButtonClass, statusClass } from '../shared/ui';
-import { errorText, ownerRequest, useOwner } from './api';
+import { PLAYER_ORIGIN, errorText, ownerRequest, useOwner } from './api';
 
 const LANGUAGE_NAMES = { en: 'English', hi: 'हिन्दी', hinglish: 'Hinglish' };
-const PLAYER_ORIGIN = import.meta.env.VITE_PLAYER_ORIGIN ?? 'https://play.phirse.in';
 
 export function CafeSettings() {
   const { cafe, setCafe } = useOwner();
@@ -13,17 +12,38 @@ export function CafeSettings() {
   const [accent, setAccent] = useState(cafe.accent);
   const [language, setLanguage] = useState(cafe.language);
   const [pin, setPin] = useState('');
+  const [cities, setCities] = useState<CityOption[] | null>(null);
+  const [cityId, setCityId] = useState(cafe.cityId ?? '');
+  const [area, setArea] = useState(cafe.area ?? '');
+  const [address, setAddress] = useState(cafe.address ?? '');
+  const [listed, setListed] = useState(cafe.isListed);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const textColour = textOnAccent(accent);
+
+  useEffect(() => {
+    ownerRequest('/cities', {}, citiesResponseSchema)
+      .then((answer) => { setCities(answer.cities); })
+      .catch((failure: unknown) => { setError(errorText(failure)); });
+  }, []);
 
   function save(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError('');
     setSaved(false);
-    const body = { name, accent, language, ...(pin === '' ? {} : { staffPin: pin }) };
+    const body = {
+      name,
+      accent,
+      language,
+      area,
+      address,
+      isListed: listed,
+      // Left out until the list has loaded, so that a failed load cannot clear the city.
+      ...(cities === null ? {} : { cityId: cityId === '' ? null : cityId }),
+      ...(pin === '' ? {} : { staffPin: pin }),
+    };
     ownerRequest('/tenant', { method: 'PATCH', body }, ownerCafeSchema)
       .then((next) => {
         setCafe(next);
@@ -70,6 +90,26 @@ export function CafeSettings() {
           value={pin}
         />
         <p className={hintClass}>{cafe.hasStaffPin ? 'A PIN is set. Leave empty to keep it.' : 'Staff type it on the customer’s phone to redeem.'}</p>
+        <fieldset className="mt-6 border-t border-border pt-4">
+          <legend className="font-bold text-ink">Cafe directory</legend>
+          <p className={hintClass}>
+            Your cafe is listed on PhirSe once your email is confirmed and city and address are filled in. The card shows
+            the reward of your first game.
+          </p>
+          <label className={`mt-4 ${labelClass}`} htmlFor="city">City</label>
+          <select className={inputClass} id="city" onChange={(event) => { setCityId(event.target.value); }} value={cityId}>
+            <option value="">Choose a city</option>
+            {cities?.map((city) => <option key={city.id} value={city.id}>{city.name}</option>)}
+          </select>
+          <label className={`mt-4 ${labelClass}`} htmlFor="area">Area</label>
+          <input className={inputClass} id="area" maxLength={60} onChange={(event) => { setArea(event.target.value); }} value={area} />
+          <label className={`mt-4 ${labelClass}`} htmlFor="address">Full address</label>
+          <input className={inputClass} id="address" maxLength={200} onChange={(event) => { setAddress(event.target.value); }} value={address} />
+          <label className="mt-4 flex min-h-11 items-center gap-2 font-semibold text-ink">
+            <input checked={listed} className="h-5 w-5 accent-brand" onChange={(event) => { setListed(event.target.checked); }} type="checkbox" />
+            List my cafe in the directory
+          </label>
+        </fieldset>
         <button className={`mt-4 ${primaryButtonClass}`} disabled={busy} type="submit">Save cafe</button>
         {error !== '' && <p className={errorClass} role="alert">{error}</p>}
         {saved && <p className={statusClass} role="status">Saved.</p>}

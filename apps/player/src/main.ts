@@ -11,11 +11,14 @@ const root: HTMLElement = app;
 
 function show(state: PlayerState): void {
   render(root, state, retry);
-  // Live, and the address names a cafe: that part is its own chunk.
+  if (state.kind !== 'live') return;
+  // Once live, the address decides: the list of cafes, or one cafe. Each is its own chunk.
   const slug = location.pathname.split('/')[1] ?? '';
-  if (state.kind === 'live' && slug !== '') {
-    void import('./cafe').then(({ openCafe }) => openCafe(root, slug));
-  }
+  if (slug === '') {
+    void import('./directory').then(({ openDirectory }) => {
+      openDirectory(root);
+    });
+  } else void import('./cafe').then(({ openCafe }) => openCafe(root, slug));
 }
 
 async function retry(): Promise<void> {

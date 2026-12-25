@@ -1,5 +1,5 @@
 import { and, eq, gt, lte } from 'drizzle-orm';
-import { getCookie, setCookie } from 'hono/cookie';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { Context } from 'hono';
 import { sha256Hex } from '../crypto';
 import type { Conn } from '../db/client';
@@ -28,6 +28,12 @@ export async function startPlayerSession(c: Context<{ Bindings: Env }>, db: Conn
     maxAge: LIFETIME_SECONDS,
     secure: !isMockMode(c.env),
   });
+}
+
+export async function endPlayerSession(c: Context<{ Bindings: Env }>, db: Conn): Promise<void> {
+  const token = getCookie(c, COOKIE);
+  if (token) await db.delete(playerSessions).where(eq(playerSessions.tokenHash, await sha256Hex(token)));
+  deleteCookie(c, COOKIE, { path: '/v1/play', secure: !isMockMode(c.env) });
 }
 
 export async function findPlayerId(c: Context, db: Conn): Promise<string | null> {

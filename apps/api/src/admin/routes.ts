@@ -21,6 +21,7 @@ import { matchTotpStep, newTotpSecret, otpauthUri } from './totp.ts';
 import { platformAdminRoutes } from './platform-admin-routes.ts';
 import { integrationsRoutes } from './integrations-routes.ts';
 import { gamesRoutes } from './games-routes.ts';
+import { citiesRoutes } from './cities-routes.ts';
 
 const INVALID_CREDENTIALS = 'Email, password or code is wrong';
 const CONFLICT_MESSAGE = 'Authenticator is already set up';
@@ -87,6 +88,7 @@ export function adminRoutes(deps: AppDeps) {
   app.route('/', platformAdminRoutes(deps));
   app.route('/', integrationsRoutes(deps));
   app.route('/', gamesRoutes(deps));
+  app.route('/', citiesRoutes(deps));
 
   app.get('/auth/me', requireAdmin(deps), (c) => {
     const admin = c.get('admin');

@@ -9,7 +9,7 @@ import {
   type ConsentLanguage,
 } from '@phirse/shared';
 import { button, el, messageOf, show } from './dom';
-import { call } from './request';
+import { ApiError, call } from './request';
 
 interface Pending {
   slug: string;
@@ -36,6 +36,74 @@ function sheet(...children: Node[]): HTMLElement {
   return el('div', {}, steam, el('section', { className: 'sheet' }, ...children));
 }
 
+/** The two marketing boxes, unticked, and the age line. */
+function consentBoxes(language: ConsentLanguage, cafeName: string) {
+  const texts = CONSENT_TEXTS[language];
+  const box = () => el('input', { type: 'checkbox' });
+  const [cafeBox, networkBox, ageBox] = [box(), box(), box()];
+  const row = (input: HTMLInputElement, text: string) => el('label', { className: 'consent' }, input, el('span', {}, text));
+  const rows = [row(cafeBox, texts.cafe(cafeName)), row(networkBox, texts.network), row(ageBox, texts.age)];
+  return { rows, cafeBox, networkBox, ageBox };
+}
+
+const AGE_NEEDED = 'Confirm that you are 18 or older to play.';
+
+const languageToggle = (language: ConsentLanguage, redraw: (next: ConsentLanguage) => void) =>
+  button(language === 'en' ? 'हिन्दी' : 'English', () => {
+    redraw(language === 'en' ? 'hi' : 'en');
+  }, 'button-link');
+
+/** Signed in already, but new to this cafe: its own consent, no second code (spec 8.5). */
+export function askConsent(root: HTMLElement, cafe: CafePage, header: () => Node, done: () => void, language: ConsentLanguage = 'en'): void {
+  const { rows, cafeBox, networkBox, ageBox } = consentBoxes(language, cafe.name);
+  const error = el('p', { className: 'error', role: 'alert' });
+  const submit = el('button', { type: 'submit', className: 'button-primary', textContent: 'Continue' });
+
+  async function send(): Promise<void> {
+    error.textContent = '';
+    if (!ageBox.checked) {
+      error.textContent = AGE_NEEDED;
+      return;
+    }
+    submit.disabled = true;
+    try {
+      await call(`/v1/play/tenants/${encodeURIComponent(cafe.slug)}/consent`, okResponseSchema, {
+        cafeMarketing: cafeBox.checked,
+        networkMarketing: networkBox.checked,
+        ageConfirmed: true,
+        textVersion: CONSENT_VERSION,
+      });
+    } catch (failure) {
+      // The session ended meanwhile: reloading brings up the sign-in.
+      if (failure instanceof ApiError && failure.code === 'UNAUTHENTICATED') {
+        done();
+        return;
+      }
+      error.textContent = messageOf(failure);
+      submit.disabled = false;
+      return;
+    }
+    done();
+  }
+
+  const form = el(
+    'form',
+    {
+      onsubmit: (event) => {
+        event.preventDefault();
+        void send();
+      },
+    },
+    ...rows,
+    error,
+    submit,
+  );
+  const toggle = languageToggle(language, (next) => {
+    askConsent(root, cafe, header, done, next);
+  });
+  show(root, 'consent', header(), sheet(el('h1', { textContent: 'One thing first' }), toggle, form));
+}
+
 /** Phone, the two consent boxes, then the 4-digit code (spec 5.1, 5.4). */
 export function signIn(root: HTMLElement, cafe: CafePage, header: () => Node, done: () => void): void {
   const pending = pendingFor(cafe.slug);
@@ -43,16 +111,13 @@ export function signIn(root: HTMLElement, cafe: CafePage, header: () => Node, do
   else phoneStep('en');
 
   function phoneStep(language: ConsentLanguage, typed = ''): void {
-    const texts = CONSENT_TEXTS[language];
     const phone = el('input', { id: 'phone', type: 'tel', inputMode: 'numeric', maxLength: 10, autocomplete: 'tel-national', value: typed });
-    const box = () => el('input', { type: 'checkbox' });
-    const [cafeBox, networkBox, ageBox] = [box(), box(), box()];
-    const row = (input: HTMLInputElement, text: string) => el('label', { className: 'consent' }, input, el('span', {}, text));
+    const { rows, cafeBox, networkBox, ageBox } = consentBoxes(language, cafe.name);
     const error = el('p', { className: 'error', role: 'alert' });
     const submit = el('button', { type: 'submit', className: 'button-primary', textContent: 'Send code on WhatsApp' });
-    const toggle = button(language === 'en' ? 'हिन्दी' : 'English', () => {
-      phoneStep(language === 'en' ? 'hi' : 'en', phone.value);
-    }, 'button-link');
+    const toggle = languageToggle(language, (next) => {
+      phoneStep(next, phone.value);
+    });
     const form = el(
       'form',
       {
@@ -64,9 +129,7 @@ export function signIn(root: HTMLElement, cafe: CafePage, header: () => Node, do
       },
       el('label', { htmlFor: 'phone', textContent: 'Mobile number (+91)' }),
       phone,
-      row(cafeBox, texts.cafe(cafe.name)),
-      row(networkBox, texts.network),
-      row(ageBox, texts.age),
+      ...rows,
       error,
       submit,
     );
@@ -78,7 +141,7 @@ export function signIn(root: HTMLElement, cafe: CafePage, header: () => Node, do
         return;
       }
       if (!ageBox.checked) {
-        error.textContent = 'Confirm that you are 18 or older to play.';
+        error.textContent = AGE_NEEDED;
         return;
       }
       submit.disabled = true;

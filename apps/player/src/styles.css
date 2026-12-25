@@ -28,6 +28,11 @@
   box-sizing: border-box;
 }
 
+/* A class that sets `display` would otherwise show a hidden element. */
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   background: var(--canvas);
@@ -155,6 +160,34 @@ h2 {
 
 .cafe-bar {
   border-bottom: 0;
+}
+
+.top-bar .account {
+  margin: 0 0 0 auto;
+}
+
+select {
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 16px;
+  padding: 0 12px;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.cafe-head {
+  margin: -16px -16px 12px;
+  padding: 12px 16px;
+  border-radius: 9px 9px 0 0;
+  overflow-wrap: anywhere;
+}
+
+a.button-primary {
+  color: var(--surface);
+  text-decoration: none;
 }
 
 .cafe-name {

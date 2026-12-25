@@ -1,0 +1,3 @@
+# core-js only prints a donation message in its postinstall, so it is not run.
+allowBuilds:
+  core-js: false

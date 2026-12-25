@@ -1,9 +1,14 @@
 // The whole customer loop through the real routes. Needs Postgres: run with `pnpm test:db`.
-import { CONSENT_VERSION, cupsFor, type RoundResult, type StartSessionResponse } from '@phirse/shared';
+import { CONSENT_VERSION, cupsFor, type DirectoryResponse, type RoundResult, type StartSessionResponse } from '@phirse/shared';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { COOKIE_NAME } from './admin/auth';
+import { createAdmin } from './admin/create-admin';
+import { createSession } from './admin/sessions';
 import { createApp } from './app';
 import { pgOpenDb } from './db/client';
+import * as schema from './db/schema';
 import { seed } from './db/seed';
 import { createTestDatabase } from './db/test-db';
 import type { Env } from './env';
@@ -121,10 +126,11 @@ describe('customer loop', () => {
     await send('POST', '/v1/owner/auth/forgot-password', { email: 'other-cafe@test.in' });
     const older = emailToken();
     await send('POST', '/v1/owner/auth/forgot-password', { email: 'other-cafe@test.in' });
-    const stale = await send('POST', '/v1/owner/auth/reset-password', { token: older, password: 'another-password' });
-    expect(stale.body.code).toBe('LINK_INVALID');
     const reset = await send('POST', '/v1/owner/auth/reset-password', { token: emailToken(), password: 'another-password' });
     expect(reset.status).toBe(200);
+    // Once one link has been used, the others are dead.
+    const stale = await send('POST', '/v1/owner/auth/reset-password', { token: older, password: 'third-password' });
+    expect(stale.body.code).toBe('LINK_INVALID');
     // The reset ends the earlier session.
     expect((await send('GET', '/v1/owner/tenant', undefined, other)).status).toBe(401);
     other = (await login('another-password')).cookie;
@@ -218,5 +224,74 @@ describe('customer loop', () => {
     expect(results.map((r) => r.body.outcome).sort()).toEqual(['SOLD_OUT', 'WIN']);
     const count = await client.query<{ n: number }>('select count(*)::int as n from vouchers');
     expect(count.rows[0]?.n).toBe(2);
+  });
+});
+
+describe('cafe directory', () => {
+  const list = async (query = '') => (await send('GET', `/v1/play/cafes${query}`)).body as unknown as DirectoryResponse;
+  let cityId = '';
+
+  it('lets the Super-Admin keep a city list without two spellings of one city', async () => {
+    const db = drizzle(client, { schema });
+    const admin = await createAdmin(db, 'p', { email: 'admin@test.in', password: 'Correct-horse-battery-1' });
+    const cookie = `${COOKIE_NAME}=${await createSession(db, admin.id, new Date())}`;
+    expect((await send('POST', '/v1/admin/cities', { name: 'Pune' })).status).toBe(401);
+    const made = await send('POST', '/v1/admin/cities', { name: 'Pune' }, cookie);
+    expect(made.status).toBe(201);
+    cityId = (made.body.cities as { id: string }[])[0]?.id ?? '';
+    expect((await send('POST', '/v1/admin/cities', { name: 'pune' }, cookie)).body.code).toBe('CONFLICT');
+    const renamed = await send('PATCH', `/v1/admin/cities/${cityId}`, { name: 'Pune City' }, cookie);
+    expect(renamed.body.cities).toMatchObject([{ name: 'Pune City', isActive: true, cafes: 0 }]);
+  });
+
+  it('lists a cafe only with a confirmed email, a city, an address and the owner willing', async () => {
+    const owner = (await send('POST', '/v1/owner/auth/login', { email: 'chai-corner@test.in', password: 'long-enough-password' })).cookie;
+    expect((await list()).cafes).toEqual([]);
+    expect((await send('PATCH', '/v1/owner/tenant', { cityId, address: '12 MG Road', area: 'Camp' }, owner)).status).toBe(200);
+    const page = await list();
+    expect(page.cafes).toMatchObject([{ slug: 'chai-corner', city: 'Pune City', rewardTitle: 'Free chai', isOpen: true }]);
+    expect(page.cities).toMatchObject([{ id: cityId }]);
+    expect((await list('?search=corner&city=' + cityId)).cafes).toHaveLength(1);
+    // A percent sign is searched for as a letter.
+    expect((await list('?search=%25')).cafes).toHaveLength(0);
+    await send('PATCH', '/v1/owner/tenant', { isListed: false }, owner);
+    expect((await list()).cafes).toEqual([]);
+    await send('PATCH', '/v1/owner/tenant', { isListed: true }, owner);
+    await client.query(`update tenants set email_verified_at = null where slug = 'chai-corner'`);
+    expect((await list()).cafes).toEqual([]);
+    await client.query(`update tenants set email_verified_at = now() where slug = 'chai-corner'`);
+  });
+
+  it('pages through the list without repeating or dropping a cafe', async () => {
+    await client.query(
+      `insert into tenants (slug, name, owner_email, password_hash, email_verified_at, city_id, address)
+       select 'page-' || n, 'Page Cafe ' || lpad(n::text, 2, '0'), 'page-' || n || '@test.in', 'x', now(), $1, 'Road'
+       from generate_series(1, 25) n`,
+      [cityId],
+    );
+    const first = await list('?search=page%20cafe');
+    const second = await list('?search=page%20cafe&page=2');
+    expect([first.cafes.length, first.hasMore, second.cafes.length, second.hasMore]).toEqual([20, true, 5, false]);
+    expect(new Set([...first.cafes, ...second.cafes].map((cafe) => cafe.slug)).size).toBe(25);
+  });
+
+  it('asks a signed-in player for consent at a new cafe, and logs out', async () => {
+    const player = await signInPlayer('chai-corner', '9000000006');
+    const second = await newCafe('second-cafe');
+    await send('POST', '/v1/owner/auth/verify-email', { token: emailToken() });
+    await send('PATCH', '/v1/owner/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free bun' }, second);
+    const page = () => send('GET', '/v1/play/tenants/second-cafe', undefined, player);
+    expect((await page()).body.visitor).toBe('NEEDS_CONSENT');
+    const early = await send('POST', '/v1/play/sessions/start', { slug: 'second-cafe', gameId: 'perfect-pour' }, player);
+    expect(early.body.code).toBe('CONSENT_REQUIRED');
+    const consent = { cafeMarketing: false, networkMarketing: false, ageConfirmed: true, textVersion: CONSENT_VERSION };
+    expect((await send('POST', '/v1/play/tenants/second-cafe/consent', consent)).status).toBe(401);
+    expect((await send('POST', '/v1/play/tenants/second-cafe/consent', consent, player)).status).toBe(200);
+    expect((await page()).body.visitor).toBe('READY');
+    expect((await send('GET', '/v1/play/auth/session', undefined, player)).body.signedIn).toBe(true);
+    await send('POST', '/v1/play/auth/logout', undefined, player);
+    // The old cookie is dead on the server, not only cleared in the browser.
+    expect((await send('GET', '/v1/play/auth/session', undefined, player)).body.signedIn).toBe(false);
+    expect((await page()).body.visitor).toBe('SIGNED_OUT');
   });
 });

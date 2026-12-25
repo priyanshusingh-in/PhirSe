@@ -8,6 +8,7 @@ import { OwnerContext, ownerRequest } from './api';
 import { ForgotPassword, Login, Register, ResetPassword, VerifyEmail } from './AuthPages';
 import { CafeGames } from './CafeGames';
 import { CafeSettings } from './CafeSettings';
+import { Poster } from './Poster';
 import { Redeem } from './Redeem';
 
 type Session = { kind: 'loading' } | { kind: 'signed-out' } | { kind: 'unavailable' } | { kind: 'signed-in'; cafe: OwnerCafe };
@@ -74,6 +75,7 @@ export function PartnerPortal() {
         <NavLink className={navLinkClass} end to="/">Your cafe</NavLink>
         <NavLink className={navLinkClass} to="/games">Games</NavLink>
         <NavLink className={navLinkClass} to="/redeem">Redeem</NavLink>
+        <NavLink className={navLinkClass} to="/poster">QR and posters</NavLink>
         <button className={`ml-auto ${secondaryButtonClass}`} onClick={signOut} type="button">Sign out</button>
       </nav>
       <Routes>
@@ -82,6 +84,7 @@ export function PartnerPortal() {
         <Route element={<CafeSettings />} index />
         <Route element={<CafeGames />} path="games" />
         <Route element={<Redeem />} path="redeem" />
+        <Route element={<Poster />} path="poster" />
         <Route element={<Navigate replace to="/" />} path="*" />
       </Routes>
     </OwnerContext.Provider>

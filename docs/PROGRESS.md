@@ -83,10 +83,18 @@ The customer loop, API-12 to API-19, DSH-3, DSH-4, DSH-6 and PLY-3 to PLY-9 (202
 - No plan or wallet is enforced: an unpaid cafe can play, and OTPs are counted in `otp_usage_monthly` but not charged (API-24). Rate limits and the daily OTP breakers are enforced.
 - The round token is a random session id bound to the player cookie, not a signed token.
 - A script can still win; the win limit and the cafe's daily reward cap bound what it gains. Flagging of implausible scores is not built.
-- A player who has not consented at a cafe verifies by OTP again (API-36 is not built).
 - Perfect Pour is computed from hold time, so it needs no physics step or delta clamp.
 - Choices to confirm: owner session 7 days, player session 30 days, email verify link 24 hours, reset link 30 minutes, round 30 minutes.
 - Not checked: a real phone, touch input on the game, scanning the voucher QR with a camera, and the Hindi texts.
+
+The cafe directory batch, API-34, API-36, PLY-14, PLY-15 and DSH-5 (2026-12-25): public list with search and city filter, login, logout, consent at a new cafe, QR code and A3, A4 and A6 posters. Checked by `loop.db.test.ts` and `pnpm test:fullstack:headless`. Limits:
+
+- No cafe photos yet (API-35, needs R2), so DSH-11 is partly done: city, area, address and the hide switch work.
+- API-31 is partly done: only the Super-Admin city list, with its own Cities tab. Cafe list and suspend are not built.
+- A cafe is listed only after its email is confirmed. The spec does not ask for this; it keeps made-up cafes off the list.
+- The list is cached for 60 seconds through the Cache API, which works only on a custom domain. That has not been seen running.
+- "Lapsed cafes show as unavailable" waits for plan enforcement (API-23). A cafe with no game turned on shows as unavailable.
+- Not checked: a printed poster, scanning it with a phone, and the map link.
 
 API-3 (done): `pnpm db:seed` creates the closed `platform_config` row and the `perfect-pour` game (needs `SUPPORT_EMAIL`). The `create-admin` script is done (A-005): `pnpm dev:db:admin` locally, `pnpm admin:create` elsewhere. The hidden password prompt was checked on Windows by the owner (2026-12-13).
 
@@ -169,7 +177,7 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 | [x] | API-13 | Tenant profile and per-game config | api | API-11, API-12 | 9.3 |
 | [x] | DSH-3 | Onboarding: signup, profile, slug, accent color, staff PIN | dashboard | DSH-1, API-12, Q15 | 8.3 |
 | [x] | DSH-4 | Multi-game configurator and live mobile preview | dashboard | DSH-3, API-13 | 8.3 |
-| [ ] | DSH-5 | QR code and Poster Studio (A3, A4, A6) | dashboard | DSH-3 | 8.3 |
+| [x] | DSH-5 | QR code and Poster Studio (A3, A4, A6) | dashboard | DSH-3 | 8.3 |
 
 ### F5. Player OTP and consent
 
@@ -248,7 +256,7 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-31 | Tenant list, suspend and activate, city list | api | API-8, API-12 | 8.2 |
+| [~] | API-31 | Tenant list, suspend and activate, city list | api | API-8, API-12 | 8.2 |
 | [ ] | API-32 | Campaign moderation queue | api | API-8, API-27 | 8.2 |
 | [ ] | API-33 | Compliance and audit log endpoints, OTP breaker override | api | API-8, API-16 | 8.2 |
 | [ ] | ADM-6 | Tab: Tenants and Cafes | dashboard | ADM-1, API-31 | 8.2 |
@@ -259,12 +267,12 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-34 | Listing fields, reserved slugs, public directory endpoint with response caching and search rate limit | api | API-13, Q19, Q20 | 8.5, 9.1 |
+| [x] | API-34 | Listing fields, reserved slugs, public directory endpoint with response caching and search rate limit | api | API-13, Q19, Q20 | 8.5, 9.1 |
 | [ ] | API-35 | Cafe image upload, validation and storage | api | API-13, Q17 | 8.5 |
-| [ ] | API-36 | Consent at a new cafe for a logged-in player; logout | api | API-16 | 8.5, 5.1 |
-| [ ] | PLY-14 | Home page: list, search, city filter, cards, lazy chunk | player | PLY-3, API-34 | 8.5 |
-| [ ] | PLY-15 | Header login (choose cafe first), logout, consent-only step | player | PLY-4, PLY-14, API-36 | 8.5 |
-| [ ] | DSH-11 | Listing settings: city, area, address, image, hide toggle | dashboard | DSH-3, API-34, API-35 | 8.5 |
+| [x] | API-36 | Consent at a new cafe for a logged-in player; logout | api | API-16 | 8.5, 5.1 |
+| [x] | PLY-14 | Home page: list, search, city filter, cards, lazy chunk | player | PLY-3, API-34 | 8.5 |
+| [x] | PLY-15 | Header login (choose cafe first), logout, consent-only step | player | PLY-4, PLY-14, API-36 | 8.5 |
+| [~] | DSH-11 | Listing settings: city, area, address, image, hide toggle | dashboard | DSH-3, API-34, API-35 | 8.5 |
 
 ### F15. Spotify song requests (blocked)
 

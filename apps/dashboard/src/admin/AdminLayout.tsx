@@ -62,6 +62,11 @@ function AdminLinks() {
           Game catalog
         </NavLink>
       </li>
+      <li>
+        <NavLink className={navLinkClass} to="/admin/cities">
+          Cities
+        </NavLink>
+      </li>
     </ul>
   );
 }

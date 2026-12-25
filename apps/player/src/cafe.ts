@@ -11,7 +11,7 @@ import {
 } from '@phirse/shared';
 import { button, el, messageOf, show } from './dom';
 import { ApiError, call } from './request';
-import { signIn } from './signin';
+import { askConsent, signIn } from './signin';
 import { isMuted, setMuted } from './sound';
 
 /** Each game is its own chunk, loaded when it is played. */
@@ -61,8 +61,10 @@ export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
   function home(): void {
     if (!cafe.isOpen || playable.length === 0) {
       show(root, 'cafe-closed', header(), el('h1', { textContent: 'Not playing right now' }), el('p', { textContent: 'Ask the staff, or come back later.' }));
-    } else if (cafe.visitor !== 'READY') {
+    } else if (cafe.visitor === 'SIGNED_OUT') {
       signIn(root, cafe, header, reload);
+    } else if (cafe.visitor === 'NEEDS_CONSENT') {
+      askConsent(root, cafe, header, reload);
     } else {
       const high = cafe.highScoreToday === null ? null : el('p', { textContent: `Today's best score: ${String(cafe.highScoreToday)}` });
       const cards = playable.map((game) =>
@@ -81,7 +83,7 @@ export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
 
   function problem(error: unknown): void {
     if (error instanceof ApiError && (error.code === 'UNAUTHENTICATED' || error.code === 'CONSENT_REQUIRED')) {
-      cafe.visitor = 'SIGNED_OUT';
+      cafe.visitor = error.code === 'UNAUTHENTICATED' ? 'SIGNED_OUT' : 'NEEDS_CONSENT';
       home();
       return;
     }
