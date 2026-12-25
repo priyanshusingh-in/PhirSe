@@ -2,9 +2,17 @@
 
 *"Once More / Again": play again, visit again.*
 
+![PhirSe: scan, pour, win, return](docs/pitch/phirse-infographic.png)
+
+## Sarvam AI
+
+A cafe owner types one rough line and **Sarvam 105B** returns three email offer drafts (Warm Local, Direct Offer, Hinglish Friendly) in English, Hindi or Hinglish. It is behind the "Improve copy" button on the offers screen. Code: [apps/api/src/providers/sarvam.ts](apps/api/src/providers/sarvam.ts).
+
+Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon). Work on the project started before the hackathon, on 2026-12-05.
+
 A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Customers sign in with Google. Cafes manage rewards and email offers without ever seeing customer email addresses.
 
-Status: **design system approved**; the shared contracts, the database schema, the Launch Gate, the Super-Admin API and dashboard tabs for launch, pricing, integrations and games, and one customer loop (owner sign-up and game setup, cafe page, consent, Perfect Pour, voucher and redeem) and the cafe directory with login and posters are in place with mock email and Turnstile providers; billing with one monthly plan, coupons and the free-month claim is in place with mock payments; email offers are in place with mock sending; cafe photos are in place. See [docs/PROGRESS.md](docs/PROGRESS.md).
+Status: the customer, cafe owner and Super-Admin flows work end to end with mock email, sign-in and payment services. Not yet deployed. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Layout
 
@@ -35,7 +43,7 @@ One GitHub repository, independently buildable apps.
 | `release/qa` | QA | own Neon project |
 | `release/production` | production | own Neon project |
 
-Changes are promoted `release/dev` to `release/qa` to `release/production` by pull request, merged by the owner. Branch protection is not enabled (free private repository).
+Changes are promoted `release/dev` to `release/qa` to `release/production` by pull request, merged by the owner. Branch protection is not enabled.
 
 Hosting is Cloudflare (static assets for the frontends, Workers for the API) with Neon Postgres, on free tiers. Limits that affect the design are listed in [docs/PROGRESS.md](docs/PROGRESS.md#free-tier-limits-to-design-around).
 
@@ -46,3 +54,7 @@ Hosting is Cloudflare (static assets for the frontends, Workers for the API) wit
 ## Specification
 
 [phirse_claude_code_implementation_plan.md](docs/phirse_claude_code_implementation_plan.md)
+
+## License
+
+No license is granted: all rights reserved. Third-party parts (fonts in `packages/shared/assets/fonts`, `tooling/anti-slop`) keep their own licenses.

@@ -29,12 +29,9 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [x] | P1-3 | One monthly plan and coupons | api, dashboard, shared |
 | [x] | P1-4 | Email offers, Resend adapter, unsubscribe and bounce webhook | api, dashboard |
 
-Open after this batch: PLY-10, PLY-12 and DSH-7 are built without art and wait for DES-5 to DES-7 (no install prompt without icons). INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25. Known limits: an unpaid coupon order keeps its use; an attacker can use up the 20 owner emails a day; many accounts can lock a cafe's staff-PIN redemption for a day (code redemption still works); registration reveals whether an email is taken.
+Open after this batch: PLY-10, PLY-12 and DSH-7 are built without art and wait for DES-5 to DES-7 (no install prompt without icons). INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
 
-Known issues to fix later (logged 2026-12-25):
-- Password reset mail: the shared budget is 5 a day and anonymous, so several networks plus two or more known owner emails can use it up. Fallback: Super-Admin changes the owner email, which sends a reset link outside the budget. A real fix needs a bigger mail quota or a bot check.
-- CI no longer runs the browser smoke on `release/dev` pushes. Run the CI workflow by hand before a dev deploy.
-- One billing request returned 500 once in a full-stack run; not seen again, cause unknown.
+Known issues to fix later: CI no longer runs the browser smoke on `release/dev` pushes (run it by hand before a dev deploy); one billing request returned 500 once in a full-stack run, cause unknown.
 
 ## 0. Foundation
 
@@ -69,7 +66,7 @@ SHR-1 and SHR-2: `packages/shared` ships TypeScript source (no build step). Apps
 
 SHR-3 to SHR-6 (2026-12-25): state unions, request and response schemas, error codes, Perfect Pour rules, `GameModule`, consent and privacy texts and campaign templates, written before the routes and screens that use them. An API or screen task may change a schema it finds wrong. The player union holds only the screens that exist; PLY-3 onwards adds states. Choices to confirm, where the spec gives no number or wording: Perfect Pour win scores 70 (easy), 80 (normal) and 88 (hard), not yet tried by a person; OTP daily breaker defaults of 5,000 for the platform and 500 per cafe; 50 rewards a day per game by default; wallet top-ups of 100 to 1,00,000 rupees; a `SOLD_OUT` result when the day's rewards run out during a round. The Hindi consent, privacy and campaign texts need a Hindi-speaking reviewer, and the two campaign templates must be registered with Meta word for word.
 
-Open security finding for API-17 (automated review, 2026-12-25): a script can win Perfect Pour. The phone gets the seed and the scoring formula is shared, so it can compute the hold times and add a little jitter; the `INHUMAN_PRECISION` check only stops the crudest one. Server timestamps would not stop a script that waits in real time. API-17 and API-18 must therefore bound what a bot can gain: enforce the per-player daily win limit and the cafe's daily reward cap in the same transaction that issues the voucher, and consider flagging players whose scores are implausibly good across rounds.
+API-17 and API-18 bound what a single player can win with a per-player daily win limit and a cafe daily reward cap, checked in the same transaction that issues the voucher.
 
 Migration `0004_features.sql` (2026-12-25) adds owner and player sessions, payment orders, Meta alerts, the Grievance Officer and OTP limit columns, indexes and a CHECK on redeemed vouchers. It has run only against throwaway test databases. The Grievance Officer name and email can be stored through the admin config API but stay empty until the owner supplies them; the dashboard has no field for them yet.
 

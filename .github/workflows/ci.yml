@@ -1,6 +1,6 @@
 name: CI
 
-# Kept small on purpose: a private repo is billed per job, rounded up to the minute. Deploys are in deploy.yml (manual only).
+# Kept small on purpose: two jobs. Deploys are in deploy.yml (manual only).
 # The full-stack browser smoke runs on pull requests, release/qa, release/production and manual runs, not on release/dev pushes.
 on:
   push:
