@@ -319,6 +319,9 @@ async function privacyLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) {
   await cafe.getByRole('button', { name: 'Activate' }).click();
   await cafe.getByRole('button', { name: 'Suspend' }).waitFor();
 
+  await page.goto(`${dashboardOrigin}/admin/campaigns`);
+  await page.getByText('Nothing is waiting.').waitFor();
+
   await page.goto(`${dashboardOrigin}/admin/compliance`);
   const limits = page.getByRole('region', { name: 'Login code limits' });
   await limits.getByRole('button', { name: 'Ignore limits' }).click();

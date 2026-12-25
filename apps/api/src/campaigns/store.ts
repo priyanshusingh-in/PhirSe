@@ -167,6 +167,39 @@ export async function toCampaigns(db: Conn, rows: CampaignRow[]): Promise<Campai
   });
 }
 
+/**
+ * The Super-Admin's decision on a waiting network offer, taken once. Rejecting returns the whole hold. Returns the
+ * ids to queue.
+ */
+export async function decideCampaign(tx: Conn, id: string, decision: 'APPROVE' | 'REJECT'): Promise<string[]> {
+  const [found] = await tx.select({ tenantId: campaigns.tenantId }).from(campaigns).where(eq(campaigns.id, id));
+  if (!found) throw new AppError('NOT_FOUND', 'Campaign not found');
+  await lockTenant(tx, found.tenantId);
+  const [campaign] = await tx
+    .update(campaigns)
+    .set({ status: decision === 'APPROVE' ? 'QUEUED' : 'REJECTED' })
+    .where(and(eq(campaigns.id, id), eq(campaigns.status, 'PENDING_APPROVAL')))
+    .returning();
+  if (!campaign) throw new AppError('CONFLICT', 'This campaign was already decided');
+  if (decision === 'REJECT') {
+    await applyEntry(tx, {
+      tenantId: campaign.tenantId,
+      type: 'REFUND_FAILED_DELIVERY',
+      amountPaise: campaign.totalCostPaise,
+      referenceId: campaign.id,
+      idempotencyKey: `campaign-rejected:${campaign.id}`,
+    });
+    return [];
+  }
+  // The hourly sweep counts its hour from now, not from when the cafe asked.
+  const rows = await tx
+    .update(campaignRecipients)
+    .set({ updatedAt: new Date() })
+    .where(eq(campaignRecipients.campaignId, id))
+    .returning({ id: campaignRecipients.id });
+  return rows.map((row) => row.id);
+}
+
 export async function ownCampaigns(db: Conn, tenantId: string): Promise<Campaign[]> {
   const rows = await db
     .select()

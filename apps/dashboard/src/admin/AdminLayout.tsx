@@ -73,6 +73,11 @@ function AdminLinks() {
         </NavLink>
       </li>
       <li>
+        <NavLink className={navLinkClass} to="/admin/campaigns">
+          Campaigns
+        </NavLink>
+      </li>
+      <li>
         <NavLink className={navLinkClass} to="/admin/compliance">
           Compliance
         </NavLink>

@@ -2,21 +2,27 @@ import {
   ADMIN_PAGE_SIZE,
   adminPageQuerySchema,
   adminTenantPatchSchema,
+  campaignReviewRequestSchema,
   complianceLogsQuerySchema,
   otpBreakerPatchSchema,
+  renderCampaign,
+  type AdminCampaignsResponse,
   type AdminTenant,
   type ComplianceLogsResponse,
   type ComplianceSummary,
   type OtpBreaker,
 } from '@phirse/shared';
-import { and, count, desc, eq, gte, ilike, isNotNull, isNull, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, ne, or, type SQL } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { planState } from '../cafe';
+import { enqueue } from '../campaigns/queue';
+import { decideCampaign, toCampaigns } from '../campaigns/store';
 import { sha256Hex } from '../crypto';
 import type { Conn } from '../db/client';
 import {
   adminAuditLogs,
   admins,
+  campaigns,
   cities,
   consentAuditLogs,
   metaAlerts,
@@ -140,6 +146,36 @@ async function complianceLogs(db: Conn, kind: 'consent' | 'admin', page: number)
   return { kind, hasMore: rows.length > ADMIN_PAGE_SIZE, logs };
 }
 
+/** Network offers: every one waiting, oldest first, then the latest decided. */
+async function moderationQueue(db: Conn): Promise<AdminCampaignsResponse> {
+  const network = eq(campaigns.scope, 'NETWORK_ALL');
+  const pending = await db
+    .select()
+    .from(campaigns)
+    .where(and(network, eq(campaigns.status, 'PENDING_APPROVAL')))
+    .orderBy(asc(campaigns.createdAt), asc(campaigns.id));
+  const recent = await db
+    .select()
+    .from(campaigns)
+    .where(and(network, ne(campaigns.status, 'PENDING_APPROVAL')))
+    .orderBy(desc(campaigns.createdAt), desc(campaigns.id))
+    .limit(25);
+  const cafeIds = [...pending, ...recent].map((row) => row.tenantId);
+  const cafes = cafeIds.length === 0 ? [] : await db.select().from(tenants).where(inArray(tenants.id, cafeIds));
+  const named = async (rows: (typeof campaigns.$inferSelect)[]) =>
+    (await toCampaigns(db, rows)).map((campaign, index) => {
+      const cafe = cafes.find((row) => row.id === rows[index]?.tenantId);
+      const name = cafe?.name ?? '';
+      return {
+        ...campaign,
+        cafeName: name,
+        cafeSlug: cafe?.slug ?? '',
+        preview: renderCampaign(campaign.language, name, campaign.message),
+      };
+    });
+  return { pending: await named(pending), recent: await named(recent) };
+}
+
 /** Super-Admin: cafes with suspend and activate, and the compliance view. */
 export function oversightRoutes(deps: AppDeps) {
   const app = new Hono<{ Bindings: Env; Variables: { admin: AdminSession } }>();
@@ -170,6 +206,30 @@ export function oversightRoutes(deps: AppDeps) {
       }),
     );
     return c.json(cafe);
+  });
+
+  app.get('/campaigns', requireAdmin(deps), async (c) => c.json(await deps.openDb(c.env)(moderationQueue)));
+
+  app.post('/campaigns/:id/review', requireAdmin(deps), async (c) => {
+    const id = c.req.param('id');
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new AppError('NOT_FOUND', 'Campaign not found');
+    const { decision } = await body(c, campaignReviewRequestSchema);
+    const adminId = c.get('admin').id;
+    const toSend = await deps.openDb(c.env)((db) =>
+      db.transaction(async (tx) => {
+        const ids = await decideCampaign(tx, id, decision);
+        const action = decision === 'APPROVE' ? 'CAMPAIGN_APPROVED' : 'CAMPAIGN_REJECTED';
+        await writeAudit(tx, adminId, action, { targetId: id });
+        return ids;
+      }),
+    );
+    // If queueing fails, the hourly sweep queues these again.
+    try {
+      await enqueue(c.env.CAMPAIGN_QUEUE, toSend);
+    } catch {
+      console.error('campaign not queued', id);
+    }
+    return c.json(await deps.openDb(c.env)(moderationQueue));
   });
 
   app.get('/compliance/summary', requireAdmin(deps), async (c) => c.json(await deps.openDb(c.env)(complianceSummary)));

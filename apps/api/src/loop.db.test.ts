@@ -1,6 +1,7 @@
 // The whole customer loop through the real routes. Needs Postgres: run with `pnpm test:db`.
 import {
   CONSENT_VERSION,
+  adminCampaignsResponseSchema,
   adminTenantsResponseSchema,
   analyticsSchema,
   complianceLogsResponseSchema,
@@ -728,10 +729,71 @@ describe('campaigns', () => {
     expect(() => cleanDrafts(drafts('Guaranteed lottery with every cup'))).toThrow(/copy helper/);
   });
 
+  it('stops offers from the WhatsApp preference and never stores a number with a notice', async () => {
+    const hook = (field: string, value: unknown) =>
+      app.request(
+        '/v1/webhooks/meta-whatsapp',
+        { method: 'POST', headers: { 'x-hub-signature-256': 'mock' }, body: JSON.stringify({ entry: [{ changes: [{ field, value }] }] }) },
+        env,
+      );
+    const optedOut = async () =>
+      (await client.query<{ n: string }>('select count(*) as n from players where global_opt_out')).rows[0]?.n;
+    const before = Number(await optedOut());
+    await hook('user_preferences', {
+      user_preferences: [{ wa_id: `91${phones[1] ?? ''}`, category: 'marketing_messages', value: 'stop' }],
+    });
+    expect(Number(await optedOut())).toBe(before + 1);
+    await hook('message_template_status_update', { event: 'REJECTED', message_template_name: 'phirse_cafe_offer_en' });
+    await hook('something_new', { wa_id: `91${phones[2] ?? ''}` });
+    const alerts = (await client.query<{ field: string; event: string; detail: string }>('select field, event, detail from meta_alerts')).rows;
+    expect(alerts).toEqual([{ field: 'message_template_status_update', event: 'REJECTED', detail: 'phirse_cafe_offer_en' }]);
+    // Undone, so that the next test's network offer still has its two players.
+    await client.query('update players set global_opt_out = false where phone_hmac = (select phone_hmac from players where global_opt_out order by created_at desc limit 1)');
+  });
+
   it('answers the address check only with the right string', async () => {
     const check = (token: string) =>
       app.request(`/v1/webhooks/meta-whatsapp?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=42`, {}, env);
     expect(await (await check('verify-me')).text()).toBe('42');
     expect((await check('wrong')).status).toBe(401);
+  });
+});
+
+describe('campaign approval', () => {
+  it('sends an approved network offer once and returns the money for a rejected one', async () => {
+    const made = await createAdmin(drizzle(client, { schema }), 'p', { email: 'moderator@test.in', password: 'Correct-horse-battery-1' });
+    const admin = `${COOKIE_NAME}=${await createSession(drizzle(client, { schema }), made.id, new Date())}`;
+    const queue = async () =>
+      adminCampaignsResponseSchema.parse((await send('GET', '/v1/admin/campaigns', undefined, admin)).body);
+    const review = (id: string, decision: string) =>
+      send('POST', `/v1/admin/campaigns/${id}/review`, { decision }, admin);
+    const wallet = async () =>
+      (await client.query<{ w: number }>(`select wallet_balance_paise as w from tenants where slug = 'offer-cafe'`)).rows[0]?.w ?? 0;
+
+    queued.length = 0;
+    const [waiting] = (await queue()).pending;
+    expect(waiting).toMatchObject({ cafeSlug: 'offer-cafe', recipientCount: 2 });
+    expect(waiting?.preview).toContain('Hello from Cafe offer-cafe!');
+    const before = await wallet();
+    expect((await review(waiting?.id ?? '', 'REJECT')).status).toBe(200);
+    expect(await wallet()).toBe(before + 180);
+    expect((await review(waiting?.id ?? '', 'APPROVE')).body.code).toBe('CONFLICT');
+    expect(queued).toHaveLength(0);
+
+    await client.query('update players set last_blasted_at = null, last_network_blast_at = null');
+    await client.query('update tenant_players set last_blasted_by_tenant_at = null');
+    const owner = await send('POST', '/v1/owner/auth/login', { email: 'offer-cafe@test.in', password: 'long-enough-password' });
+    const message = 'आज चाय के साथ बिस्कुट मुफ़्त';
+    await send(
+      'POST',
+      '/v1/owner/campaigns',
+      { scope: 'NETWORK_ALL', segment: 'ALL', language: 'hi', message, maxCostPaise: 1000, requestId: crypto.randomUUID() },
+      owner.cookie,
+    );
+    const [next] = (await queue()).pending;
+    const both = await Promise.all([review(next?.id ?? '', 'APPROVE'), review(next?.id ?? '', 'APPROVE')]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(queued.flatMap((m) => m.recipientIds)).toHaveLength(2);
+    expect((await queue()).recent.map((c) => c.status)).toEqual(['QUEUED', 'REJECTED']);
   });
 });

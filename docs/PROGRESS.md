@@ -90,7 +90,7 @@ The customer loop, API-12 to API-19, DSH-3, DSH-4, DSH-6 and PLY-3 to PLY-9 (202
 The cafe directory batch, API-34, API-36, PLY-14, PLY-15 and DSH-5 (2026-12-25): public list with search and city filter, login, logout, consent at a new cafe, QR code and A3, A4 and A6 posters. Checked by `loop.db.test.ts` and `pnpm test:fullstack:headless`. Limits:
 
 - No cafe photos yet (API-35, needs R2), so DSH-11 is partly done: city, area, address and the hide switch work.
-- API-26 to API-30 and DSH-10 (done, mock providers only): the cost is held when the offer is made and each message that is skipped or fails is refunded. A message is never sent twice; if the Worker cannot tell whether it left, it is refunded and not resent. An hourly job queues again what never reached the queue. Network offers need the Pro plan and wait for approval (API-32). Before live use: the live WhatsApp adapter is not built (no phone number ID is stored), the two marketing templates need Meta approval with a stop-link button, set the META_VERIFY_TOKEN Worker secret and the META_APP_SECRET integration, create the two queues, and check the Sarvam `v2` chat URL from the spec against Sarvam's current docs (the public page shows `v1`).
+- API-26 to API-30 and DSH-10 (done, mock providers only): the cost is held when the offer is made and each message that is skipped or fails is refunded. A message is never sent twice; if the Worker cannot tell whether it left, it is refunded and not resent. An hourly job queues again what never reached the queue. Network offers need the Pro plan and wait for Super-Admin approval (API-32, ADM-7); rejecting returns the money. Before live use: the live WhatsApp adapter is not built (no phone number ID is stored), the two marketing templates need Meta approval with a stop-link button, set the META_VERIFY_TOKEN Worker secret and the META_APP_SECRET integration, create the two queues, and check the Sarvam `v2` chat URL from the spec against Sarvam's current docs (the public page shows `v1`).
 - API-25, DSH-9, API-20 and PLY-11 (done): counts for today, 7 or 30 days, never a person. Returning players play without a new code, so the funnel need not fall at each step.
 - API-31, API-33, ADM-6 and ADM-8 (done): cafe list with suspend and activate, consent and admin logs with players shown only as a short tag, code limits with a timed override. WhatsApp alerts stay empty until the Meta webhook (API-30).
 - A cafe is listed only after its email is confirmed. The spec does not ask for this; it keeps made-up cafes off the list.
@@ -270,10 +270,10 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [x] | API-31 | Tenant list, suspend and activate, city list | api | API-8, API-12 | 8.2 |
-| [ ] | API-32 | Campaign moderation queue | api | API-8, API-27 | 8.2 |
+| [x] | API-32 | Campaign moderation queue | api | API-8, API-27 | 8.2 |
 | [x] | API-33 | Compliance and audit log endpoints, OTP breaker override | api | API-8, API-16 | 8.2 |
 | [x] | ADM-6 | Tab: Tenants and Cafes | dashboard | ADM-1, API-31 | 8.2 |
-| [ ] | ADM-7 | Tab: Campaign Moderation | dashboard | ADM-1, API-32 | 8.2 |
+| [x] | ADM-7 | Tab: Campaign Moderation | dashboard | ADM-1, API-32 | 8.2 |
 | [x] | ADM-8 | Tab: Compliance and Audit | dashboard | ADM-1, API-33 | 8.2 |
 
 ### F14. Public cafe directory

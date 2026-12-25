@@ -5,6 +5,7 @@ import { AdminLayout } from './admin/AdminLayout';
 import { Cafes } from './admin/Cafes';
 import { Cities } from './admin/Cities';
 import { Compliance } from './admin/Compliance';
+import { Moderation } from './admin/Moderation';
 import { Games } from './admin/Games';
 import { Integrations } from './admin/Integrations';
 import { LaunchGate } from './admin/LaunchGate';
@@ -75,6 +76,7 @@ export function App() {
           <Route element={<Games />} path="games" />
           <Route element={<Cities />} path="cities" />
           <Route element={<Cafes />} path="cafes" />
+          <Route element={<Moderation />} path="campaigns" />
           <Route element={<Compliance />} path="compliance" />
           <Route element={<LaunchGate />} path="*" />
         </Route>
