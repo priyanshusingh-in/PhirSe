@@ -29,7 +29,7 @@ Before marking work done, run `pnpm typecheck && pnpm lint && pnpm test` in ever
 
 - pnpm 12 blocks dependency install scripts. If install fails with `ERR_PNPM_IGNORED_BUILDS`, approve by name (`pnpm approve-builds esbuild workerd`); never use `--all`.
 - `apps/api/pnpm-workspace.yaml` exists only to hold `allowBuilds`; it is not a workspace.
-- There are no CI workflows yet. Run checks locally.
+- CI (`.github/workflows/ci.yml`) is small on purpose; `docs/SETUP.md` section 11 says what runs when. Run checks locally first.
 
 ## Contracts and API errors
 

@@ -207,10 +207,9 @@ Tests:
 - `tests/fullstack`: `pnpm install`, then `pnpm test:fullstack:headless`. It needs Docker and Edge (or `BROWSER_CHANNEL=chrome`). It reads `apps/api/.dev.vars.example` as its env file, so that file must keep working. The run uses mock mode and needs no real secrets.
 - `tooling/deploy-secrets.test.mjs`: `node --test tooling/deploy-secrets.test.mjs`. It runs the secrets step of `deploy.yml` with a stubbed `pnpm`.
 
-CI (`.github/workflows/ci.yml`, on every push to a release branch and every pull request):
-- `checks` (per package): typecheck, lint, unit tests, audit.
-- `gates`: anti-slop gate, player build, bundle budget.
-- `database`: installs every app and `tests/fullstack`, runs `pnpm test:db` in `apps/api`, installs Chromium with `playwright-core install --with-deps chromium`, then runs `pnpm test:fullstack:headless` with `BROWSER_CHANNEL=chromium`. Docker is preinstalled on the runner. Not verified until the first CI run.
+CI (`.github/workflows/ci.yml`, on pushes to a release branch and on pull requests; skipped when only Markdown or `docs/` changed). Two jobs, to keep billed minutes low:
+- `web`: anti-slop gate; typecheck, lint, unit tests and audit for `packages/shared`, `apps/player` and `apps/dashboard`; player build and bundle budget.
+- `api`: typecheck, lint, unit tests, audit and `pnpm test:db` for `apps/api`. The full-stack headless smoke (Chromium) also runs on pull requests, `release/qa` and `release/production`, but not on pushes to `release/dev`; run it locally before pushing risky changes.
 
 ## 12. Deploy (GitHub Actions)
 
@@ -335,6 +334,5 @@ Steps (PowerShell, from any folder **outside** the repo, because the dump holds 
 - Google: whether the consent screen asks for authorised domains, whether `openid email` needs verification, and whether `workers.dev` hosts pass Google's rules.
 - The current DNS provider for `bytefwd.tech`, its records, and its DNSSEC state.
 - Razorpay: dashboard labels for the webhook steps, and the Automatic Capture setting, which is described by Razorpay's docs found through search but not fetched directly (confirm on a test order, section 8).
-- CI: the `database` job has not run yet. Open items: that `wrangler dev` starts on the runner, and that `playwright-core install --with-deps chromium` and `BROWSER_CHANNEL=chromium` launch the browser.
 - Neon: the Postgres major version of each project, and whether instant restore is on your plan.
 - Cloudflare R2 pricing and the card requirement (taken from `docs/PROGRESS.md`, not re-checked).

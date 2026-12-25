@@ -22,7 +22,7 @@ One GitHub repository, independently buildable apps.
 
 ### Independence rules
 
-- Each app and package has its own `package.json`, lockfile and CI job.
+- Each app and package has its own `package.json`, lockfile.
 - No root workspace and no Turborepo.
 - Apps never import from each other.
 - Shared code is consumed only through `packages/shared`, as `"link:../../packages/shared"` (a symlink, so edits show up at once). If an app moves to its own repository, only that one dependency line has to change.
