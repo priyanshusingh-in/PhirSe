@@ -43,7 +43,8 @@ export function createMockProviders(outbox: DevOutbox): Providers {
     turnstile: { verify: (token) => Promise.resolve(token !== 'mock-fail') },
     payments: {
       createOrder(amountPaise, receipt) {
-        const orderId = nextId('order');
+        // Order ids are unique in the database, so they must not restart with the process.
+        const orderId = `order_${crypto.randomUUID()}`;
         outbox.add({ provider: 'payments', to: receipt, body: { orderId, amountPaise } });
         return Promise.resolve({ orderId });
       },

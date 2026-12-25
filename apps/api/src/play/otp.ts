@@ -1,12 +1,14 @@
 import { OTP_LIFETIME_SECONDS, OTP_MAX_ATTEMPTS } from '@phirse/shared';
 import { and, count, desc, eq, gt, gte, isNull, lt, sql } from 'drizzle-orm';
 import { otpHash, safeEqual } from '../crypto';
-import type { Db } from '../db/client';
+import type { Conn, Db } from '../db/client';
 import { otpUsageMonthly, otpVerifications, platformConfig } from '../db/schema';
 import type { Env } from '../env';
 import { AppError } from '../errors';
+import { currentPricing } from '../pricing';
 import { createProviders } from '../providers';
 import { indiaDay, startOfIndiaDay } from '../time';
+import { applyEntry, lockTenant } from '../wallet';
 
 /** Codes one phone may ask for, whoever pays. */
 export const PHONE_LIMITS = [
@@ -48,39 +50,99 @@ export async function sendOtp(db: Db, env: Env, tenantId: string | null, phone: 
   const now = new Date();
   await checkBreakers(db, tenantId, now);
   const code = newCode();
-  // A new code cancels the earlier ones.
-  await db
-    .update(otpVerifications)
-    .set({ expiresAt: now })
-    .where(
-      and(
-        eq(otpVerifications.phoneHmac, hmac),
-        forCafe(tenantId),
-        isNull(otpVerifications.verifiedAt),
-        gt(otpVerifications.expiresAt, now),
-      ),
-    );
-  await db.insert(otpVerifications).values({
-    phoneHmac: hmac,
-    tenantId,
-    otpHash: await otpHash(env.OTP_PEPPER, tenantId, hmac, code),
-    createdAt: now,
-    expiresAt: new Date(now.getTime() + OTP_LIFETIME_SECONDS * 1000),
+  const hash = await otpHash(env.OTP_PEPPER, tenantId, hmac, code);
+  const month = indiaDay(now).slice(0, 7);
+  // The quota or the overage is taken before the code is sent, so parallel requests cannot spend the same money.
+  const { id, chargedPaise } = await db.transaction(async (tx) => {
+    const chargedPaise = tenantId === null ? 0 : await overageDue(tx, tenantId, month);
+    // A new code cancels the earlier ones.
+    await tx
+      .update(otpVerifications)
+      .set({ expiresAt: now })
+      .where(
+        and(
+          eq(otpVerifications.phoneHmac, hmac),
+          forCafe(tenantId),
+          isNull(otpVerifications.verifiedAt),
+          gt(otpVerifications.expiresAt, now),
+        ),
+      );
+    const [row] = await tx
+      .insert(otpVerifications)
+      .values({
+        phoneHmac: hmac,
+        tenantId,
+        otpHash: hash,
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + OTP_LIFETIME_SECONDS * 1000),
+      })
+      .returning({ id: otpVerifications.id });
+    if (!row) throw new Error('code not created');
+    if (tenantId !== null) await countCode(tx, tenantId, month, row.id, chargedPaise);
+    return { id: row.id, chargedPaise };
   });
   try {
     await createProviders(env).whatsapp.sendOtp(phone, code);
   } catch {
+    if (tenantId !== null) await db.transaction((tx) => uncountCode(tx, tenantId, month, id, chargedPaise));
     throw new AppError('MESSAGE_NOT_SENT', 'We could not send the code. Try again.');
   }
-  // Counted for billing; quota and overage charges come with billing (API-24).
-  if (tenantId === null) return;
-  await db
+}
+
+/** What this cafe's next code costs its wallet: nothing while the month's quota lasts. Locks the cafe. */
+async function overageDue(tx: Conn, tenantId: string, month: string): Promise<number> {
+  const tenant = await lockTenant(tx, tenantId);
+  const prices = await currentPricing(tx);
+  const [usage] = await tx
+    .select({ sent: otpUsageMonthly.otpsSent })
+    .from(otpUsageMonthly)
+    .where(and(eq(otpUsageMonthly.tenantId, tenantId), eq(otpUsageMonthly.yearMonth, month)));
+  const quota = tenant.planTier === 'PRO' ? prices.proOtpQuota : prices.baseOtpQuota;
+  return (usage?.sent ?? 0) < quota ? 0 : prices.otpOveragePaise;
+}
+
+async function countCode(tx: Conn, tenantId: string, month: string, codeId: string, chargedPaise: number) {
+  if (chargedPaise > 0) {
+    const paid = await applyEntry(tx, {
+      tenantId,
+      type: 'DEBIT_OTP_OVERAGE',
+      amountPaise: -chargedPaise,
+      referenceId: codeId,
+      idempotencyKey: `otp:${codeId}`,
+    });
+    if (!paid) throw new AppError('OTP_QUOTA_EXHAUSTED', 'This cafe cannot send new codes right now. Ask at the counter.');
+  }
+  await tx
     .insert(otpUsageMonthly)
-    .values({ tenantId, yearMonth: indiaDay(now).slice(0, 7), otpsSent: 1 })
+    .values({ tenantId, yearMonth: month, otpsSent: 1, overageChargedPaise: chargedPaise })
     .onConflictDoUpdate({
       target: [otpUsageMonthly.tenantId, otpUsageMonthly.yearMonth],
-      set: { otpsSent: sql`${otpUsageMonthly.otpsSent} + 1` },
+      set: {
+        otpsSent: sql`${otpUsageMonthly.otpsSent} + 1`,
+        overageChargedPaise: sql`${otpUsageMonthly.overageChargedPaise} + ${chargedPaise}`,
+      },
     });
+}
+
+/** The message never left: give the quota or the money back. */
+async function uncountCode(tx: Conn, tenantId: string, month: string, codeId: string, chargedPaise: number) {
+  await lockTenant(tx, tenantId);
+  if (chargedPaise > 0) {
+    await applyEntry(tx, {
+      tenantId,
+      type: 'REFUND_FAILED_DELIVERY',
+      amountPaise: chargedPaise,
+      referenceId: codeId,
+      idempotencyKey: `otp-refund:${codeId}`,
+    });
+  }
+  await tx
+    .update(otpUsageMonthly)
+    .set({
+      otpsSent: sql`${otpUsageMonthly.otpsSent} - 1`,
+      overageChargedPaise: sql`${otpUsageMonthly.overageChargedPaise} - ${chargedPaise}`,
+    })
+    .where(and(eq(otpUsageMonthly.tenantId, tenantId), eq(otpUsageMonthly.yearMonth, month)));
 }
 
 /** Spend the latest code for this phone at this cafe, or throw. */

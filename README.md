@@ -4,7 +4,7 @@
 
 A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Cafes manage rewards and WhatsApp offers without ever seeing customer phone numbers.
 
-Status: **design system approved**; the shared contracts, the database schema, the Launch Gate, the Super-Admin API and dashboard tabs for launch, pricing, integrations and games, and one customer loop (owner sign-up and game setup, cafe page, OTP and consent, Perfect Pour, voucher and redeem) and the cafe directory with login and posters are in place with mock email, WhatsApp and Turnstile providers; cafe photos, billing, analytics and campaigns are not built yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
+Status: **design system approved**; the shared contracts, the database schema, the Launch Gate, the Super-Admin API and dashboard tabs for launch, pricing, integrations and games, and one customer loop (owner sign-up and game setup, cafe page, OTP and consent, Perfect Pour, voucher and redeem) and the cafe directory with login and posters are in place with mock email, WhatsApp and Turnstile providers; billing with mock payments is in place; cafe photos, analytics and campaigns are not built yet. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Layout
 

@@ -1,6 +1,6 @@
 import { DIRECTORY_PAGE_SIZE, GAME_RULES, type CafeCard, type DirectoryQuery, type DirectoryResponse } from '@phirse/shared';
 import { and, asc, eq, ilike, inArray, isNotNull, ne } from 'drizzle-orm';
-import { branding } from '../cafe';
+import { branding, canServe } from '../cafe';
 import type { Conn } from '../db/client';
 import { cities, games, tenantGames, tenants } from '../db/schema';
 
@@ -47,6 +47,7 @@ export async function directory(db: Conn, query: DirectoryQuery): Promise<Direct
 
   const page = rows.slice(0, DIRECTORY_PAGE_SIZE);
   const rewards = await firstRewards(db, page.map((row) => row.cafe.id));
+  const now = new Date();
   const cafes: CafeCard[] = page.map(({ cafe, city }) => ({
     slug: cafe.slug,
     name: cafe.name,
@@ -56,7 +57,7 @@ export async function directory(db: Conn, query: DirectoryQuery): Promise<Direct
     city,
     address: cafe.address ?? '',
     rewardTitle: rewards.get(cafe.id) ?? null,
-    isOpen: rewards.has(cafe.id),
+    isOpen: canServe(cafe, now) && rewards.has(cafe.id),
   }));
   const active = await db
     .select({ id: cities.id, name: cities.name })

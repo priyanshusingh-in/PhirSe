@@ -9,6 +9,8 @@ import {
   ownerRegisterRequestSchema,
   redeemCodeRequestSchema,
   resetPasswordRequestSchema,
+  subscribeRequestSchema,
+  topupRequestSchema,
   verifyEmailRequestSchema,
   type CounterToday,
   type OwnerCafe,
@@ -16,6 +18,7 @@ import {
 } from '@phirse/shared';
 import { and, count, eq, gt, gte, isNull, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { billingSummary, createPaymentOrder } from '../billing';
 import { branding, planState, type Tenant } from '../cafe';
 import { sha256Hex, staffPinHash } from '../crypto';
 import type { Conn } from '../db/client';
@@ -33,6 +36,7 @@ const AUTH_LIMIT = { limit: 10, windowSeconds: 900 };
 const EMAIL_LIMIT = { limit: 50, windowSeconds: 3600 };
 const IP_LIMIT = { limit: 20, windowSeconds: 900 };
 const CODE_LIMIT = { limit: 60, windowSeconds: 900 };
+const PAY_LIMIT = { limit: 10, windowSeconds: 900 };
 const VERIFY_HOURS = 24;
 const RESET_MINUTES = 30;
 
@@ -230,6 +234,28 @@ export function ownerRoutes(deps: AppDeps) {
       }),
     );
     return c.json({ ok: true });
+  });
+
+  app.get('/billing', owner, async (c) =>
+    c.json(await deps.openDb(c.env)((db) => billingSummary(db, c.get('tenant'), new Date()))),
+  );
+
+  app.post('/billing/topup', owner, async (c) => {
+    const { amountPaise } = await body(c, topupRequestSchema);
+    const tenantId = c.get('tenant').id;
+    await limit(deps, c.env, `pay:${tenantId}`, [PAY_LIMIT]);
+    return c.json(
+      await deps.openDb(c.env)((db) => createPaymentOrder(db, c.env, tenantId, { kind: 'TOPUP', amountPaise })),
+    );
+  });
+
+  app.post('/billing/subscribe', owner, async (c) => {
+    const { tier } = await body(c, subscribeRequestSchema);
+    const tenantId = c.get('tenant').id;
+    await limit(deps, c.env, `pay:${tenantId}`, [PAY_LIMIT]);
+    return c.json(
+      await deps.openDb(c.env)((db) => createPaymentOrder(db, c.env, tenantId, { kind: 'SUBSCRIPTION', tier })),
+    );
   });
 
   app.get('/tenant', owner, (c) => c.json(toCafe(c.get('tenant'))));

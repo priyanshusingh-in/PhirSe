@@ -10,6 +10,7 @@ export interface ResponseSchema<T> {
 export interface RequestOptions {
   method?: string;
   body?: unknown;
+  headers?: Record<string, string>;
 }
 
 /** An API failure the screens can map to a message. `NETWORK` covers fetch failures, timeouts and contract mismatches. */
@@ -40,6 +41,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions, schem
       credentials: 'include',
       headers: {
         accept: 'application/json',
+        ...options.headers,
         ...(payload === undefined ? {} : { 'content-type': 'application/json' }),
       },
       body: payload === undefined ? null : JSON.stringify(payload),

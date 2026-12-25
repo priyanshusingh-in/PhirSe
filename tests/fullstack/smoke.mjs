@@ -135,6 +135,16 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   await page.goto(`${dashboardOrigin}${link.pathname}${link.hash}`);
   await page.getByRole('status').filter({ hasText: 'Email confirmed.' }).waitFor();
   await page.getByRole('link', { name: 'Continue' }).click();
+  // Nobody can play until the plan is paid; the mock payment stands in for Razorpay.
+  await page.getByRole('link', { name: 'Pay now' }).click();
+  await page.getByRole('button', { name: /for a month of Base$/ }).click();
+  await page.getByRole('button', { name: 'Pay now (test)' }).click();
+  await page.getByText(/^Base plan, paid until/).waitFor();
+  await page.getByLabel('Add money, in rupees').fill('100');
+  await page.getByRole('button', { name: 'Add money', exact: true }).click();
+  await page.getByRole('button', { name: 'Pay now (test)' }).click();
+  await page.getByRole('heading', { name: 'Wallet: ₹100.00' }).waitFor();
+  await page.getByRole('link', { name: 'Your cafe' }).click();
   await page.getByLabel('Staff PIN (4 digits)').fill('4821');
   await page.getByRole('button', { name: 'Save cafe' }).click();
   await saved(page);
@@ -231,6 +241,7 @@ async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin })
   const post = async (path, data, method = 'post') => {
     const response = await page.request[method](`${dashboardOrigin}/v1/owner${path}`, { data });
     assert.ok(response.ok(), await response.text());
+    return response.json();
   };
   await post('/auth/register', {
     cafeName: 'Second Cafe',
@@ -241,6 +252,12 @@ async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin })
   const token = (await sent(apiOrigin, 'email')).text.split('#token=')[1];
   await post('/auth/verify-email', { token });
   await post('/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free bun' }, 'patch');
+  const { orderId } = await post('/billing/subscribe', { tier: 'BASE' });
+  const paid = await page.request.post(`${dashboardOrigin}/v1/webhooks/razorpay`, {
+    headers: { 'x-razorpay-signature': 'mock' },
+    data: { type: 'order.paid', orderId },
+  });
+  assert.equal(paid.status(), 200, await paid.text());
 
   await page.goto(playerOrigin);
   await heading('Cafes to play at');

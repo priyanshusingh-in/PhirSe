@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
 import { okResponseSchema, ownerCafeSchema, type OwnerCafe } from '@phirse/shared';
 
 import { ApiError } from '../shared/request';
 import { cardClass, headingClass, navLinkClass, primaryButtonClass, secondaryButtonClass } from '../shared/ui';
 import { OwnerContext, ownerRequest } from './api';
+import { Billing } from './Billing';
 import { ForgotPassword, Login, Register, ResetPassword, VerifyEmail } from './AuthPages';
 import { CafeGames } from './CafeGames';
 import { CafeSettings } from './CafeSettings';
@@ -76,8 +77,15 @@ export function PartnerPortal() {
         <NavLink className={navLinkClass} to="/games">Games</NavLink>
         <NavLink className={navLinkClass} to="/redeem">Redeem</NavLink>
         <NavLink className={navLinkClass} to="/poster">QR and posters</NavLink>
+        <NavLink className={navLinkClass} to="/billing">Billing</NavLink>
         <button className={`ml-auto ${secondaryButtonClass}`} onClick={signOut} type="button">Sign out</button>
       </nav>
+      {session.cafe.plan.state !== 'PAID' && location.pathname !== '/billing' && (
+        <p className="mb-4 rounded-md border border-border bg-surface p-4 text-ink" role="status">
+          {session.cafe.plan.state === 'GRACE' ? 'Your plan has ended.' : 'Players cannot play until your plan is paid.'}{' '}
+          <Link className="font-semibold text-brand underline" to="/billing">Pay now</Link>
+        </p>
+      )}
       <Routes>
         {open}
         <Route element={<Navigate replace to={from} />} path="login" />
@@ -85,6 +93,7 @@ export function PartnerPortal() {
         <Route element={<CafeGames />} path="games" />
         <Route element={<Redeem />} path="redeem" />
         <Route element={<Poster />} path="poster" />
+        <Route element={<Billing />} path="billing" />
         <Route element={<Navigate replace to="/" />} path="*" />
       </Routes>
     </OwnerContext.Provider>

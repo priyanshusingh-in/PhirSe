@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { handlePaymentWebhook } from './billing';
 import { AppError } from './errors';
 import type { AppDeps, Env } from './env';
 import { loadPlatformStatus } from './platform';
@@ -38,6 +39,14 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env; Variables: { adm
   app.route('/v1/owner', ownerRoutes(deps));
   app.route('/v1/play', playRoutes(deps));
   app.route('/v1/privacy', privacyRoutes(deps));
+
+  // Signed by Razorpay, not by a session. Outside the Launch Gate, so that a payment is never lost.
+  app.post('/v1/webhooks/razorpay', async (c) => {
+    const raw = await c.req.text();
+    const signature = c.req.header('x-razorpay-signature') ?? '';
+    await deps.openDb(c.env)((db) => handlePaymentWebhook(db, c.env, raw, signature));
+    return c.json({ ok: true });
+  });
 
   app.notFound((c) => c.json(new AppError('NOT_FOUND', 'Route not found').toBody(), 404));
 

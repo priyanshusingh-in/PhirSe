@@ -1,8 +1,8 @@
 // The whole customer loop through the real routes. Needs Postgres: run with `pnpm test:db`.
-import { CONSENT_VERSION, cupsFor, type DirectoryResponse, type RoundResult, type StartSessionResponse } from '@phirse/shared';
+import { CONSENT_VERSION, cupsFor, type BillingSummary, type DirectoryResponse, type RoundResult, type StartSessionResponse } from '@phirse/shared';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { COOKIE_NAME } from './admin/auth';
 import { createAdmin } from './admin/create-admin';
 import { createSession } from './admin/sessions';
@@ -14,6 +14,7 @@ import { createTestDatabase } from './db/test-db';
 import { optOutToken } from './crypto';
 import type { Env } from './env';
 import { devOutbox } from './providers';
+import { indiaDay } from './time';
 
 let client: pg.Client;
 let drop: () => Promise<void>;
@@ -35,6 +36,12 @@ beforeAll(async () => {
   app = createApp({ openDb: () => pgOpenDb(url), hit: () => Promise.resolve({ allowed: true }) });
   await seed(client, 'help@test.in');
   await client.query('update platform_config set is_platform_live = true');
+  await createAdmin(drizzle(client, { schema }), 'p', { email: 'pricing@test.in', password: 'Correct-horse-battery-1' });
+  await client.query(
+    `insert into platform_pricing (base_plan_paise, pro_plan_paise, base_otp_quota, pro_otp_quota, otp_overage_paise,
+       whatsapp_marketing_paise, configured_by_admin_id)
+     select 99900, 199900, 500, 2000, 25, 90, id from admins limit 1`,
+  );
 });
 afterAll(() => drop());
 
@@ -62,6 +69,8 @@ async function newCafe(slug: string) {
     password: 'long-enough-password',
   });
   expect(made.status).toBe(201);
+  // Paying is covered by the billing tests; here the plan is simply current.
+  await client.query(`update tenants set plan_paid_until = current_date + 30 where slug = $1`, [slug]);
   return made.cookie;
 }
 
@@ -351,5 +360,112 @@ describe('privacy page', () => {
   it('answers the same for a number it has never seen', async () => {
     expect((await request('9000000099')).status).toBe(200);
     expect((await confirm('9000000099', String(lastSent('whatsapp').code))).status).toBe(200);
+  });
+});
+
+describe('billing', () => {
+  let owner = '';
+
+  const webhook = async (orderId: unknown, signature = 'mock') => {
+    const response = await app.request(
+      '/v1/webhooks/razorpay',
+      { method: 'POST', headers: { 'x-razorpay-signature': signature }, body: JSON.stringify({ type: 'order.paid', orderId }) },
+      env,
+    );
+    return response.status;
+  };
+  const buy = async (path: 'topup' | 'subscribe', body: unknown) => {
+    const order = await send('POST', `/v1/owner/billing/${path}`, body, owner);
+    expect(order.body.checkout).toBe('mock');
+    return order.body.orderId;
+  };
+  const summary = async () => (await send('GET', '/v1/owner/billing', undefined, owner)).body as unknown as BillingSummary;
+  const askCode = (phone: string) => send('POST', '/v1/play/auth/send-otp', { slug: 'money-cafe', phone, turnstileToken: 'ok' });
+  const paidUntil = (days: number) =>
+    client.query(`update tenants set plan_paid_until = $1 where slug = 'money-cafe'`, [
+      indiaDay(new Date(Date.now() + days * 86_400_000)),
+    ]);
+  const monthFrom = async (date: string) =>
+    (await client.query<{ d: string }>(`select ($1::date + interval '1 month')::date::text as d`, [date])).rows[0]?.d;
+  const isOpen = async () => (await send('GET', '/v1/play/tenants/money-cafe')).body.isOpen;
+
+  it('keeps an unpaid cafe closed until the signed webhook pays it, once', async () => {
+    owner = await newCafe('money-cafe');
+    await send('POST', '/v1/owner/auth/verify-email', { token: emailToken() });
+    await send('PATCH', '/v1/owner/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free chai' }, owner);
+    await client.query(`update tenants set plan_paid_until = null where slug = 'money-cafe'`);
+    expect(await isOpen()).toBe(false);
+    expect((await askCode('9000000001')).body.code).toBe('CAFE_UNAVAILABLE');
+
+    const order = await buy('subscribe', { tier: 'BASE' });
+    expect((await summary()).plan.state).toBe('UNPAID');
+    expect(await webhook(order, 'forged')).toBe(401);
+    expect(await webhook('order_unknown')).toBe(200);
+    expect(await Promise.all([webhook(order), webhook(order), webhook(order)])).toEqual([200, 200, 200]);
+    expect((await summary()).plan).toMatchObject({ state: 'PAID', paidUntil: await monthFrom(indiaDay(new Date())) });
+    expect(await isOpen()).toBe(true);
+  });
+
+  it('adds months to the same plan but starts a different plan today', async () => {
+    const first = (await summary()).plan.paidUntil ?? '';
+    await webhook(await buy('subscribe', { tier: 'BASE' }));
+    expect((await summary()).plan.paidUntil).toBe(await monthFrom(first));
+    await webhook(await buy('subscribe', { tier: 'PRO' }));
+    expect((await summary()).plan).toMatchObject({ tier: 'PRO', paidUntil: await monthFrom(indiaDay(new Date())) });
+    await webhook(await buy('subscribe', { tier: 'BASE' }));
+  });
+
+  it('credits a top-up once and refuses amounts out of range', async () => {
+    expect((await send('POST', '/v1/owner/billing/topup', { amountPaise: 9_900 }, owner)).status).toBe(400);
+    const order = await buy('topup', { amountPaise: 10_000 });
+    await Promise.all([webhook(order), webhook(order)]);
+    const after = await summary();
+    expect(after.walletBalancePaise).toBe(10_000);
+    expect(after.ledger).toMatchObject([{ entryType: 'CREDIT_TOPUP', amountPaise: 10_000, balanceAfterPaise: 10_000 }]);
+  });
+
+  it('charges the wallet past the quota, never below zero, and gives back a code that was not sent', async () => {
+    await client.query(
+      `insert into otp_usage_monthly (tenant_id, year_month, otps_sent)
+       select id, $1, 500 from tenants where slug = 'money-cafe'`,
+      [indiaDay(new Date()).slice(0, 7)],
+    );
+    await client.query(`update tenants set wallet_balance_paise = 50 where slug = 'money-cafe'`);
+
+    vi.spyOn(devOutbox, 'add').mockImplementationOnce(() => {
+      throw new Error('no network');
+    });
+    expect((await askCode('9000000002')).body.code).toBe('MESSAGE_NOT_SENT');
+    expect(await summary()).toMatchObject({ walletBalancePaise: 50, otp: { used: 500, overageChargedPaise: 0 } });
+
+    const phones = ['9000000003', '9000000004', '9000000005', '9000000006'];
+    const answers = await Promise.all(phones.map(askCode));
+    expect(answers.filter((a) => a.status === 200)).toHaveLength(2);
+    expect(answers.filter((a) => a.body.code === 'OTP_QUOTA_EXHAUSTED')).toHaveLength(2);
+    expect(await summary()).toMatchObject({ walletBalancePaise: 0, otp: { used: 502, overageChargedPaise: 50 } });
+    await client.query('delete from otp_usage_monthly');
+  });
+
+  it('serves through the seven grace days, then stops new rounds but not one already started', async () => {
+    const player = await signInPlayer('money-cafe', '9000000007');
+    await paidUntil(-7);
+    expect(await isOpen()).toBe(true);
+    const started = await send('POST', '/v1/play/sessions/start', { slug: 'money-cafe', gameId: 'perfect-pour' }, player);
+    const session = started.body as unknown as StartSessionResponse;
+    await client.query(`update game_sessions set started_at = started_at - interval '60 seconds' where id = $1`, [session.sessionToken]);
+    await paidUntil(-8);
+    expect((await summary()).plan.state).toBe('LAPSED');
+    expect(await isOpen()).toBe(false);
+    expect((await playRound(player, 'money-cafe')).body.code).toBe('CAFE_UNAVAILABLE');
+    const done = await send(
+      'POST',
+      '/v1/play/sessions/complete',
+      { sessionToken: session.sessionToken, telemetry: { pours: goodPours(session.seed) } },
+      player,
+    );
+    const { voucher } = done.body as { voucher?: { code: string } };
+    expect(voucher?.code).toBeDefined();
+    expect((await send('GET', '/v1/play/tenants/money-cafe', undefined, player)).body.voucher).not.toBeNull();
+    expect((await send('POST', '/v1/owner/vouchers/redeem-code', { code: voucher?.code }, owner)).status).toBe(200);
   });
 });

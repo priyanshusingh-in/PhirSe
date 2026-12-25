@@ -105,6 +105,8 @@ Privacy rights, API-21 and PLY-13 (2026-12-25): `/privacy` in the player app (no
 - Nothing sends a stop link yet: campaigns (API-27) must build it with `optOutToken`. An opt-out is for good; ticking a consent box again later does not undo it.
 - The Hindi on the page needs a Hindi-speaking reviewer.
 
+API-22 to API-24 and DSH-8 (done): a paid plan (or its 7 grace days) is now needed for new players, codes and rounds; a round already started can still finish and won vouchers can still be redeemed. Paying for the same tier adds a month to the paid-until date; changing tier starts a new month today and unused days are dropped, so cheap months cannot become Pro months (owner to confirm). Money counts only on a signed `order.paid` webhook. A code past the monthly quota is paid from the wallet before it is sent and returned if sending fails. Before live payments the owner must save the three Razorpay secrets, add the webhook `/v1/webhooks/razorpay` for `order.paid`, and turn on automatic payment capture in Razorpay. The live Razorpay calls and the checkout window have not been run against Razorpay.
+
 API-3 (done): `pnpm db:seed` creates the closed `platform_config` row and the `perfect-pour` game (needs `SUPPORT_EMAIL`). The `create-admin` script is done (A-005): `pnpm dev:db:admin` locally, `pnpm admin:create` elsewhere. The hidden password prompt was checked on Windows by the owner (2026-12-13).
 
 ADM-1 (task A-008, written 2026-12-13): two-step sign-in in the dashboard (email and password, then code), first-time authenticator setup with a QR code drawn from the `uqr` 0.1.3 matrix (no dependency of its own), recovery codes shown once, a session check on load and a Sign out button. The password stays in memory only. The Launch Gate and Pricing tabs follow in ADM-2 and ADM-3.
@@ -238,10 +240,10 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-22 | Double-entry `wallet_ledger`, idempotency, row locks (one client per transaction) | api | API-2, Q2 | 5.4 |
-| [ ] | API-23 | Razorpay top-up, plan subscribe, signed webhook | api | API-5, API-22, Q11, Q16 | 9.3 |
-| [ ] | API-24 | Monthly OTP quota and overage debit | api | API-15, API-22, Q5 | 5.4 |
-| [ ] | DSH-8 | Billing UI: wallet, plan switcher, OTP quota bar | dashboard | DSH-3, API-23 | 8.3 |
+| [x] | API-22 | Double-entry `wallet_ledger`, idempotency, row locks (one client per transaction) | api | API-2, Q2 | 5.4 |
+| [x] | API-23 | Razorpay top-up, plan subscribe, signed webhook | api | API-5, API-22, Q11, Q16 | 9.3 |
+| [x] | API-24 | Monthly OTP quota and overage debit | api | API-15, API-22, Q5 | 5.4 |
+| [x] | DSH-8 | Billing UI: wallet, plan switcher, OTP quota bar | dashboard | DSH-3, API-23 | 8.3 |
 
 ### F11. Analytics
 

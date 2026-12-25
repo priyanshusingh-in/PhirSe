@@ -14,7 +14,7 @@ import {
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { cache } from 'hono/cache';
-import { branding, type Tenant } from '../cafe';
+import { branding, canServe, type Tenant } from '../cafe';
 import { encrypt, parseKeyRing, phoneHmac, safeEqual, staffPinHash } from '../crypto';
 import type { Conn } from '../db/client';
 import { consentAuditLogs, games, players, tenantDailyScans, tenantGames, tenantPlayers, tenants, vouchers } from '../db/schema';
@@ -62,10 +62,9 @@ async function offeredGames(db: Conn, tenantId: string) {
   return rows.filter((row) => GAME_RULES[row.id] !== undefined);
 }
 
-/** Plan payment is not enforced yet: billing (API-23) does not exist, so no cafe could ever be paid. */
 async function openCafe(db: Conn, slug: string): Promise<Tenant> {
   const cafe = await cafeBySlug(db, slug);
-  if (cafe.status !== 'ACTIVE' || cafe.emailVerifiedAt === null || (await offeredGames(db, cafe.id)).length === 0) {
+  if (!canServe(cafe, new Date()) || (await offeredGames(db, cafe.id)).length === 0) {
     throw new AppError('CAFE_UNAVAILABLE', 'This cafe is not taking players right now');
   }
   return cafe;
@@ -184,7 +183,7 @@ export function playRoutes(deps: AppDeps) {
         name: cafe.name,
         ...branding(cafe),
         imagePath: null,
-        isOpen: cafe.status === 'ACTIVE' && cafe.emailVerifiedAt !== null && offered.length > 0,
+        isOpen: canServe(cafe, now) && offered.length > 0,
         games: offered,
         highScoreToday: await highScoreToday(db, cafe.id, now),
         visitor,

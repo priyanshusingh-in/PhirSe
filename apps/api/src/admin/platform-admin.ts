@@ -5,7 +5,7 @@ import type {
   PricingInput,
   PricingVersion,
 } from '@phirse/shared';
-import { and, asc, count, desc, eq, gte, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, count, eq, gte, isNotNull, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import {
   gameSessions,
@@ -18,6 +18,7 @@ import {
   vouchers,
 } from '../db/schema';
 import { AppError } from '../errors';
+import { newestPricingFirst } from '../pricing';
 import { writeAudit } from './audit.ts';
 
 const CONFIG_NOT_FOUND = 'Platform config is not set up; run the seed';
@@ -61,11 +62,6 @@ function toPricingVersion(row: typeof platformPricing.$inferSelect): PricingVers
     configuredByAdminId: row.configuredByAdminId,
     activeFrom: row.activeFrom.toISOString(),
   };
-}
-
-/** Newest pricing row first: `created_at` descending, then `id` descending. */
-function newestPricingFirst() {
-  return [desc(platformPricing.createdAt), desc(platformPricing.id)] as const;
 }
 
 /** The singleton platform config row. Throws NOT_FOUND when the seed never ran. */

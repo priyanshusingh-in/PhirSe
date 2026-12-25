@@ -11,6 +11,12 @@ export function branding(tenant: Tenant): { accent: string; language: Language }
   return { accent: json.accent ?? DEFAULT_ACCENT, language: json.language ?? 'en' };
 }
 
+/** May this cafe take new players and send codes: active, email confirmed, and paid or within the grace days. */
+export function canServe(tenant: Tenant, now: Date): boolean {
+  const plan = planState(tenant.planPaidUntil, now);
+  return tenant.status === 'ACTIVE' && tenant.emailVerifiedAt !== null && (plan === 'PAID' || plan === 'GRACE');
+}
+
 export function planState(paidUntil: string | null, now: Date): PlanState {
   if (paidUntil === null) return 'UNPAID';
   const today = indiaDay(now);
