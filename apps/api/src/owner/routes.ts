@@ -20,6 +20,7 @@ import {
 } from '@phirse/shared';
 import { and, count, eq, gt, gte, isNull, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { analytics } from '../analytics';
 import { billingSummary, createPaymentOrder } from '../billing';
 import { branding, planState, type Tenant } from '../cafe';
@@ -304,13 +305,17 @@ export function ownerRoutes(deps: AppDeps) {
     return c.json(cafe);
   });
 
-  app.put('/tenant/image', owner, async (c) => {
+  // Counts the bytes as they arrive, so an upload without a declared length cannot fill the memory.
+  const photoSize = bodyLimit({
+    maxSize: CAFE_IMAGE_MAX_BYTES,
+    onError: () => {
+      throw new AppError('VALIDATION_ERROR', 'The photo is larger than 300 KB');
+    },
+  });
+
+  app.put('/tenant/image', owner, photoSize, async (c) => {
     const current = c.get('tenant');
     await limit(deps, c.env, `photo:${current.id}`, [PHOTO_LIMIT]);
-    // Refused by its declared size before it is read into memory.
-    if (Number(c.req.header('content-length') ?? 0) > CAFE_IMAGE_MAX_BYTES) {
-      throw new AppError('VALIDATION_ERROR', 'The photo is larger than 300 KB');
-    }
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     const contentType = imageType(bytes);
     const key = objectKey(crypto.randomUUID());
