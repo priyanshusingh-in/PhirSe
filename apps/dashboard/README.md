@@ -27,6 +27,8 @@ Needs pnpm 12. Run every command from `apps/dashboard` except where shown.
 
 3. Start the dashboard: `pnpm dev`. It serves `http://localhost:5173` and proxies `/v1` to `http://localhost:8787`.
 
+For the partner area on local ports, set `DASHBOARD_ORIGIN` in `apps/api/.dev.vars` to the address this server prints, so email links open here. `VITE_PLAYER_ORIGIN` (default `https://play.phirse.in`) is the player address shown to owners.
+
 The API address can be overridden with `VITE_API_URL` (default empty, which means same origin). Fonts are loaded from `packages/shared/assets/fonts/`; do not copy them or use a CDN.
 
 ## Sign in locally

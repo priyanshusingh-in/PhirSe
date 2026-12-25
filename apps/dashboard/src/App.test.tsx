@@ -90,12 +90,12 @@ describe('partner area', () => {
 
   it('shows the live screen when the platform is live', async () => {
     const fetchMock = stubFetch();
-    fetchMock.mockResolvedValue(jsonResponse({ isLive: true }));
+    fetchMock.mockResolvedValueOnce(jsonResponse({ isLive: true }));
+    fetchMock.mockResolvedValue(jsonResponse({ code: 'UNAUTHENTICATED', message: 'Sign in to continue' }, 401));
 
     renderAt('/');
 
-    expect(await screen.findByRole('heading', { name: 'Sign-in opens soon' })).toBeTruthy();
-    expect(screen.getByText('Your cafe account will be available here shortly.')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Sign in to your cafe' })).toBeTruthy();
     expectSingleScreen('live');
   });
 

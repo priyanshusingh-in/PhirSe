@@ -7,3 +7,9 @@ PASSWORD_PEPPER=dev-only-pepper-change-nothing-here
 
 # Development-only encryption key; public on purpose. Never use it outside local development.
 ENCRYPTION_KEYS={"current":1,"keys":{"1":"sYQvmtnGce6fPQ2nN6wseForZYs9/H+bBWo/HQVbhb8="}}
+
+# Development-only values for cafe owners and players. Production uses Worker secrets.
+PHONE_HMAC_PEPPER=dev-only-phone-pepper
+OTP_PEPPER=dev-only-otp-pepper
+STAFF_PIN_PEPPER=dev-only-pin-pepper
+DASHBOARD_ORIGIN=http://localhost:5174

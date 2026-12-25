@@ -1,0 +1,208 @@
+// The whole customer loop through the real routes. Needs Postgres: run with `pnpm test:db`.
+import { CONSENT_VERSION, cupsFor, type RoundResult, type StartSessionResponse } from '@phirse/shared';
+import type pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from './app';
+import { pgOpenDb } from './db/client';
+import { seed } from './db/seed';
+import { createTestDatabase } from './db/test-db';
+import type { Env } from './env';
+import { devOutbox } from './providers';
+
+let client: pg.Client;
+let drop: () => Promise<void>;
+let app: ReturnType<typeof createApp>;
+
+const env = {
+  DEV_MOCK_MODE: 'true',
+  PASSWORD_PEPPER: 'p',
+  PHONE_HMAC_PEPPER: 'h',
+  OTP_PEPPER: 'o',
+  STAFF_PIN_PEPPER: 's',
+  DASHBOARD_ORIGIN: 'http://dash.test',
+  ENCRYPTION_KEYS: '{"current":1,"keys":{"1":"sYQvmtnGce6fPQ2nN6wseForZYs9/H+bBWo/HQVbhb8="}}',
+} as Env;
+
+beforeAll(async () => {
+  let url: string;
+  ({ url, client, drop } = await createTestDatabase());
+  app = createApp({ openDb: () => pgOpenDb(url), hit: () => Promise.resolve({ allowed: true }) });
+  await seed(client, 'help@test.in');
+  await client.query('update platform_config set is_platform_live = true');
+});
+afterAll(() => drop());
+
+async function send(method: string, path: string, body?: unknown, cookie = '') {
+  const response = await app.request(
+    path,
+    { method, headers: { cookie, 'content-type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) },
+    env,
+  );
+  return {
+    status: response.status,
+    body: await response.json<Record<string, unknown>>(),
+    cookie: response.headers.get('set-cookie')?.split(';')[0] ?? '',
+  };
+}
+
+const lastSent = (provider: 'whatsapp' | 'email') => devOutbox.list().filter((e) => e.provider === provider).at(-1)?.body ?? {};
+const emailToken = () => String(lastSent('email').text).split('#token=')[1] ?? '';
+
+async function newCafe(slug: string) {
+  const made = await send('POST', '/v1/owner/auth/register', {
+    cafeName: `Cafe ${slug}`,
+    slug,
+    email: `${slug}@test.in`,
+    password: 'long-enough-password',
+  });
+  expect(made.status).toBe(201);
+  return made.cookie;
+}
+
+async function signInPlayer(slug: string, phone: string) {
+  await send('POST', '/v1/play/auth/send-otp', { slug, phone, turnstileToken: 'ok' });
+  const verified = await send('POST', '/v1/play/auth/verify-otp', {
+    slug,
+    phone,
+    code: lastSent('whatsapp').code,
+    consent: { cafeMarketing: true, networkMarketing: false, ageConfirmed: true, textVersion: CONSENT_VERSION },
+  });
+  expect(verified.status).toBe(200);
+  return verified.cookie;
+}
+
+/** Pours that stop close to each line: the hold time that gives the target level, give or take a few ms. */
+function goodPours(seed: string) {
+  let at = 0;
+  return cupsFor(seed, { difficulty: 'normal' }).map((cup) => {
+    // level after release = rate * (hold - 130 + 110) / 1000 for holds longer than the ramp
+    const holdMs = Math.round((cup.target / cup.rate) * 1000 + 20) + 4;
+    const pour = { startMs: at, holdMs };
+    at += holdMs + 1000;
+    return pour;
+  });
+}
+
+async function playRound(player: string, slug: string, pours?: unknown) {
+  const started = await send('POST', '/v1/play/sessions/start', { slug, gameId: 'perfect-pour' }, player);
+  if (started.status !== 200) return started;
+  const session = started.body as unknown as StartSessionResponse;
+  // The server compares the pours with its own clock, so move the start back instead of waiting.
+  await client.query(`update game_sessions set started_at = started_at - interval '60 seconds' where id = $1`, [session.sessionToken]);
+  return send('POST', '/v1/play/sessions/complete', {
+    sessionToken: session.sessionToken,
+    telemetry: { pours: pours ?? goodPours(session.seed) },
+  }, player);
+}
+
+describe('customer loop', () => {
+  let owner = '';
+  let other = '';
+  let player = '';
+
+  it('registers a cafe, refuses duplicates and confirms the email once', async () => {
+    owner = await newCafe('chai-corner');
+    const token = emailToken();
+    const again = await send('POST', '/v1/owner/auth/register', {
+      cafeName: 'Copy',
+      slug: 'chai-corner',
+      email: 'copy@test.in',
+      password: 'long-enough-password',
+    });
+    expect(again.body.code).toBe('CONFLICT');
+    expect((await send('POST', '/v1/owner/auth/verify-email', { token })).status).toBe(200);
+    expect((await send('POST', '/v1/owner/auth/verify-email', { token })).body.code).toBe('LINK_INVALID');
+    other = await newCafe('other-cafe');
+  });
+
+  it('signs in only with the right password and resets it by email', async () => {
+    const login = (password: string) => send('POST', '/v1/owner/auth/login', { email: 'other-cafe@test.in', password });
+    expect((await login('wrong')).body.code).toBe('INVALID_CREDENTIALS');
+    await send('POST', '/v1/owner/auth/forgot-password', { email: 'other-cafe@test.in' });
+    const reset = await send('POST', '/v1/owner/auth/reset-password', { token: emailToken(), password: 'another-password' });
+    expect(reset.status).toBe(200);
+    // The reset ends the earlier session.
+    expect((await send('GET', '/v1/owner/tenant', undefined, other)).status).toBe(401);
+    other = (await login('another-password')).cookie;
+    expect((await send('GET', '/v1/owner/tenant', undefined, other)).status).toBe(200);
+  });
+
+  it('needs a reward before a game is offered, and keeps the cafe closed until then', async () => {
+    expect((await send('GET', '/v1/owner/tenant')).status).toBe(401);
+    const early = await send('POST', '/v1/play/auth/send-otp', { slug: 'chai-corner', phone: '9000000001', turnstileToken: 'ok' });
+    expect(early.body.code).toBe('CAFE_UNAVAILABLE');
+    const noReward = await send('PATCH', '/v1/owner/games/perfect-pour', { isEnabled: true }, owner);
+    expect(noReward.body.code).toBe('VALIDATION_ERROR');
+    const set = await send('PATCH', '/v1/owner/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free chai' }, owner);
+    expect(set.body).toMatchObject({ isEnabled: true, dailyRedemptionLimit: 50, maxWinsPerPlayerPerDay: 1 });
+    await send('PATCH', '/v1/owner/tenant', { staffPin: '4321' }, owner);
+  });
+
+  it('allows three tries per code and stores the consent', async () => {
+    const phone = '9000000001';
+    await send('POST', '/v1/play/auth/send-otp', { slug: 'chai-corner', phone, turnstileToken: 'ok' });
+    const code = String(lastSent('whatsapp').code);
+    const wrong = code === '0000' ? '0001' : '0000';
+    const attempt = (value: string) =>
+      send('POST', '/v1/play/auth/verify-otp', {
+        slug: 'chai-corner',
+        phone,
+        code: value,
+        consent: { cafeMarketing: false, networkMarketing: false, ageConfirmed: true, textVersion: CONSENT_VERSION },
+      });
+    for (let i = 0; i < 3; i += 1) expect((await attempt(wrong)).body.code).toBe('OTP_INVALID');
+    expect((await attempt(code)).body.code).toBe('OTP_EXPIRED');
+    const turnstile = await send('POST', '/v1/play/auth/send-otp', { slug: 'chai-corner', phone, turnstileToken: 'mock-fail' });
+    expect(turnstile.body.code).toBe('TURNSTILE_FAILED');
+
+    player = await signInPlayer('chai-corner', phone);
+    const logs = await client.query(`select action, scope from consent_audit_logs`);
+    expect(logs.rows).toHaveLength(1);
+    const stored = await client.query<{ phone_encrypted_aes256: string }>(`select phone_encrypted_aes256 from players`);
+    expect(stored.rows[0]?.phone_encrypted_aes256).not.toContain(phone);
+    const page = await send('GET', '/v1/play/tenants/chai-corner', undefined, player);
+    expect(page.body).toMatchObject({ visitor: 'READY', isOpen: true, voucher: null });
+  });
+
+  it('rejects impossible rounds and pays one win a day', async () => {
+    const overlap = [1, 2, 3].map(() => ({ startMs: 0, holdMs: 1000 }));
+    expect((await playRound(player, 'chai-corner', overlap)).body.code).toBe('SESSION_INVALID');
+
+    const lost = await playRound(player, 'chai-corner', [0, 2000, 4000].map((startMs) => ({ startMs, holdMs: 1 })));
+    expect(lost.body).toMatchObject({ outcome: 'LOSS', score: 0 });
+
+    const won = (await playRound(player, 'chai-corner')).body as unknown as RoundResult;
+    expect(won.outcome).toBe('WIN');
+    expect((await playRound(player, 'chai-corner')).body.code).toBe('WIN_LIMIT_REACHED');
+  });
+
+  it('locks the PIN after three wrong tries, and the owner can still redeem by code', async () => {
+    const page = await send('GET', '/v1/play/tenants/chai-corner', undefined, player);
+    const voucher = page.body.voucher as { id: string; code: string };
+    const pin = (value: string) => send('POST', `/v1/play/vouchers/${voucher.id}/redeem-pin`, { pin: value }, player);
+    expect((await pin('0000')).body.code).toBe('PIN_INCORRECT');
+    expect((await pin('0000')).body.code).toBe('PIN_INCORRECT');
+    expect((await pin('0000')).body.code).toBe('PIN_LOCKED');
+    expect((await pin('4321')).body.code).toBe('PIN_LOCKED');
+
+    const stranger = await signInPlayer('chai-corner', '9000000002');
+    expect((await send('GET', `/v1/play/vouchers/${voucher.id}/status`, undefined, stranger)).status).toBe(404);
+    // Another cafe cannot redeem it.
+    expect((await send('POST', '/v1/owner/vouchers/redeem-code', { code: voucher.code }, other)).status).toBe(404);
+
+    const done = await send('POST', '/v1/owner/vouchers/redeem-code', { code: voucher.code.toLowerCase() }, owner);
+    expect(done.body).toMatchObject({ rewardTitle: 'Free chai', today: { won: 1, redeemed: 1, dailyLimit: 50 } });
+    const twice = await send('POST', '/v1/owner/vouchers/redeem-code', { code: voucher.code }, owner);
+    expect(twice.body.code).toBe('VOUCHER_REDEEMED');
+    expect((await send('GET', `/v1/play/vouchers/${voucher.id}/status`, undefined, player)).body.status).toBe('REDEEMED');
+  });
+
+  it('holds the daily cap when two players win at once', async () => {
+    await send('PATCH', '/v1/owner/games/perfect-pour', { dailyRedemptionLimit: 2 }, owner);
+    const players = [await signInPlayer('chai-corner', '9000000003'), await signInPlayer('chai-corner', '9000000004')];
+    const results = await Promise.all(players.map((cookie) => playRound(cookie, 'chai-corner')));
+    expect(results.map((r) => r.body.outcome).sort()).toEqual(['SOLD_OUT', 'WIN']);
+    const count = await client.query<{ n: number }>('select count(*)::int as n from vouchers');
+    expect(count.rows[0]?.n).toBe(2);
+  });
+});

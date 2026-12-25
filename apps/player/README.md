@@ -4,7 +4,7 @@ Customer game PWA (`play.phirse.in/<cafe-slug>`) with a public cafe directory as
 
 Vite, TypeScript, plain DOM. No React, no Tailwind, no UI framework and no router yet. Initial shell plus `perfect-pour` must stay at most 150 KB gzipped.
 
-So far: the app shell, the Launch Gate check (`GET /v1/platform/status`) and the Coming Soon, live and "try again" screens. No game, OTP, directory or privacy page yet. Tasks: `PLY-*` in [docs/PROGRESS.md](../../docs/PROGRESS.md). Spec: sections 4, 6, 8.4 and 8.5.
+So far: the app shell, the Launch Gate check, and at `/<cafe-slug>` the OTP and consent sheet, Perfect Pour and the voucher screen. No directory or privacy page yet. Tasks: `PLY-*` in [docs/PROGRESS.md](../../docs/PROGRESS.md). Spec: sections 4, 6, 8.4 and 8.5.
 
 ## Run it locally
 
@@ -30,6 +30,8 @@ You need pnpm 12, and the API dev server from [`apps/api/README.md`](../api/READ
    Vite serves `http://localhost:5173/` (it prints the address if the port is busy). Open it in a browser at 360 px wide or wider.
 
 In development Vite proxies `/v1` to `http://localhost:8787`, so the page and the API share an origin and no CORS setup is needed. `VITE_API_URL` defaults to an empty string, which means "same origin". Set it (for example in `apps/player/.env.local`, which is gitignored) only if the API lives somewhere else; it is read when Vite starts or builds.
+
+The voucher QR holds a dashboard address, `VITE_DASHBOARD_ORIGIN` (default `https://app.phirse.in`). The dashboard's scanner accepts only its own origin, so set this to the dashboard you run before testing a scan.
 
 To see the live screen, set `is_platform_live = true` in the database and reload; the API text is shown exactly as returned, as text, never as HTML.
 

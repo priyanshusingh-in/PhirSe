@@ -4,6 +4,8 @@ import type { AppDeps, Env } from './env';
 import { loadPlatformStatus } from './platform';
 import { devOutbox, isMockMode } from './providers';
 import { adminRoutes } from './admin/routes.ts';
+import { ownerRoutes } from './owner/routes.ts';
+import { playRoutes } from './play/routes.ts';
 import type { AdminSession } from './admin/auth.ts';
 
 export function createApp(deps: AppDeps): Hono<{ Bindings: Env; Variables: { admin: AdminSession } }> {
@@ -32,6 +34,8 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env; Variables: { adm
   });
 
   app.route('/v1/admin', adminRoutes(deps));
+  app.route('/v1/owner', ownerRoutes(deps));
+  app.route('/v1/play', playRoutes(deps));
 
   app.notFound((c) => c.json(new AppError('NOT_FOUND', 'Route not found').toBody(), 404));
 

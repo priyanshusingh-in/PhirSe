@@ -77,6 +77,17 @@ Each feature lists its tasks per codebase. `api` tasks can be built and tested b
 
 API-2: all spec 9.1 tables in `apps/api/src/db/schema.ts`, migrations in `apps/api/migrations` (`0001` makes `wallet_ledger`, `consent_audit_logs` and `admin_audit_logs` refuse UPDATE and DELETE). Enum-like columns are text with CHECK constraints. Where the spec lists no values I chose: `tenants.status` is `ACTIVE` or `SUSPENDED`; `wallet_ledger.entry_type` is the five types named in the spec (`CREDIT_TOPUP`, `DEBIT_OTP_OVERAGE`, `DEBIT_CAMPAIGN_HOLD`, `REFUND_FAILED_DELIVERY`, `ADMIN_ADJUSTMENT`); `games.id` is text (`perfect-pour`); `tenant_games.is_enabled` defaults to false. Change them in a new migration if they are wrong.
 
+The customer loop, API-12 to API-19, DSH-3, DSH-4, DSH-6 and PLY-3 to PLY-9 (2026-12-25): owner sign-up, game setup, cafe page, OTP and consent, Perfect Pour, voucher and redeem. Checked by `apps/api/src/loop.db.test.ts` and one browser walk in `pnpm test:fullstack:headless`. Limits:
+
+- Providers are mocks. The live email, WhatsApp and Turnstile adapters are not built (they need the accounts), and `createProviders` throws outside mock mode. The player sends the placeholder Turnstile token.
+- No plan or wallet is enforced: an unpaid cafe can play, and OTPs are counted in `otp_usage_monthly` but not charged (API-24). Rate limits and the daily OTP breakers are enforced.
+- The round token is a random session id bound to the player cookie, not a signed token.
+- A script can still win; the win limit and the cafe's daily reward cap bound what it gains. Flagging of implausible scores is not built.
+- A player who has not consented at a cafe verifies by OTP again (API-36 is not built).
+- Perfect Pour is computed from hold time, so it needs no physics step or delta clamp.
+- Choices to confirm: owner session 7 days, player session 30 days, email verify link 24 hours, reset link 30 minutes, round 30 minutes.
+- Not checked: a real phone, touch input on the game, scanning the voucher QR with a camera, and the Hindi texts.
+
 API-3 (done): `pnpm db:seed` creates the closed `platform_config` row and the `perfect-pour` game (needs `SUPPORT_EMAIL`). The `create-admin` script is done (A-005): `pnpm dev:db:admin` locally, `pnpm admin:create` elsewhere. The hidden password prompt was checked on Windows by the owner (2026-12-13).
 
 ADM-1 (task A-008, written 2026-12-13): two-step sign-in in the dashboard (email and password, then code), first-time authenticator setup with a QR code drawn from the `uqr` 0.1.3 matrix (no dependency of its own), recovery codes shown once, a session check on load and a Sign out button. The password stays in memory only. The Launch Gate and Pricing tabs follow in ADM-2 and ADM-3.
@@ -154,40 +165,40 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-12 | Owner register and login, tenant scoping, email verification and password reset | api | API-2, API-7, SPK-1, Q3, Q15, Resend account | 5.2, 9.3 |
-| [ ] | API-13 | Tenant profile and per-game config | api | API-11, API-12 | 9.3 |
-| [ ] | DSH-3 | Onboarding: signup, profile, slug, accent color, staff PIN | dashboard | DSH-1, API-12, Q15 | 8.3 |
-| [ ] | DSH-4 | Multi-game configurator and live mobile preview | dashboard | DSH-3, API-13 | 8.3 |
+| [x] | API-12 | Owner register and login, tenant scoping, email verification and password reset | api | API-2, API-7, SPK-1, Q3, Q15, Resend account | 5.2, 9.3 |
+| [x] | API-13 | Tenant profile and per-game config | api | API-11, API-12 | 9.3 |
+| [x] | DSH-3 | Onboarding: signup, profile, slug, accent color, staff PIN | dashboard | DSH-1, API-12, Q15 | 8.3 |
+| [x] | DSH-4 | Multi-game configurator and live mobile preview | dashboard | DSH-3, API-13 | 8.3 |
 | [ ] | DSH-5 | QR code and Poster Studio (A3, A4, A6) | dashboard | DSH-3 | 8.3 |
 
 ### F5. Player OTP and consent
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-14 | Tenant lookup by slug | api | API-13, Q13, Q14 | 9.3 |
-| [ ] | API-15 | Send and verify 4-digit OTP (3 attempts, 5 minute expiry), Turnstile, quotas, circuit breakers, session cookie | api | API-4, API-5, API-6, Q5 | 5.4 |
-| [ ] | API-16 | Consent capture and immutable audit log | api | API-15, Q8 | 5.1 |
-| [ ] | PLY-3 | Slug loading, cafe theming with WCAG contrast, app state machine | player | PLY-1, SHR-3, API-14 | 6.4, 8.4 |
-| [ ] | PLY-4 | OTP bottom sheet (single autofill input, paste button) with DPDP checkboxes over animated backdrop | player | PLY-3, API-15, SHR-6 | 5.1, 8.4 |
+| [x] | API-14 | Tenant lookup by slug | api | API-13, Q13, Q14 | 9.3 |
+| [x] | API-15 | Send and verify 4-digit OTP (3 attempts, 5 minute expiry), Turnstile, quotas, circuit breakers, session cookie | api | API-4, API-5, API-6, Q5 | 5.4 |
+| [x] | API-16 | Consent capture and immutable audit log | api | API-15, Q8 | 5.1 |
+| [x] | PLY-3 | Slug loading, cafe theming with WCAG contrast, app state machine | player | PLY-1, SHR-3, API-14 | 6.4, 8.4 |
+| [x] | PLY-4 | OTP bottom sheet (single autofill input, paste button) with DPDP checkboxes over animated backdrop | player | PLY-3, API-15, SHR-6 | 5.1, 8.4 |
 
 ### F6. Game: `perfect-pour`
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | PLY-5 | Lazy `GAME_REGISTRY` and conditional game picker | player | PLY-3, SHR-5 | 8.4 |
-| [ ] | PLY-6 | Canvas engine: physics, seed, delta clamp, DPR clamp | player | PLY-1, SHR-5 | 8.4 |
-| [ ] | PLY-7 | Web Audio, mute toggle, haptics | player | PLY-6 | 8.4 |
-| [ ] | API-17 | Session start and complete with anti-cheat validator | api | API-15, SHR-5 | 5.4 |
-| [ ] | PLY-8 | Score submit with offline retry | player | PLY-6, API-17 | 8.4 |
+| [x] | PLY-5 | Lazy `GAME_REGISTRY` and conditional game picker | player | PLY-3, SHR-5 | 8.4 |
+| [x] | PLY-6 | Canvas engine: physics, seed, delta clamp, DPR clamp | player | PLY-1, SHR-5 | 8.4 |
+| [x] | PLY-7 | Web Audio, mute toggle, haptics | player | PLY-6 | 8.4 |
+| [x] | API-17 | Session start and complete with anti-cheat validator | api | API-15, SHR-5 | 5.4 |
+| [x] | PLY-8 | Score submit with offline retry | player | PLY-6, API-17 | 8.4 |
 
 ### F7. Vouchers and redemption
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | API-18 | Voucher issue, daily caps, expiry | api | API-17, Q7 | 5.4 |
-| [ ] | API-19 | Staff PIN redeem with 3-strike lockout; dashboard redeem by code (typed or scanned) | api | API-12, API-18 | 5.4 |
-| [ ] | PLY-9 | Win screen with live voucher (QR code, countdown, watermark, staff PIN entry, status polling to Redeemed); near-miss retry and consolation | player | PLY-8, API-18 | 8.4 |
-| [ ] | DSH-6 | Counter redeem page `/redeem` with QR scanner and code entry | dashboard | DSH-3, API-19 | 8.3 |
+| [x] | API-18 | Voucher issue, daily caps, expiry | api | API-17, Q7 | 5.4 |
+| [x] | API-19 | Staff PIN redeem with 3-strike lockout; dashboard redeem by code (typed or scanned) | api | API-12, API-18 | 5.4 |
+| [x] | PLY-9 | Win screen with live voucher (QR code, countdown, watermark, staff PIN entry, status polling to Redeemed); near-miss retry and consolation | player | PLY-8, API-18 | 8.4 |
+| [x] | DSH-6 | Counter redeem page `/redeem` with QR scanner and code entry | dashboard | DSH-3, API-19 | 8.3 |
 
 ### F8. Growth extras
 

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { MascotPlaceholder } from '../shared/MascotPlaceholder';
 import { loadPartnerStatus, type PartnerStatus } from '../shared/status';
 import { PartnerLayout } from './PartnerLayout';
+import { PartnerPortal } from './PartnerPortal';
 
 const cardClass = 'rounded-md border border-border bg-surface p-6';
 const headingClass = 'text-2xl font-bold text-ink';
@@ -48,17 +49,6 @@ function ComingSoonScreen({
   );
 }
 
-function LiveScreen() {
-  return (
-    <section className="max-w-xl" data-screen="live">
-      <div className={cardClass}>
-        <h1 className={headingClass}>Sign-in opens soon</h1>
-        <p className="mt-2 text-ink-muted">Your cafe account will be available here shortly.</p>
-      </div>
-    </section>
-  );
-}
-
 function UnavailableScreen({ busy, onRetry }: ScreenProps) {
   return (
     <section className="max-w-xl" data-screen="unavailable">
@@ -80,7 +70,11 @@ function Screen({ status, busy, onRetry }: { status: PartnerStatus } & ScreenPro
     case 'coming-soon':
       return <ComingSoonScreen {...status} />;
     case 'live':
-      return <LiveScreen />;
+      return (
+        <div data-screen="live">
+          <PartnerPortal />
+        </div>
+      );
     case 'unavailable':
       return <UnavailableScreen busy={busy} onRetry={onRetry} />;
   }

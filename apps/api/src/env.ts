@@ -10,6 +10,11 @@ export interface Env {
   DEV_MOCK_MODE?: string;
   PASSWORD_PEPPER: string;
   ENCRYPTION_KEYS: string;
+  PHONE_HMAC_PEPPER: string;
+  OTP_PEPPER: string;
+  STAFF_PIN_PEPPER: string;
+  /** Where the partner dashboard is served, for links in emails. */
+  DASHBOARD_ORIGIN: string;
 }
 
 /** What `createApp` needs from the outside; tests pass their own. */
