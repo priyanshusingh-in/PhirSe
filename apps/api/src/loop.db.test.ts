@@ -119,6 +119,10 @@ describe('customer loop', () => {
     const login = (password: string) => send('POST', '/v1/owner/auth/login', { email: 'other-cafe@test.in', password });
     expect((await login('wrong')).body.code).toBe('INVALID_CREDENTIALS');
     await send('POST', '/v1/owner/auth/forgot-password', { email: 'other-cafe@test.in' });
+    const older = emailToken();
+    await send('POST', '/v1/owner/auth/forgot-password', { email: 'other-cafe@test.in' });
+    const stale = await send('POST', '/v1/owner/auth/reset-password', { token: older, password: 'another-password' });
+    expect(stale.body.code).toBe('LINK_INVALID');
     const reset = await send('POST', '/v1/owner/auth/reset-password', { token: emailToken(), password: 'another-password' });
     expect(reset.status).toBe(200);
     // The reset ends the earlier session.
@@ -195,6 +199,16 @@ describe('customer loop', () => {
     const twice = await send('POST', '/v1/owner/vouchers/redeem-code', { code: voucher.code }, owner);
     expect(twice.body.code).toBe('VOUCHER_REDEEMED');
     expect((await send('GET', `/v1/play/vouchers/${voucher.id}/status`, undefined, player)).body.status).toBe('REDEEMED');
+  });
+
+  it('gives nothing for a round finished after the cafe was suspended', async () => {
+    const late = await signInPlayer('chai-corner', '9000000005');
+    const started = await send('POST', '/v1/play/sessions/start', { slug: 'chai-corner', gameId: 'perfect-pour' }, late);
+    const { sessionToken, seed: cupSeed } = started.body as unknown as StartSessionResponse;
+    await client.query(`update tenants set status = 'SUSPENDED' where slug = 'chai-corner'`);
+    const done = await send('POST', '/v1/play/sessions/complete', { sessionToken, telemetry: { pours: goodPours(cupSeed) } }, late);
+    expect(done.body.code).toBe('CAFE_UNAVAILABLE');
+    await client.query(`update tenants set status = 'ACTIVE' where slug = 'chai-corner'`);
   });
 
   it('holds the daily cap when two players win at once', async () => {

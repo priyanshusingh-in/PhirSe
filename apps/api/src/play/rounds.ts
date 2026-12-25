@@ -132,6 +132,10 @@ export async function completeRound(
   const cafe = await cafeOf(session.tenantId);
   const now = new Date();
   if (session.status === 'COMPLETED') return resultOf(db, cafe, session.id, false, now);
+  // Suspended or unverified since the round began: nothing more is given out.
+  if (cafe.status !== 'ACTIVE' || cafe.emailVerifiedAt === null) {
+    throw new AppError('CAFE_UNAVAILABLE', 'This cafe is not taking players right now');
+  }
   const elapsedMs = now.getTime() - session.startedAt.getTime();
   const rules = GAME_RULES[session.gameId];
   if (session.status !== 'ACTIVE' || elapsedMs > SESSION_LIFETIME_MS || !rules) throw invalid;

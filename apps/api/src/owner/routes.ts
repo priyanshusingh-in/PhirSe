@@ -29,14 +29,18 @@ import { startOfIndiaDay } from '../time';
 import { endOwnerSession, requireOwner, startOwnerSession, type OwnerVars } from './session';
 
 const AUTH_LIMIT = { limit: 10, windowSeconds: 900 };
+/** High, so that someone else's tries from other addresses do not lock an owner out. */
+const EMAIL_LIMIT = { limit: 50, windowSeconds: 3600 };
 const IP_LIMIT = { limit: 20, windowSeconds: 900 };
 const CODE_LIMIT = { limit: 60, windowSeconds: 900 };
 const VERIFY_HOURS = 24;
 const RESET_MINUTES = 30;
 
-async function limitAuth(deps: AppDeps, env: Env, email: string, ip: string): Promise<void> {
-  await limit(deps, env, `owner-auth:email:${email}`, [AUTH_LIMIT]);
+async function limitAuth(deps: AppDeps, env: Env, action: string, email: string, ip: string): Promise<void> {
+  // The address first: a refused address must not use up an email's allowance.
   await limit(deps, env, `owner-auth:ip:${ip}`, [IP_LIMIT]);
+  await limit(deps, env, `owner-auth:${action}:${email}:${ip}`, [AUTH_LIMIT]);
+  await limit(deps, env, `owner-auth:${action}:${email}`, [EMAIL_LIMIT]);
 }
 
 function toCafe(tenant: Tenant): OwnerCafe {
@@ -62,9 +66,18 @@ function toCafe(tenant: Tenant): OwnerCafe {
   };
 }
 
+/** Only the newest link of a kind works. */
+async function retireLinks(db: Conn, tenantId: string, purpose: 'VERIFY' | 'RESET'): Promise<void> {
+  await db
+    .update(emailTokens)
+    .set({ usedAt: new Date() })
+    .where(and(eq(emailTokens.tenantId, tenantId), eq(emailTokens.purpose, purpose), isNull(emailTokens.usedAt)));
+}
+
 async function sendLink(db: Conn, env: Env, tenant: Tenant, purpose: 'VERIFY' | 'RESET'): Promise<void> {
   const token = randomToken();
   const lifetimeMs = purpose === 'VERIFY' ? VERIFY_HOURS * 3_600_000 : RESET_MINUTES * 60_000;
+  await retireLinks(db, tenant.id, purpose);
   await db.insert(emailTokens).values({
     tenantId: tenant.id,
     purpose,
@@ -143,7 +156,7 @@ export function ownerRoutes(deps: AppDeps) {
 
   app.post('/auth/register', async (c) => {
     const input = await body(c, ownerRegisterRequestSchema);
-    await limitAuth(deps, c.env, input.email, clientIp(c));
+    await limitAuth(deps, c.env, 'register', input.email, clientIp(c));
     const cafe = await deps.openDb(c.env)(async (db) => {
       const [tenant] = await db
         .insert(tenants)
@@ -165,7 +178,7 @@ export function ownerRoutes(deps: AppDeps) {
 
   app.post('/auth/login', async (c) => {
     const input = await body(c, ownerLoginRequestSchema);
-    await limitAuth(deps, c.env, input.email, clientIp(c));
+    await limitAuth(deps, c.env, 'login', input.email, clientIp(c));
     const cafe = await deps.openDb(c.env)(async (db) => {
       const [tenant] = await db.select().from(tenants).where(eq(tenants.ownerEmail, input.email)).limit(1);
       let ok = false;
@@ -196,7 +209,7 @@ export function ownerRoutes(deps: AppDeps) {
 
   app.post('/auth/forgot-password', async (c) => {
     const input = await body(c, forgotPasswordRequestSchema);
-    await limitAuth(deps, c.env, input.email, clientIp(c));
+    await limitAuth(deps, c.env, 'forgot-password', input.email, clientIp(c));
     await deps.openDb(c.env)(async (db) => {
       const [tenant] = await db.select().from(tenants).where(eq(tenants.ownerEmail, input.email)).limit(1);
       if (tenant) await sendLink(db, c.env, tenant, 'RESET');
@@ -211,6 +224,7 @@ export function ownerRoutes(deps: AppDeps) {
     await deps.openDb(c.env)((db) =>
       db.transaction(async (tx) => {
         const tenantId = await useToken(tx, input.token, 'RESET');
+        await retireLinks(tx, tenantId, 'RESET');
         const passwordHash = await hashPassword(tx, c.env.PASSWORD_PEPPER, input.password);
         await tx.update(tenants).set({ passwordHash }).where(eq(tenants.id, tenantId));
         await tx.delete(ownerSessions).where(eq(ownerSessions.tenantId, tenantId));

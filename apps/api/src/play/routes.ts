@@ -33,6 +33,8 @@ const IP_LIMIT = { limit: 10, windowSeconds: 900 };
 const VERIFY_LIMIT = { limit: 30, windowSeconds: 900 };
 const START_LIMIT = { limit: 30, windowSeconds: 600 };
 const PIN_ATTEMPTS = 3;
+/** Three lockouts a day at one cafe; after that only the counter can redeem. */
+const PIN_DAY_LIMIT = { limit: 9, windowSeconds: 86_400 };
 const PIN_LOCK_MS = 5 * 60 * 1000;
 
 type PlayContext = Context<{ Bindings: Env }>;
@@ -235,7 +237,8 @@ export function playRoutes(deps: AppDeps) {
     const id = voucherId(c.req.param('id'));
     const { pin } = await body(c, redeemPinRequestSchema);
     const voucher = await deps.openDb(c.env)(async (db) => {
-      const found = await ownVoucher(db, id, await requirePlayer(c, db));
+      const playerId = await requirePlayer(c, db);
+      const found = await ownVoucher(db, id, playerId);
       if (!found) throw new AppError('NOT_FOUND', 'Voucher not found');
       const { row, cafe } = found;
       if (row.status === 'REDEEMED') throw new AppError('VOUCHER_REDEEMED', 'This voucher was already used');
@@ -244,6 +247,7 @@ export function playRoutes(deps: AppDeps) {
       if (row.status === 'PIN_LOCKED') throw locked;
       if (cafe.staffPinHash === null) throw new AppError('PIN_NOT_SET', 'This cafe redeems vouchers at the counter');
 
+      await limit(deps, c.env, `pin:${cafe.id}:${playerId}`, [PIN_DAY_LIMIT]);
       const now = new Date();
       const stillActive = and(eq(vouchers.id, row.id), eq(vouchers.status, 'ACTIVE'));
       // Each try is counted before the PIN is compared, so parallel tries cannot get past three.
