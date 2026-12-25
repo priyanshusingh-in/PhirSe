@@ -8,7 +8,7 @@ import {
 
 import { TopBar } from '../shared/TopBar';
 import { AdminApiError, adminRequest } from './api';
-import { QrCode } from './QrCode';
+import { QrCode } from '../shared/QrCode';
 import { useAdminSession } from './session';
 
 type Step =
@@ -21,11 +21,11 @@ const cardClass = 'rounded-md border border-border bg-surface p-6';
 const headingClass = 'text-2xl font-bold text-ink outline-none';
 const labelClass = 'block text-sm font-semibold text-ink';
 const inputClass =
-  'mt-1 w-full min-h-11 rounded-md border border-control bg-surface px-3 py-2 text-base text-ink';
+  'mt-1 w-full min-h-11 rounded-sm border border-control bg-surface px-3 py-2 text-base text-ink';
 const primaryButtonClass =
   'inline-flex min-h-11 w-full items-center justify-center rounded-md bg-brand px-4 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-control';
 const secondaryButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-control bg-surface px-4 text-sm font-semibold text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:text-control';
+  'inline-flex min-h-11 items-center justify-center rounded-sm border border-control bg-surface px-4 text-sm font-semibold text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:text-control';
 const errorClass = 'mt-3 text-sm text-danger';
 
 /** Map an API failure to the exact copy from the task. */

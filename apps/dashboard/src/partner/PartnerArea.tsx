@@ -7,7 +7,7 @@ import { PartnerLayout } from './PartnerLayout';
 const cardClass = 'rounded-md border border-border bg-surface p-6';
 const headingClass = 'text-2xl font-bold text-ink';
 const buttonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-4 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-control';
+  'inline-flex min-h-11 items-center justify-center rounded-sm bg-brand px-4 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-control';
 
 interface ScreenProps {
   busy: boolean;

@@ -6,7 +6,7 @@ import {
 } from '@phirse/shared';
 
 import { AdminApiError } from './api';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { adminErrorText } from './errors';
 import { useAdminRequest } from './session';
 
@@ -17,9 +17,9 @@ interface SecretRowProps {
 
 const labelClass = 'block text-sm font-semibold text-ink';
 const inputClass =
-  'mt-1 w-full min-h-11 rounded-md border border-control bg-surface px-3 py-2 text-base text-ink';
+  'mt-1 w-full min-h-11 rounded-sm border border-control bg-surface px-3 py-2 text-base text-ink';
 const primaryButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-4 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-control';
+  'inline-flex min-h-11 items-center justify-center rounded-sm bg-brand px-4 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-control';
 const errorClass = 'mt-3 text-sm text-danger';
 
 export function SecretRow({ item, onChanged }: SecretRowProps) {

@@ -62,7 +62,7 @@ export const adminAuditLogs = pgTable('admin_audit_logs', {
   targetId: text('target_id'),
   payloadJson: jsonb('payload_json'),
   createdAt: createdAt(),
-});
+}, (t) => [index('admin_audit_logs_created').on(t.createdAt)]);
 
 export const platformConfig = pgTable(
   'platform_config',
@@ -74,6 +74,12 @@ export const platformConfig = pgTable(
     partnerComingSoonHeadline: text('partner_coming_soon_headline').notNull(),
     partnerComingSoonSubtext: text('partner_coming_soon_subtext').notNull(),
     supportEmail: text('support_email').notNull(),
+    grievanceName: text('grievance_name').notNull().default(''),
+    grievanceEmail: text('grievance_email').notNull().default(''),
+    otpDailyLimitGlobal: integer('otp_daily_limit_global').notNull().default(5000),
+    otpDailyLimitPerTenant: integer('otp_daily_limit_per_tenant').notNull().default(500),
+    /** Until this time the two daily limits above are ignored. */
+    otpOverrideUntil: timestamp('otp_override_until', { withTimezone: true }),
     sarvamModelId: text('sarvam_model_id').notNull().default('sarvam-105b'),
     sarvamDailyLimitPerTenant: integer('sarvam_daily_limit_per_tenant').notNull().default(20),
     sarvamEnabled: boolean('sarvam_enabled').notNull().default(false),
@@ -164,6 +170,15 @@ export const tenants = pgTable(
   ],
 );
 
+/** Owner sign-in: a random token in an HttpOnly cookie, only its SHA-256 stored. */
+export const ownerSessions = pgTable('owner_sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('owner_sessions_tenant').on(t.tenantId)]);
+
 export const emailTokens = pgTable('email_tokens', {
   id: uuid('id').primaryKey().defaultRandom(),
   tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
@@ -204,6 +219,15 @@ export const players = pgTable('players', {
   createdAt: createdAt(),
 });
 
+/** Player sign-in, valid at every cafe for 30 days. */
+export const playerSessions = pgTable('player_sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  playerId: uuid('player_id').notNull().references(() => players.id),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('player_sessions_player').on(t.playerId)]);
+
 export const otpVerifications = pgTable(
   'otp_verifications',
   {
@@ -219,6 +243,8 @@ export const otpVerifications = pgTable(
   (t) => [
     check('otp_verifications_attempts', sql`${t.attempts} >= 0`),
     index('otp_verifications_phone_created').on(t.phoneHmac, t.createdAt),
+    index('otp_verifications_created').on(t.createdAt),
+    index('otp_verifications_tenant_created').on(t.tenantId, t.createdAt),
   ],
 );
 
@@ -260,7 +286,7 @@ export const tenantPlayers = pgTable(
     consentVersion: text('consent_version'),
     consentTimestamp: timestamp('consent_timestamp', { withTimezone: true }),
   },
-  (t) => [primaryKey({ columns: [t.tenantId, t.playerId] })],
+  (t) => [primaryKey({ columns: [t.tenantId, t.playerId] }), index('tenant_players_player').on(t.playerId)],
 );
 
 export const gameSessions = pgTable(
@@ -278,7 +304,11 @@ export const gameSessions = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
     completedAt: timestamp('completed_at', { withTimezone: true }),
   },
-  (t) => [check('game_sessions_status', oneOf(t.status.name, ['ACTIVE', 'COMPLETED', 'REJECTED_CHEAT']))],
+  (t) => [
+    check('game_sessions_status', oneOf(t.status.name, ['ACTIVE', 'COMPLETED', 'REJECTED_CHEAT'])),
+    index('game_sessions_tenant_started').on(t.tenantId, t.startedAt),
+    index('game_sessions_player_started').on(t.playerId, t.startedAt),
+  ],
 );
 
 export const vouchers = pgTable(
@@ -297,11 +327,15 @@ export const vouchers = pgTable(
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     redeemedAt: timestamp('redeemed_at', { withTimezone: true }),
     redeemedByMode: text('redeemed_by_mode'),
+    createdAt: createdAt(),
   },
   (t) => [
     check('vouchers_status', oneOf(t.status.name, ['ACTIVE', 'REDEEMED', 'EXPIRED', 'PIN_LOCKED'])),
     check('vouchers_redeemed_by_mode', sql`${t.redeemedByMode} is null or ${oneOf(t.redeemedByMode.name, ['PIN', 'DASHBOARD'])}`),
     check('vouchers_pin_failed_attempts', sql`${t.pinFailedAttempts} >= 0`),
+    check('vouchers_redeemed_fields', sql`(${t.status} = 'REDEEMED') = (${t.redeemedAt} is not null and ${t.redeemedByMode} is not null)`),
+    index('vouchers_tenant_created').on(t.tenantId, t.createdAt),
+    index('vouchers_player_created').on(t.playerId, t.createdAt),
   ],
 );
 
@@ -328,6 +362,7 @@ export const campaigns = pgTable(
       oneOf(t.status.name, ['PENDING_APPROVAL', 'QUEUED', 'SENDING', 'COMPLETED', 'REJECTED']),
     ),
     check('campaigns_amounts', sql`${t.recipientCount} >= 0 and ${t.unitPricePaise} >= 0 and ${t.totalCostPaise} >= 0`),
+    index('campaigns_tenant_created').on(t.tenantId, t.createdAt),
   ],
 );
 
@@ -340,10 +375,13 @@ export const campaignRecipients = pgTable(
     metaMessageId: text('meta_message_id'),
     status: text('status').notNull().default('QUEUED'),
     errorCode: text('error_code'),
+    /** Set just before the call to Meta. A claimed row is never sent a second time. */
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     unique('campaign_recipients_campaign_player').on(t.campaignId, t.playerId),
+    index('campaign_recipients_message').on(t.metaMessageId),
     check(
       'campaign_recipients_status',
       oneOf(t.status.name, ['QUEUED', 'SENT', 'DELIVERED', 'FAILED', 'SKIPPED_COOLDOWN']),
@@ -370,6 +408,37 @@ export const walletLedger = pgTable(
   ],
 );
 
+/** A Razorpay order we created. Money is credited only when its signed webhook turns CREATED into PAID, once. */
+export const paymentOrders = pgTable(
+  'payment_orders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    kind: text('kind').notNull(),
+    planTier: text('plan_tier'),
+    amountPaise: integer('amount_paise').notNull(),
+    providerOrderId: text('provider_order_id').unique(),
+    status: text('status').notNull().default('CREATED'),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('payment_orders_kind', oneOf(t.kind.name, ['TOPUP', 'SUBSCRIPTION'])),
+    check('payment_orders_plan_tier', sql`(${t.kind} = 'SUBSCRIPTION') = (${t.planTier} is not null)`),
+    check('payment_orders_status', sql`(${t.status} = 'CREATED' and ${t.paidAt} is null) or (${t.status} = 'PAID' and ${t.paidAt} is not null)`),
+    check('payment_orders_amount', sql`${t.amountPaise} > 0`),
+  ],
+);
+
+/** Quality, limit and template notices from Meta, for the compliance tab. */
+export const metaAlerts = pgTable('meta_alerts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  field: text('field').notNull(),
+  event: text('event').notNull(),
+  detail: text('detail').notNull().default(''),
+  createdAt: createdAt(),
+}, (t) => [index('meta_alerts_created').on(t.createdAt)]);
+
 export const consentAuditLogs = pgTable(
   'consent_audit_logs',
   {
@@ -382,5 +451,8 @@ export const consentAuditLogs = pgTable(
     userAgent: text('user_agent'),
     createdAt: createdAt(),
   },
-  (t) => [check('consent_audit_logs_action', oneOf(t.action.name, ['OPT_IN', 'OPT_OUT', 'ERASURE']))],
+  (t) => [
+    check('consent_audit_logs_action', oneOf(t.action.name, ['OPT_IN', 'OPT_OUT', 'ERASURE'])),
+    index('consent_audit_logs_created').on(t.createdAt),
+  ],
 );

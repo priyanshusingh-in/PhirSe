@@ -20,9 +20,9 @@ const cardClass = 'rounded-md border border-border bg-surface p-6';
 const headingClass = 'text-xl font-bold text-ink';
 const labelClass = 'block text-sm font-semibold text-ink';
 const inputClass =
-  'mt-1 w-full min-h-11 rounded-md border border-control bg-surface px-3 py-2 text-base text-ink';
+  'mt-1 w-full min-h-11 rounded-sm border border-control bg-surface px-3 py-2 text-base text-ink';
 const primaryButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-4 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-control';
+  'inline-flex min-h-11 items-center justify-center rounded-sm bg-brand px-4 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-control';
 const errorClass = 'mt-3 text-sm text-danger';
 
 interface Fields {

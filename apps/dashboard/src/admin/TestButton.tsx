@@ -11,7 +11,7 @@ interface TestButtonProps {
 }
 
 const secondaryButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-control bg-surface px-4 text-sm font-semibold text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:text-control';
+  'inline-flex min-h-11 items-center justify-center rounded-sm border border-control bg-surface px-4 text-sm font-semibold text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:text-control';
 
 function resultText(vendor: 'sarvam' | 'razorpay', result: IntegrationTestResult): string {
   const isSarvam = vendor === 'sarvam';

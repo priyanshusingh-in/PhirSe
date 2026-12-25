@@ -29,6 +29,13 @@
       "when": 1797140447692,
       "tag": "0003_admin_totp_last_step",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798167137301,
+      "tag": "0004_features",
+      "breakpoints": true
     }
   ]
 }

@@ -167,6 +167,8 @@ describe('admin platform contracts', () => {
     partnerComingSoonHeadline: 'Partner portal launching soon',
     partnerComingSoonSubtext: 'We are getting ready for cafes.',
     supportEmail: 'help@phirse.in',
+    grievanceName: '',
+    grievanceEmail: '',
     updatedAt: '2026-12-13T10:00:00.000Z',
     updatedByAdminId: null,
   };

@@ -463,7 +463,8 @@ describe('Sarvam settings write', () => {
     });
     const after = await sarvamColumns();
     expect(after.updated_by_admin_id).toBe(adminId);
-    expect(after.updated_at.getTime()).toBeGreaterThanOrEqual(before.updated_at.getTime());
+    // Not an ordering check: the old value is the database's clock, the new one the app's, and the two can differ.
+    expect(after.updated_at.getTime()).not.toBe(before.updated_at.getTime());
   });
 
   it('changes the daily limit only', async () => {

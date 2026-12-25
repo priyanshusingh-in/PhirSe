@@ -194,6 +194,8 @@ const adminConfigBody = {
   partnerComingSoonHeadline: 'Partner portal launching soon',
   partnerComingSoonSubtext: 'We are getting ready for cafes.',
   supportEmail: 'support@phirse.in',
+  grievanceName: '',
+  grievanceEmail: '',
   updatedAt: '2026-12-13T00:00:00.000Z',
   updatedByAdminId: null,
 };
@@ -362,6 +364,9 @@ describe('admin area', () => {
     expect(urls.some((url) => url.includes('/v1/platform/status'))).toBe(false);
     expect(document.querySelectorAll('main')).toHaveLength(1);
     expect(document.querySelectorAll('h1')).toHaveLength(1);
+    // One current link in the sidebar and one in the small-screen menu, both this tab.
+    const current = [...document.querySelectorAll('[aria-current="page"]')].map((link) => link.textContent);
+    expect(current).toEqual(['Game catalog', 'Game catalog']);
   });
 
   it('redirects to the sign-in screen when signed out and calls only /auth/me', async () => {

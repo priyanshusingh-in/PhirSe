@@ -14,6 +14,8 @@ const config: AdminPlatformConfig = {
   partnerComingSoonHeadline: 'Partner portal launching soon',
   partnerComingSoonSubtext: 'We are getting ready for cafes.',
   supportEmail: 'support@phirse.in',
+  grievanceName: '',
+  grievanceEmail: '',
   updatedAt: '2026-12-13T00:00:00.000Z',
   updatedByAdminId: null,
 };

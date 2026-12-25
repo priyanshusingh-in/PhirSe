@@ -8,6 +8,9 @@ export const adminPlatformConfigSchema = z.object({
   partnerComingSoonHeadline: z.string(),
   partnerComingSoonSubtext: z.string(),
   supportEmail: z.string(),
+  /** Shown on the privacy page (DPDP). Both empty until someone is appointed. */
+  grievanceName: z.string(),
+  grievanceEmail: z.string(),
   updatedAt: z.string(),
   updatedByAdminId: z.string().nullable(),
 });
@@ -26,6 +29,8 @@ export const adminPlatformConfigPatchSchema = z
     partnerComingSoonHeadline: headlineSchema.optional(),
     partnerComingSoonSubtext: subtextSchema.optional(),
     supportEmail: supportEmailSchema.optional(),
+    grievanceName: z.string().trim().max(80).optional(),
+    grievanceEmail: z.union([z.literal(''), supportEmailSchema]).optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0);
 export type AdminPlatformConfigPatch = z.infer<typeof adminPlatformConfigPatchSchema>;

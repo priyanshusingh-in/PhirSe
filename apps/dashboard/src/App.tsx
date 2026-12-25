@@ -9,9 +9,7 @@ import { Pricing } from './admin/Pricing';
 import { SignIn } from './admin/SignIn';
 import { AdminSessionProvider, useAdminSession } from './admin/session';
 import { PartnerArea } from './partner/PartnerArea';
-
-const buttonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-4 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-control';
+import { primaryButtonClass } from './shared/ui';
 
 /** Guards everything under `/admin` except the sign-in screen. */
 function RequireAdmin() {
@@ -33,7 +31,7 @@ function RequireAdmin() {
           <h1 className="text-2xl font-bold text-ink">We could not reach PhirSe</h1>
           <p className="mt-2 text-ink-muted">Check your connection and try again.</p>
           <button
-            className={`mt-4 ${buttonClass}`}
+            className={`mt-4 ${primaryButtonClass}`}
             disabled={busy}
             onClick={() => {
               setBusy(true);

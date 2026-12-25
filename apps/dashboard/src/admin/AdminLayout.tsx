@@ -2,12 +2,8 @@ import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 
 import { TopBar } from '../shared/TopBar';
+import { navLinkClass, secondaryButtonClass } from '../shared/ui';
 import { useAdminSession } from './session';
-
-const navLinkClass =
-  'inline-flex min-h-11 items-center rounded-md px-2 font-semibold text-ink hover:bg-leaf';
-const signOutButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-control bg-surface px-4 text-sm font-semibold text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:text-control';
 
 function SignOutButton() {
   const { signOut } = useAdminSession();
@@ -17,7 +13,7 @@ function SignOutButton() {
   return (
     <>
       <button
-        className={signOutButtonClass}
+        className={secondaryButtonClass}
         disabled={busy}
         onClick={() => {
           setError(null);

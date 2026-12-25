@@ -8,7 +8,7 @@ import {
 } from '@phirse/shared';
 
 import { ComingSoonForm } from './ComingSoonForm';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { adminErrorText } from './errors';
 import { useAdminRequest } from './session';
 
@@ -21,11 +21,11 @@ type DialogKind = 'go-live' | 'close';
 
 const cardClass = 'rounded-md border border-border bg-surface p-6';
 const primaryButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-4 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-control';
+  'inline-flex min-h-11 items-center justify-center rounded-sm bg-brand px-4 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-control';
 const secondaryButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-control bg-surface px-4 text-sm font-semibold text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:text-control';
+  'inline-flex min-h-11 items-center justify-center rounded-sm border border-control bg-surface px-4 text-sm font-semibold text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:text-control';
 const dangerButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md bg-danger px-4 text-sm font-semibold text-surface hover:bg-danger disabled:cursor-not-allowed disabled:bg-control';
+  'inline-flex min-h-11 items-center justify-center rounded-sm bg-danger px-4 text-sm font-semibold text-surface hover:bg-danger disabled:cursor-not-allowed disabled:bg-control';
 const liveTagClass = 'rounded-sm bg-leaf px-2 py-1 text-sm font-semibold text-brand';
 const closedTagClass = 'rounded-sm border border-border bg-canvas px-2 py-1 text-sm font-semibold text-ink-muted';
 const errorClass = 'mt-3 text-sm text-danger';

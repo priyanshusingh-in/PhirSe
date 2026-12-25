@@ -145,6 +145,7 @@ describe('GET /v1/admin/platform/config', () => {
     const body = adminPlatformConfigSchema.parse(await res.json());
     expect(body.isPlatformLive).toBe(false);
     expect(body.supportEmail).toBe('help@test.in');
+    expect(body).toMatchObject({ grievanceName: '', grievanceEmail: '' });
     expect(body.updatedByAdminId).toBeNull();
     expect(body.playerComingSoonHeadline).toBe('Launching shortly');
     expect(body.partnerComingSoonHeadline).toBe('Partner portal launching soon');
@@ -184,7 +185,8 @@ describe('PATCH /v1/admin/platform/config', () => {
     expect(body.partnerComingSoonSubtext).toBe('Cafes get ready.');
     expect(body.supportEmail).toBe('help@phirse.in');
     expect(body.updatedByAdminId).toBe(adminId);
-    expect(Date.parse(body.updatedAt)).toBeGreaterThan(before.updated_at.getTime());
+    // Not an ordering check: the old value is the database's clock, the new one the app's, and the two can differ.
+    expect(Date.parse(body.updatedAt)).not.toBe(before.updated_at.getTime());
 
     const status = platformStatusSchema.parse(await (await app().request('/v1/platform/status')).json());
     expect(status.isLive).toBe(false);
@@ -217,6 +219,33 @@ describe('PATCH /v1/admin/platform/config', () => {
     expect(body.playerComingSoonSubtext).toBe('Come back and play.');
     expect(body.partnerComingSoonHeadline).toBe('Partners first');
     expect(body.supportEmail).toBe('help@phirse.in');
+  });
+
+  it('stores the grievance contact trimmed, lets the email be cleared again and audits it', async () => {
+    const set = await patchJson(
+      '/v1/admin/platform/config',
+      { grievanceName: '  Test Officer  ', grievanceEmail: '  privacy@phirse.in  ' },
+      cookie(),
+    );
+    expect(set.status).toBe(200);
+    expect(adminPlatformConfigSchema.parse(await set.json())).toMatchObject({
+      grievanceName: 'Test Officer',
+      grievanceEmail: 'privacy@phirse.in',
+    });
+
+    const cleared = await patchJson('/v1/admin/platform/config', { grievanceEmail: '' }, cookie());
+    expect(cleared.status).toBe(200);
+    expect(adminPlatformConfigSchema.parse(await cleared.json())).toMatchObject({
+      grievanceName: 'Test Officer',
+      grievanceEmail: '',
+    });
+
+    const rows = await auditRows('PLATFORM_CONFIG_UPDATED');
+    const payload = rows.at(-1)?.payload_json as { changes: Record<string, { from: string; to: string }> };
+    expect(payload.changes).toEqual({ grievanceEmail: { from: 'privacy@phirse.in', to: '' } });
+
+    const bad = await patchJson('/v1/admin/platform/config', { grievanceEmail: 'not-an-email' }, cookie());
+    expect(bad.status).toBe(400);
   });
 
   it('writes nothing when the patch changes nothing', async () => {
@@ -471,9 +500,9 @@ describe('GET /v1/admin/overview', () => {
         ('66666666-6666-6666-6666-666666666666', '11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333', 'perfect-pour', 'seed-2', 'ACTIVE')`,
     );
     await client.query(
-      `insert into vouchers (id, tenant_id, player_id, game_id, session_id, code, reward_title, status, expires_at) values
-        ('77777777-7777-7777-7777-777777777777', '11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333', 'perfect-pour', '55555555-5555-5555-5555-555555555555', 'CODE01', 'Free chai', 'REDEEMED', now() + interval '7 days'),
-        ('88888888-8888-8888-8888-888888888888', '11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333', 'perfect-pour', '66666666-6666-6666-6666-666666666666', 'CODE02', 'Free chai', 'ACTIVE', now() + interval '7 days')`,
+      `insert into vouchers (id, tenant_id, player_id, game_id, session_id, code, reward_title, status, redeemed_at, redeemed_by_mode, expires_at) values
+        ('77777777-7777-7777-7777-777777777777', '11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333', 'perfect-pour', '55555555-5555-5555-5555-555555555555', 'CODE01', 'Free chai', 'REDEEMED', now(), 'DASHBOARD', now() + interval '7 days'),
+        ('88888888-8888-8888-8888-888888888888', '11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333', 'perfect-pour', '66666666-6666-6666-6666-666666666666', 'CODE02', 'Free chai', 'ACTIVE', null, null, now() + interval '7 days')`,
     );
     await client.query(
       `insert into otp_verifications (phone_hmac, otp_hash, expires_at, verified_at) values

@@ -22,6 +22,17 @@ import { writeAudit } from './audit.ts';
 
 const CONFIG_NOT_FOUND = 'Platform config is not set up; run the seed';
 const CONFIG_TARGET = 'platform_config';
+/** Every free-text column the patch may change. The on or off switch is handled on its own. */
+const TEXT_FIELDS = [
+  'playerComingSoonHeadline',
+  'playerComingSoonSubtext',
+  'partnerComingSoonHeadline',
+  'partnerComingSoonSubtext',
+  'supportEmail',
+  'grievanceName',
+  'grievanceEmail',
+] as const;
+type TextField = (typeof TEXT_FIELDS)[number];
 
 function toConfig(row: typeof platformConfig.$inferSelect): AdminPlatformConfig {
   return {
@@ -31,6 +42,8 @@ function toConfig(row: typeof platformConfig.$inferSelect): AdminPlatformConfig 
     partnerComingSoonHeadline: row.partnerComingSoonHeadline,
     partnerComingSoonSubtext: row.partnerComingSoonSubtext,
     supportEmail: row.supportEmail,
+    grievanceName: row.grievanceName,
+    grievanceEmail: row.grievanceEmail,
     updatedAt: row.updatedAt.toISOString(),
     updatedByAdminId: row.updatedByAdminId,
   };
@@ -78,37 +91,15 @@ export async function updatePlatformConfig(
     const current = locked[0];
     if (!current) throw new AppError('NOT_FOUND', CONFIG_NOT_FOUND);
 
-    const changes: Partial<Record<keyof Omit<AdminPlatformConfigPatch, 'isPlatformLive'>, { from: string; to: string }>> = {};
-    const set: Partial<{
-      playerComingSoonHeadline: string;
-      playerComingSoonSubtext: string;
-      partnerComingSoonHeadline: string;
-      partnerComingSoonSubtext: string;
-      supportEmail: string;
-      isPlatformLive: boolean;
-      updatedByAdminId: string;
-      updatedAt: Date;
-    }> = {};
+    const changes: Partial<Record<TextField, { from: string; to: string }>> = {};
+    const set: Partial<Record<TextField, string> & { isPlatformLive: boolean; updatedByAdminId: string; updatedAt: Date }> = {};
 
-    if (patch.playerComingSoonHeadline !== undefined && patch.playerComingSoonHeadline !== current.playerComingSoonHeadline) {
-      changes.playerComingSoonHeadline = { from: current.playerComingSoonHeadline, to: patch.playerComingSoonHeadline };
-      set.playerComingSoonHeadline = patch.playerComingSoonHeadline;
-    }
-    if (patch.playerComingSoonSubtext !== undefined && patch.playerComingSoonSubtext !== current.playerComingSoonSubtext) {
-      changes.playerComingSoonSubtext = { from: current.playerComingSoonSubtext, to: patch.playerComingSoonSubtext };
-      set.playerComingSoonSubtext = patch.playerComingSoonSubtext;
-    }
-    if (patch.partnerComingSoonHeadline !== undefined && patch.partnerComingSoonHeadline !== current.partnerComingSoonHeadline) {
-      changes.partnerComingSoonHeadline = { from: current.partnerComingSoonHeadline, to: patch.partnerComingSoonHeadline };
-      set.partnerComingSoonHeadline = patch.partnerComingSoonHeadline;
-    }
-    if (patch.partnerComingSoonSubtext !== undefined && patch.partnerComingSoonSubtext !== current.partnerComingSoonSubtext) {
-      changes.partnerComingSoonSubtext = { from: current.partnerComingSoonSubtext, to: patch.partnerComingSoonSubtext };
-      set.partnerComingSoonSubtext = patch.partnerComingSoonSubtext;
-    }
-    if (patch.supportEmail !== undefined && patch.supportEmail !== current.supportEmail) {
-      changes.supportEmail = { from: current.supportEmail, to: patch.supportEmail };
-      set.supportEmail = patch.supportEmail;
+    for (const field of TEXT_FIELDS) {
+      const next = patch[field];
+      if (next !== undefined && next !== current[field]) {
+        changes[field] = { from: current[field], to: next };
+        set[field] = next;
+      }
     }
 
     const enabling = patch.isPlatformLive === true && !current.isPlatformLive;

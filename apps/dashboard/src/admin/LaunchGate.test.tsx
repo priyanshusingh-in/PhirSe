@@ -15,6 +15,8 @@ const closedConfig = {
   partnerComingSoonHeadline: 'Partner portal launching soon',
   partnerComingSoonSubtext: 'We are getting ready for cafes.',
   supportEmail: 'support@phirse.in',
+  grievanceName: '',
+  grievanceEmail: '',
   updatedAt: '2026-12-13T00:00:00.000Z',
   updatedByAdminId: null,
 };
@@ -439,7 +441,7 @@ describe('LaunchGate switch', () => {
 });
 
 describe('source scan', () => {
-  it('no raw HTML, storage or arbitrary colours in non-test sources under src/', () => {
+  it('no raw HTML, storage, console calls or arbitrary colours in non-test sources under src/', () => {
     const srcRoot = join(process.cwd(), 'src');
     const files: string[] = [];
     const walk = (dir: string) => {
@@ -451,12 +453,14 @@ describe('source scan', () => {
     };
     walk(srcRoot);
     expect(files.length).toBeGreaterThan(0);
-    const banned = ['dangerouslySet' + 'InnerHTML', 'inner' + 'HTML', 'local' + 'Storage', 'session' + 'Storage'];
+    const banned = ['dangerouslySet' + 'InnerHTML', 'inner' + 'HTML', 'local' + 'Storage', 'session' + 'Storage', 'console.'];
     for (const file of files) {
       const text = readFileSync(file, 'utf8');
       for (const needle of banned) {
         expect(text.includes(needle), `${file} must not contain ${needle}`).toBe(false);
       }
+      // A colour written into a class name, such as bg-[#123456].
+      expect(/\[(#|rgb|hsl)/.test(text), `${file} must use theme colours`).toBe(false);
     }
   });
 });

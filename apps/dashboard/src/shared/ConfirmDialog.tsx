@@ -1,5 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 
+import { cardClass, dangerButtonClass, primaryButtonClass, secondaryButtonClass } from './ui';
+
 interface ConfirmDialogProps {
   open: boolean;
   heading: string;
@@ -13,13 +15,7 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-const panelClass = 'w-full max-w-md rounded-md border border-border bg-surface p-6';
-const secondaryButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md border border-control bg-surface px-4 text-sm font-semibold text-ink hover:bg-canvas disabled:cursor-not-allowed disabled:text-control';
-const primaryButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-4 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-control';
-const dangerButtonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-md bg-danger px-4 text-sm font-semibold text-surface hover:bg-danger disabled:cursor-not-allowed disabled:bg-control';
+const panelClass = `w-full max-w-md ${cardClass}`;
 
 /**
  * Confirmation dialog: a fixed solid scrim with a centred panel. On open, focus moves to
