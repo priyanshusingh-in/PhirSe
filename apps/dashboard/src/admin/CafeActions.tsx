@@ -47,7 +47,7 @@ export function CafeActions({ cafe, onChanged }: { cafe: AdminTenant; onChanged:
   function saveOwnerEmail(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     request(`/tenants/${cafe.id}/owner-email`, { method: 'PATCH', body: { ownerEmail } }, adminTenantSchema)
-      .then(() => { done('Owner email changed. The cafe must confirm the new address.'); })
+      .then(() => { done('Owner email changed. The old password no longer works; the new address was sent a link to set one.'); })
       .catch(fail);
   }
 

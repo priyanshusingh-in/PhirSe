@@ -256,6 +256,8 @@ describe('super-admin repairs', () => {
     expect(changed.status).toBe(200);
     expect(await count(`select count(*)::int as n from tenants where id = $1 and owner_email = 'new-owner@test.in' and email_verified_at is null`, [tenant])).toBe(1);
 
+    // The old password is gone and the new address was sent a link to set one.
+    expect(await count(`select count(*)::int as n from email_tokens where tenant_id = $1 and purpose = 'RESET' and used_at is null`, [tenant])).toBe(1);
     expect((await json('POST', '/resend-verification', {})).status).toBe(200);
     expect(await count(`select count(*)::int as n from email_tokens where tenant_id = $1 and purpose = 'VERIFY'`, [tenant])).toBeGreaterThan(0);
 

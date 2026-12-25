@@ -29,7 +29,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [x] | P1-3 | One monthly plan and coupons | api, dashboard, shared |
 | [x] | P1-4 | Email offers, Resend adapter, unsubscribe and bounce webhook | api, dashboard |
 
-Open after this batch: PLY-10, PLY-12 and DSH-7 are built without art and wait for DES-5 to DES-7 (no install prompt without icons). INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 gates pass locally; CI has not run on GitHub yet. Known limits: an unpaid coupon order keeps its use; an attacker can use up the 20 owner emails a day; many accounts can lock a cafe's staff-PIN redemption for a day (code redemption still works); registration reveals whether an email is taken.
+Open after this batch: PLY-10, PLY-12 and DSH-7 are built without art and wait for DES-5 to DES-7 (no install prompt without icons). INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25. Known limits: an unpaid coupon order keeps its use; an attacker can use up the 20 owner emails a day; many accounts can lock a cafe's staff-PIN redemption for a day (code redemption still works); registration reveals whether an email is taken.
 
 ## 0. Foundation
 
@@ -323,7 +323,7 @@ Do not start. See spec 8.6 for the reason, unblock conditions and agreed design.
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [x] | QA-2 | Security and state-overlap test suites against Docker Postgres | tests | features | 10.2 |
 | [ ] | QA-3 | Playwright flows at four viewports, including multi-game | tests | features | 10.2 |
-| [ ] | QA-4 | Anti-slop gate and bundle budget gate in CI | tests | DES-1, PLY-1, DSH-1 | 10.2 |
+| [x] | QA-4 | Anti-slop gate and bundle budget gate in CI | tests | DES-1, PLY-1, DSH-1 | 10.2 |
 | [x] | QA-5 | State-overlap audit | all | features | 2.1 |
 | [ ] | QA-6 | Adversarial code and security review loop (score at least 9.0, max 4 rounds) | all | QA-2 | 2.2 |
 | [ ] | QA-7 | Full-stack QA and UI/UX loop (score at least 9.0, max 4 rounds) | all | QA-3 | 2.3 |

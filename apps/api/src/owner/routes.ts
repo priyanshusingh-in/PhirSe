@@ -46,7 +46,11 @@ const PAY_LIMIT = { limit: 10, windowSeconds: 900 };
 const QUOTE_LIMIT = { limit: 30, windowSeconds: 900 };
 const PHOTO_LIMIT = { limit: 20, windowSeconds: 3600 };
 /** Verify and reset emails share one budget a day; the rest of the day's mail allowance is kept for the campaigns. */
-export const OWNER_MAIL_DAY = { limit: 20, windowSeconds: 86_400 };
+export const OWNER_MAIL_DAY = { limit: 15, windowSeconds: 86_400 };
+/** Held back for password resets, so sign-ups cannot use up account recovery. Together with the above: 20 a day. */
+const RESET_MAIL_DAY = { limit: 5, windowSeconds: 86_400 };
+/** Account emails one address may cause in a day. */
+const MAIL_IP_DAY = { limit: 5, windowSeconds: 86_400 };
 const VERIFY_HOURS = 24;
 const RESET_MINUTES = 30;
 
@@ -100,7 +104,7 @@ export async function resendVerification(deps: AppDeps, env: Env, db: Conn, tena
   await sendLink(db, env, tenant, 'VERIFY');
 }
 
-async function sendLink(db: Conn, env: Env, tenant: Tenant, purpose: 'VERIFY' | 'RESET'): Promise<void> {
+export async function sendLink(db: Conn, env: Env, tenant: Tenant, purpose: 'VERIFY' | 'RESET'): Promise<void> {
   assertEmailReady(env);
   const token = randomToken();
   const lifetimeMs = purpose === 'VERIFY' ? VERIFY_HOURS * 3_600_000 : RESET_MINUTES * 60_000;
@@ -197,6 +201,7 @@ export function ownerRoutes(deps: AppDeps) {
   app.post('/auth/register', async (c) => {
     const input = await body(c, ownerRegisterRequestSchema);
     await limitAuth(deps, c.env, 'register', input.email, clientIp(c));
+    await limit(deps, c.env, `mail-ip:${clientIp(c)}`, [MAIL_IP_DAY]);
     // Checked before the insert, so a spent budget answers the same way for a taken email and a new one.
     const budget = await deps.hit(c.env, 'owner-mail:all', [OWNER_MAIL_DAY]);
     if (!budget.allowed) throw mailPaused(budget.retryAfterSeconds);
@@ -257,6 +262,7 @@ export function ownerRoutes(deps: AppDeps) {
   // Signed in, so the answer reveals nothing about other accounts. Sends the link again inside the owner-mail budget.
   app.post('/auth/resend-verification', owner, async (c) => {
     const tenant = c.get('tenant');
+    await limit(deps, c.env, `mail-ip:${clientIp(c)}`, [MAIL_IP_DAY]);
     await deps.openDb(c.env)((db) => db.transaction((tx) => resendVerification(deps, c.env, tx, tenant)));
     return c.json({ ok: true });
   });
@@ -264,10 +270,11 @@ export function ownerRoutes(deps: AppDeps) {
   app.post('/auth/forgot-password', async (c) => {
     const input = await body(c, forgotPasswordRequestSchema);
     await limitAuth(deps, c.env, 'forgot-password', input.email, clientIp(c));
+    await limit(deps, c.env, `mail-ip:${clientIp(c)}`, [MAIL_IP_DAY]);
     await deps.openDb(c.env)(async (db) => {
       const [tenant] = await db.select().from(tenants).where(eq(tenants.ownerEmail, input.email)).limit(1);
       // A spent budget skips the mail silently, so the answer never shows whether the email has an account.
-      if (tenant && (await deps.hit(c.env, 'owner-mail:all', [OWNER_MAIL_DAY])).allowed) {
+      if (tenant && (await deps.hit(c.env, 'owner-mail:reset', [RESET_MAIL_DAY])).allowed) {
         await db.transaction((tx) => sendLink(tx, c.env, tenant, 'RESET'));
       }
     });
@@ -281,6 +288,8 @@ export function ownerRoutes(deps: AppDeps) {
     await deps.openDb(c.env)((db) =>
       db.transaction(async (tx) => {
         const tenantId = await useToken(tx, input.token, 'RESET');
+        // The link arrived in the mailbox, so the address is confirmed too.
+        await tx.update(tenants).set({ emailVerifiedAt: sql`coalesce(${tenants.emailVerifiedAt}, now())` }).where(eq(tenants.id, tenantId));
         await retireResetLinks(tx, tenantId);
         const passwordHash = await hashPassword(tx, c.env.PASSWORD_PEPPER, input.password);
         await tx.update(tenants).set({ passwordHash }).where(eq(tenants.id, tenantId));

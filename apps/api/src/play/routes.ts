@@ -33,8 +33,8 @@ const PIN_ATTEMPTS = 3;
 /** Three lockouts a day at one cafe; after that only the counter can redeem. */
 const PIN_DAY_LIMIT = { limit: 9, windowSeconds: 86_400 };
 const PIN_LOCK_MS = 5 * 60 * 1000;
-/** Wrong-PIN lockouts one cafe may take in an India day, across all its players. Each lockout is 3 wrong PINs on one voucher. */
-const PIN_LOCKOUTS_PER_DAY = 20;
+/** Wrong PINs one cafe may take in an India day, across all its players (`pin_lockouts` holds one row per wrong PIN). */
+const PIN_FAILURES_PER_DAY = 60;
 
 type PlayContext = Context<{ Bindings: Env }>;
 
@@ -250,13 +250,6 @@ export function playRoutes(deps: AppDeps) {
 
       await limit(deps, c.env, `pin:${cafe.id}:${playerId}`, [PIN_DAY_LIMIT]);
       const now = new Date();
-      const [lockouts] = await db
-        .select({ n: count() })
-        .from(pinLockouts)
-        .where(and(eq(pinLockouts.tenantId, cafe.id), gte(pinLockouts.lockedAt, startOfIndiaDay(now))));
-      if ((lockouts?.n ?? 0) >= PIN_LOCKOUTS_PER_DAY) {
-        throw new AppError('PIN_LOCKED', 'Too many wrong PINs at this cafe today. Ask the counter to redeem by code, or try tomorrow.');
-      }
       const stillActive = and(eq(vouchers.id, row.id), eq(vouchers.status, 'ACTIVE'));
       // Each try is counted before the PIN is compared, so parallel tries cannot get past three.
       const [counted] = await db
@@ -266,15 +259,27 @@ export function playRoutes(deps: AppDeps) {
         .returning({ attempts: vouchers.pinFailedAttempts });
       if (!counted) throw locked;
 
+      // Written before the compare and removed if right, so parallel guesses from many accounts all see each other.
+      const [guess] = await db.insert(pinLockouts).values({ tenantId: cafe.id, lockedAt: now }).returning({ id: pinLockouts.id });
+      if (!guess) throw new Error('pin guess not recorded');
+      const [failures] = await db
+        .select({ n: count() })
+        .from(pinLockouts)
+        .where(and(eq(pinLockouts.tenantId, cafe.id), gte(pinLockouts.lockedAt, startOfIndiaDay(now))));
+      if ((failures?.n ?? 0) > PIN_FAILURES_PER_DAY) {
+        await db.delete(pinLockouts).where(eq(pinLockouts.id, guess.id));
+        throw new AppError('PIN_LOCKED', 'Too many wrong PINs at this cafe today. Ask the counter to redeem by code, or try tomorrow.');
+      }
+
       if (!safeEqual(await staffPinHash(c.env.STAFF_PIN_PEPPER, cafe.id, pin), cafe.staffPinHash)) {
         if (counted.attempts < PIN_ATTEMPTS) throw new AppError('PIN_INCORRECT', 'That PIN is not right');
         await db
           .update(vouchers)
           .set({ status: 'PIN_LOCKED', pinLockedUntil: new Date(now.getTime() + PIN_LOCK_MS), pinFailedAttempts: 0 })
           .where(stillActive);
-        await db.insert(pinLockouts).values({ tenantId: cafe.id, lockedAt: now });
         throw locked;
       }
+      await db.delete(pinLockouts).where(eq(pinLockouts.id, guess.id));
       const [done] = await db
         .update(vouchers)
         .set({ status: 'REDEEMED', redeemedAt: now, redeemedByMode: 'PIN' })

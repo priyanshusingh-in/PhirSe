@@ -33,11 +33,12 @@ import {
 } from '../db/schema';
 import type { AppDeps, Env } from '../env';
 import { AppError } from '../errors';
-import { body } from '../http';
+import { body, randomToken } from '../http';
 import { writeAudit } from './audit.ts';
 import { requireAdmin, type AdminSession } from './auth.ts';
 import { assertEmailReady } from '../providers';
-import { resendVerification } from '../owner/routes';
+import { resendVerification, sendLink } from '../owner/routes';
+import { hashPassword } from './passwords.ts';
 
 /** Business details only: nothing about a cafe's customers. */
 async function listTenants(db: Conn, where: SQL | undefined, page: number): Promise<AdminTenant[]> {
@@ -214,15 +215,17 @@ export function oversightRoutes(deps: AppDeps) {
         if (taken && taken.id !== id) throw new AppError('CONFLICT', 'That email already belongs to a cafe');
         const [changed] = await tx
           .update(tenants)
-          .set({ ownerEmail, emailVerifiedAt: null })
+          .set({ ownerEmail, emailVerifiedAt: null, passwordHash: await hashPassword(tx, c.env.PASSWORD_PEPPER, randomToken()) })
           .where(eq(tenants.id, id))
-          .returning({ id: tenants.id });
+          .returning();
         if (!changed) throw new AppError('NOT_FOUND', 'Cafe not found');
         await tx
           .update(emailTokens)
           .set({ usedAt: new Date() })
           .where(and(eq(emailTokens.tenantId, id), isNull(emailTokens.usedAt)));
         await tx.delete(ownerSessions).where(eq(ownerSessions.tenantId, id));
+        // The old password no longer works; the new address sets one, which also confirms it.
+        await sendLink(tx, c.env, changed, 'RESET');
         await writeAudit(tx, adminId, 'TENANT_OWNER_EMAIL_CHANGED', { targetId: id });
         const [row] = await listTenants(tx, eq(tenants.id, id), 1);
         return row;

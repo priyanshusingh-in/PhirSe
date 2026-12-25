@@ -1183,7 +1183,6 @@ describe('analytics', () => {
 });
 
 describe('staff PIN guessing', () => {
-  const PIN_CAP = 20;
   let owner = '';
 
   beforeAll(async () => {
@@ -1202,23 +1201,30 @@ describe('staff PIN guessing', () => {
   }
   const tryPin = (voucherId: string, cookie: string, pin: string) => send('POST', `/v1/play/vouchers/${voucherId}/redeem-pin`, { pin }, cookie);
 
-  it('ignores lockouts from before today, and refuses PINs once the cafe has used up its lockouts for the day', async () => {
-    await client.query(
-      `insert into pin_lockouts (tenant_id, locked_at) select id, now() - interval '1 day' from tenants where slug = 'pin-cafe' limit 1`,
-    );
-    const first = await winner('pin-first@test.in');
-    for (const pin of ['0000', '0000', '0000']) await tryPin(first.voucherId, first.cookie, pin);
-    expect((await tryPin(first.voucherId, first.cookie, '2468')).body.code).toBe('PIN_LOCKED');
+  it('counts every wrong PIN against the cafe for the day, including ones that never lock a voucher', async () => {
+    const todays = async () =>
+      (
+        await client.query<{ n: number }>(
+          `select count(*)::int as n from pin_lockouts l join tenants t on t.id = l.tenant_id where t.slug = 'pin-cafe' and l.locked_at > now() - interval '1 hour'`,
+        )
+      ).rows[0]?.n;
+    const fill = (n: number, age: string) =>
+      client.query(
+        `insert into pin_lockouts (tenant_id, locked_at) select t.id, now() - $2::interval from tenants t, generate_series(1, $1::int) where t.slug = 'pin-cafe'`,
+        [n, age],
+      );
+    await fill(100, '2 days');
 
-    // Fill today's allowance: each winner's voucher is locked by three wrong PINs.
-    for (let i = 2; i <= PIN_CAP; i += 1) {
-      const next = await winner(`pin-${String(i)}@test.in`);
-      for (const pin of ['0000', '0000', '0000']) await tryPin(next.voucherId, next.cookie, pin);
-    }
-    const countToday = await client.query<{ n: number }>(
-      `select count(*)::int as n from pin_lockouts l join tenants t on t.id = l.tenant_id where t.slug = 'pin-cafe' and l.locked_at > now() - interval '1 day'`,
-    );
-    expect(countToday.rows[0]?.n).toBe(PIN_CAP);
+    // A right PIN leaves nothing behind.
+    const honest = await winner('pin-honest@test.in');
+    expect((await tryPin(honest.voucherId, honest.cookie, '2468')).status).toBe(200);
+    expect(await todays()).toBe(0);
+
+    const guesser = await winner('pin-first@test.in');
+    await tryPin(guesser.voucherId, guesser.cookie, '0000');
+    await tryPin(guesser.voucherId, guesser.cookie, '0000');
+    expect(await todays()).toBe(2);
+    await fill(58, '0 seconds');
 
     // The next player cannot guess at all, not even with the right PIN, and is told why.
     const blocked = await winner('pin-blocked@test.in');
@@ -1226,6 +1232,7 @@ describe('staff PIN guessing', () => {
     expect(refused.status).toBe(423);
     expect(refused.body).toMatchObject({ code: 'PIN_LOCKED' });
     expect(String(refused.body.message)).toMatch(/today/);
+    expect(await todays()).toBe(60);
     expect(await client.query(`select 1 from vouchers where id = $1 and status = 'ACTIVE'`, [blocked.voucherId])).toMatchObject({ rowCount: 1 });
 
     // The counter still works through the dashboard, by code.

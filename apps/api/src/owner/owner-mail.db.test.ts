@@ -97,7 +97,7 @@ describe('owner account mail', () => {
 });
 
 describe('the owner mail budget', () => {
-  it('sends 20 owner emails in a rolling day and refuses the 21st with a clear message, creating no account', async () => {
+  it('sends 15 verification emails in a rolling day and refuses the 16th with a clear message, creating no account', async () => {
     const seen: { key: string; rules: unknown }[] = [];
     const used = new Map<string, number>();
     const budgeted = createApp({
@@ -128,16 +128,16 @@ describe('the owner mail budget', () => {
         env,
       );
 
-    for (let i = 1; i <= 20; i += 1) expect((await register(i)).status).toBe(201);
-    expect(seen[0]?.rules).toEqual([{ limit: 20, windowSeconds: 86_400 }]);
+    for (let i = 1; i <= 15; i += 1) expect((await register(i)).status).toBe(201);
+    expect(seen[0]?.rules).toEqual([{ limit: 15, windowSeconds: 86_400 }]);
 
-    const refused = await register(21);
+    const refused = await register(16);
     expect(refused.status).toBe(429);
     const body = await refused.json<{ code: string; message: string }>();
     expect(body.code).toBe('RATE_LIMITED');
     expect(body.message).toMatch(/today/);
     expect(refused.headers.get('retry-after')).toBe('3600');
-    expect(await count('select count(*)::int as n from tenants where slug = $1', ['budget-21'])).toBe(0);
+    expect(await count('select count(*)::int as n from tenants where slug = $1', ['budget-16'])).toBe(0);
 
     // Once the budget is spent, the answers must not reveal which emails have accounts.
     const taken = await register(1);
@@ -154,5 +154,7 @@ describe('the owner mail budget', () => {
     expect(await known.json()).toEqual({ ok: true });
     expect(unknown.status).toBe(200);
     expect(await unknown.json()).toEqual({ ok: true });
+    // Recovery has its own share, so the spent sign-up budget did not stop the reset mail.
+    expect(used.get('owner-mail:reset')).toBe(1);
   }, 60_000);
 });
