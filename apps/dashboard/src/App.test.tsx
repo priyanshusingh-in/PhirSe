@@ -62,6 +62,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('admin host', () => {
+  it('sends every non-admin address to Super-Admin', async () => {
+    vi.stubGlobal('location', { hostname: 'admin-phirse.bytefwd.tech' });
+    stubFetch().mockResolvedValue(jsonResponse({ code: 'UNAUTHENTICATED', message: 'Sign in to continue' }, 401));
+
+    renderAt('/');
+
+    expect(await screen.findByLabelText('Password')).toBeTruthy();
+  });
+});
+
 describe('partner area', () => {
   it('shows loading while the status request is in flight', () => {
     const fetchMock = stubFetch();

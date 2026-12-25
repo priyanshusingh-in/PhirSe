@@ -29,6 +29,8 @@ export interface Env {
   STAFF_PIN_PEPPER: string;
   /** Where the partner dashboard is served, for links in emails. */
   DASHBOARD_ORIGIN: string;
+  /** Set when Super-Admin has its own host; admin writes are then accepted only from there. */
+  ADMIN_ORIGIN?: string;
 }
 
 /** What `createApp` needs from the outside; tests pass their own. */

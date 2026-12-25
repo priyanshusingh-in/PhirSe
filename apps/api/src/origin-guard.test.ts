@@ -59,6 +59,15 @@ describe('cross-site requests on cookie routes', () => {
     expect(await codeOf(await post('/v1/admin/auth/login', {}))).not.toBe('FORBIDDEN');
   });
 
+  it('accepts admin writes only from the admin host once it has one, and owner writes only from the dashboard', async () => {
+    const ADMIN = 'https://admin.test';
+    const from = (path: string, origin: string) =>
+      app().request(path, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: '{}' }, { ...env, ADMIN_ORIGIN: ADMIN });
+    expect(await codeOf(await from('/v1/admin/auth/login', ADMIN))).not.toBe('FORBIDDEN');
+    expect((await from('/v1/admin/auth/login', DASHBOARD)).status).toBe(403);
+    expect((await from('/v1/owner/auth/login', ADMIN)).status).toBe(403);
+  });
+
   it('never checks a read', async () => {
     const res = await app().request('/v1/admin/auth/me', { headers: { origin: 'https://evil.test' } }, env);
     expect(await codeOf(res)).not.toBe('FORBIDDEN');

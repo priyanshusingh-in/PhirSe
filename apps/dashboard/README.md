@@ -1,6 +1,6 @@
 # apps/dashboard
 
-Partner cafe portal (`app.phirse.in`) and Super-Admin panel (`admin.phirse.in`), one app with role-isolated routes.
+Partner cafe portal (`dashboard-phirse.bytefwd.tech`) and Super-Admin panel (`admin-phirse.bytefwd.tech`), one app with role-isolated routes. On a host starting `admin-` only Super-Admin is shown.
 
 React, Vite, Tailwind CSS v4, React Router. Everything under `/admin` is the Super-Admin area; every other path is the partner area. The partner area asks `GET /v1/platform/status` and shows the launch-gate screens while the platform is closed. The admin area never calls the status endpoint and is always available.
 

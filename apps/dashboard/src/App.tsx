@@ -59,6 +59,8 @@ function RequireAdmin() {
 }
 
 export function App() {
+  // On Super-Admin's own host (admin-...) there is no partner portal.
+  const adminHost = window.location.hostname.startsWith('admin-');
   return (
     <Routes>
       <Route
@@ -83,7 +85,7 @@ export function App() {
           <Route element={<LaunchGate />} path="*" />
         </Route>
       </Route>
-      <Route element={<PartnerArea />} path="*" />
+      <Route element={adminHost ? <Navigate replace to="/admin" /> : <PartnerArea />} path="*" />
     </Routes>
   );
 }

@@ -20,9 +20,9 @@ One GitHub repository, independently buildable apps.
 
 | Folder | What it is | Domain |
 | :--- | :--- | :--- |
-| [apps/player](apps/player/) | Customer game PWA | `play.phirse.in` |
-| [apps/dashboard](apps/dashboard/) | Partner cafe PWA and Super-Admin panel | `app.phirse.in`, `admin.phirse.in` |
-| [apps/api](apps/api/) | Unified API | `api.phirse.in` |
+| [apps/player](apps/player/) | Customer game PWA | `play-phirse.bytefwd.tech` |
+| [apps/dashboard](apps/dashboard/) | Partner cafe PWA and Super-Admin panel | `dashboard-phirse.bytefwd.tech`, `admin-phirse.bytefwd.tech` |
+| [apps/api](apps/api/) | Unified API | served at `/v1` on each app host |
 | [packages/shared](packages/shared/) | Types, Zod schemas, state machines | |
 | [tests/fullstack](tests/fullstack/) | Disposable Docker full-stack test harness | |
 | [docs](docs/) | Spec, progress tracker, lessons learned, styleguide, [agent conversation](docs/AGENT_CONVERSATION.md) | |

@@ -5,7 +5,7 @@ export const LANGUAGES = ['en', 'hi', 'hinglish'] as const;
 export const languageSchema = z.enum(LANGUAGES);
 export type Language = z.infer<typeof languageSchema>;
 
-/** App routes and names a cafe must not take: `play.phirse.in/<slug>` shares its first path segment with them. */
+/** App routes and names a cafe must not take: `play-phirse.bytefwd.tech/<slug>` shares its first path segment with them. */
 export const RESERVED_SLUGS: readonly string[] = [
   'admin', 'api', 'app', 'assets', 'brand', 'cafe', 'cafes', 'fonts', 'health', 'help', 'icons', 'index', 'login',
   'logout', 'manifest', 'phirse', 'play', 'privacy', 'redeem', 'static', 'stop', 'support', 'sw', 'terms', 'v1',

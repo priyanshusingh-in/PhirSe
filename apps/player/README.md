@@ -1,6 +1,6 @@
 # apps/player
 
-Customer game PWA (`play.phirse.in/<cafe-slug>`) with a public cafe directory as its home page.
+Customer game PWA (`play-phirse.bytefwd.tech/<cafe-slug>`) with a public cafe directory as its home page.
 
 Vite, TypeScript, plain DOM. No React, no Tailwind, no UI framework and no router yet. Initial shell plus `perfect-pour` must stay at most 150 KB gzipped.
 
@@ -31,7 +31,7 @@ You need pnpm 12, and the API dev server from [`apps/api/README.md`](../api/READ
 
 In development Vite proxies `/v1` to `http://localhost:8787`, so the page and the API share an origin and no CORS setup is needed. `VITE_API_URL` defaults to an empty string, which means "same origin". Set it (for example in `apps/player/.env.local`, which is gitignored) only if the API lives somewhere else; it is read when Vite starts or builds.
 
-The voucher QR holds a dashboard address, `VITE_DASHBOARD_ORIGIN` (default `https://app.phirse.in`). The dashboard's scanner accepts only its own origin, so set this to the dashboard you run before testing a scan.
+The voucher QR holds a dashboard address, `VITE_DASHBOARD_ORIGIN` (default `http://localhost:5174`). The dashboard's scanner accepts only its own origin, so set this to the dashboard you run before testing a scan.
 
 To see the live screen, set `is_platform_live = true` in the database and reload; the API text is shown exactly as returned, as text, never as HTML.
 

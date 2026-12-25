@@ -20,7 +20,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 - Offers go by email through Resend (free plan: about 100 a day, shared with owner mail).
 - One monthly plan. Super-Admin sets the price (free allowed) and manages coupon codes.
 - Account deletion has a 30-day cooldown; signing in during it offers to restore.
-- Privacy contact: ByteFwd Support, hello@bytefwd.tech. Site: phirse.bytefwd.tech.
+- Privacy contact: ByteFwd Support, hello@bytefwd.tech. Hosts (2026-12-26): landing page `phirse.bytefwd.tech` (built in the ByteFwd repo), player `play-phirse.bytefwd.tech`, cafe dashboard `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech`.
 
 | St | ID | Task | Area |
 | :-- | :-- | :-- | :-- |
@@ -339,7 +339,7 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 
 | St | Item | Blocks live use of |
 | :-- | :-- | :-- |
-| [ ] | Domain `phirse.in` | INF-5 |
+| [ ] | DNS records for the `-phirse.bytefwd.tech` app hosts | INF-5 |
 | [ ] | Cloudflare and Neon accounts | INF-1, INF-2 |
 | [ ] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
 | [ ] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook secret | owner mail and offers |

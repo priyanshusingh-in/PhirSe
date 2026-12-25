@@ -7,8 +7,8 @@ Environments: `dev`, `qa`, `production`. Branches: `release/dev`, `release/qa`, 
 ## 0. Owner decisions
 
 1. **DNS for `bytefwd.tech`**: move the whole zone to Cloudflare (recommended, section 6, option A), or keep DNS where it is (option B, no Worker custom domains).
-2. **Player hostname**: `phirse.bytefwd.tech` (confirmed by the owner). Already the production `PLAYER_ORIGIN` in `apps/api/wrangler.jsonc`.
-3. **Dashboard hostname**: still open. Proposed `dashboard-phirse.bytefwd.tech` (section 5). Set it before the first production deploy.
+2. **Player hostname**: `play-phirse.bytefwd.tech`. `phirse.bytefwd.tech` is the landing page, built and hosted from the ByteFwd repo.
+3. **Dashboard hostnames**: cafe owners `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech` (section 5). All three are set in the production block of `apps/api/wrangler.jsonc`.
 4. **Resend sending subdomain**: proposed `send.bytefwd.tech` (section 7). It must match the code default `EMAIL_FROM`.
 5. **Dev and QA addresses**: the predictable `workers.dev` URLs (proposed, section 5) or custom hosts.
 6. **Google**: one OAuth client per environment (proposed) or one client for all (section 4).
@@ -59,8 +59,8 @@ Steps, from `apps/api`, after `pnpm install` and `pnpm exec wrangler login`:
 3. Replace the `phirse-dev-placeholder` id (four places, each marked `TODO(INF-1)`) in `apps/api/wrangler.jsonc`: the top-level `hyperdrive` block (used by `pnpm dev`), and the `dev`, `qa` and `production` blocks. Use the matching environment's id in each. The deploy workflow does **not** check this id, so a placeholder reaches `wrangler deploy`. Whether `wrangler dev` needs a real id when `localConnectionString` is set is **not verified**.
 4. Durable Objects (`RATE_LIMITER`) and their `v1` migration are created by the first deploy from the config. Nothing to create by hand.
 5. Workers are created by the first `wrangler deploy --env <env>` (section 12). The config has no routes, so each Worker gets a `workers.dev` URL by default (Cloudflare Workers docs: `workers_dev` defaults to true when there are no routes).
-6. **Custom domains (production, when you use a custom host).** The repo has no `routes` in any of the three Wrangler configs. Before the first production deploy, add to the `production` block of `apps/player/wrangler.jsonc` and of `apps/dashboard/wrangler.jsonc` (for the dashboard, its own host): `"routes": [{ "pattern": "phirse.bytefwd.tech", "custom_domain": true }]` (JSONC; the dashboard uses its own host). This needs an active zone (section 6). Adding `routes` turns off the `workers.dev` URL unless `"workers_dev": true` is also set (Cloudflare: `workers_dev` defaults to false when routes exist). Without the custom domain the app is served from `workers.dev`, while the origin guard expects the custom host, and every write gets a 403. This is a config change for the lead.
-7. Set `PLAYER_ORIGIN` and `DASHBOARD_ORIGIN` in each environment block of `apps/api/wrangler.jsonc` **before the first deploy**. They must be the exact origins the apps are served from (scheme, host and port). The API's origin guard answers 403 to every write from any other origin, so a wrong value blocks admin, owner and player writes, including sign-in. The dev and QA values and the production dashboard value are still placeholders (`example.invalid`) in the repo; the deploy refuses them (section 12).
+6. **Custom domains (production, when you use a custom host).** The repo has no `routes` in any of the three Wrangler configs. Before the first production deploy, add to the `production` block of `apps/player/wrangler.jsonc`: `"routes": [{ "pattern": "play-phirse.bytefwd.tech", "custom_domain": true }]`, and to that of `apps/dashboard/wrangler.jsonc` the same form for both `dashboard-phirse.bytefwd.tech` and `admin-phirse.bytefwd.tech`. This needs an active zone (section 6). Adding `routes` turns off the `workers.dev` URL unless `"workers_dev": true` is also set (Cloudflare: `workers_dev` defaults to false when routes exist). Without the custom domain the app is served from `workers.dev`, while the origin guard expects the custom host, and every write gets a 403. This is a config change for the lead.
+7. Set `PLAYER_ORIGIN` and `DASHBOARD_ORIGIN` in each environment block of `apps/api/wrangler.jsonc` **before the first deploy**. They must be the exact origins the apps are served from (scheme, host and port). The API's origin guard answers 403 to every write from any other origin, so a wrong value blocks admin, owner and player writes, including sign-in. The dev and QA values are still placeholders (`example.invalid`) in the repo; the deploy refuses them (section 12).
    - Dev and QA on `workers.dev`: the URL is `https://<worker name>.<your workers.dev subdomain>.workers.dev` (Cloudflare: `<YOUR_WORKER_NAME>.<YOUR_SUBDOMAIN>.workers.dev`). The worker name is fixed by the config, so the URL is known before the first deploy. Your subdomain is shown in the Cloudflare dashboard (Workers and Pages). For example `https://phirse-player-dev.<your-subdomain>.workers.dev`.
    - The same origins go into the GitHub variables `PLAYER_ORIGIN` and `DASHBOARD_ORIGIN` for each environment (section 12). The workflow does not compare them with `wrangler.jsonc`, so keep them equal.
 
@@ -73,20 +73,19 @@ The app signs customers in with Google only. The code (`apps/api/src/auth/google
 1. In Google Cloud, create a project (or use one for all environments) and set the OAuth consent screen: user type External, app name PhirSe, support email hello@bytefwd.tech, scopes `openid` and `email`.
 2. While the publishing status is **Testing**, only the accounts you list as test users can sign in, and refresh tokens expire sooner. Add test accounts for dev and QA. Moving to production needs the app published; whether Google asks for verification for `openid email` is **not verified**.
 3. Create an OAuth client ID, application type **Web application**, one per environment (proposed). Authorised redirect URI, per environment: `${PLAYER_ORIGIN}/v1/auth/google/callback`.
-   - Production: `https://phirse.bytefwd.tech/v1/auth/google/callback`.
+   - Production: `https://play-phirse.bytefwd.tech/v1/auth/google/callback`.
    - Dev and QA: the player origin of that environment (section 3, step 6).
    - Local runs: `http://localhost:5173/v1/auth/google/callback`. Google exempts localhost from HTTPS.
    The URI must match exactly, including scheme and any trailing slash (Google's OAuth docs, "Redirect URI validation rules" and the `redirect_uri` parameter).
 4. Put the client ID and secret into the GitHub environment secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. For a local run with real Google, also put them in `apps/api/.dev.vars`. Mock mode does not call Google.
 
-Not verified: whether the consent screen asks for authorised domains for `phirse.bytefwd.tech` or `workers.dev`; whether Google accepts `workers.dev` hosts (its rules require the host's TLD to be on the public suffix list).
+Not verified: whether the consent screen asks for authorised domains for `play-phirse.bytefwd.tech` or `workers.dev`; whether Google accepts `workers.dev` hosts (its rules require the host's TLD to be on the public suffix list).
 
 ## 5. Hostnames
 
 Universal SSL (Cloudflare) covers the apex and first-level subdomains on a full-setup zone. It does **not** cover deeper hosts. Cloudflare docs: "Universal SSL covers your apex domain and first-level subdomains" and "`dev.docs.example.com` - No".
 
-- **Production player: `phirse.bytefwd.tech`.** One level under `bytefwd.tech`, so Universal SSL covers it. Already the production `PLAYER_ORIGIN` in `apps/api/wrangler.jsonc`.
-- **Production dashboard: owner decision.** Proposed `dashboard-phirse.bytefwd.tech`. It is one level under `bytefwd.tech`, so Universal SSL covers it. Until it is chosen, the production `DASHBOARD_ORIGIN` placeholder blocks the deploy.
+- **Production hosts:** player `play-phirse.bytefwd.tech`, cafe dashboard `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech`. Each is one level under `bytefwd.tech`, so Universal SSL covers it. The last two serve the same dashboard Worker; `ADMIN_ORIGIN` makes the API accept Super-Admin writes only from the admin host. `phirse.bytefwd.tech` is the landing page, hosted outside this repo.
   - A host one level below `phirse`, such as `dashboard.phirse.bytefwd.tech`, is two levels below `bytefwd.tech`. **It is not covered by Universal SSL.** Covering it needs Total TLS or an advanced certificate (Cloudflare's Advanced Certificate Manager, a paid add-on).
 - To attach a custom host to a Worker, Cloudflare needs an active zone (section 6). The Wrangler form is `routes = [{ pattern = "<host>", custom_domain = true }]`, which the repo does not have yet. Adding it is a config change for the lead.
 - **Dev and QA:** the `workers.dev` URLs in section 3, step 6 (proposed), or custom hosts (owner decision).
@@ -113,7 +112,7 @@ Facts, from the earlier REL-1 check against Cloudflare docs (context7 `/cloudfla
 5. Replace the name servers at the registrar with the Cloudflare pair.
 6. When the zone is Active, send a test email to yourself to check mail still arrives. Then re-enable DNSSEC through Cloudflare if wanted.
 
-*Option B: DNS stays at the current provider.* No Worker custom domains on Free. The player and dashboard run on their `workers.dev` URLs, and `phirse.bytefwd.tech` is not served. Resend's records go at the current provider. This choice needs a decision on the site name first.
+*Option B: DNS stays at the current provider.* No Worker custom domains on Free. The player and dashboard run on their `workers.dev` URLs, and the `-phirse.bytefwd.tech` app hosts are not served. Resend's records go at the current provider. This choice needs a decision on the site name first.
 
 Not verified: the current DNS provider and its records, and its DNSSEC state.
 
@@ -218,7 +217,7 @@ CI (`.github/workflows/ci.yml`, on pushes to a release branch and on pull reques
    Optional: `RESEND_API_KEY`. If you set it, `RESEND_WEBHOOK_SECRET` is required too: the deploy stops without it.
    Not in GitHub: Sarvam and Razorpay keys (section 8).
 3. In each environment, add these **variables** (Settings, Environments, the environment, Environment variables; not secrets):
-   - `PLAYER_ORIGIN`: the player's public origin for that environment, for example `https://phirse.bytefwd.tech`.
+   - `PLAYER_ORIGIN`: the player's public origin for that environment, for example `https://play-phirse.bytefwd.tech`.
    - `DASHBOARD_ORIGIN`: the dashboard's public origin for that environment.
    The deploy's build steps read them: `DASHBOARD_ORIGIN` becomes `VITE_DASHBOARD_ORIGIN` for the player build, and `PLAYER_ORIGIN` becomes `VITE_PLAYER_ORIGIN` for the dashboard build. The build stops if either is empty or contains `example.`. They must equal the same names in `apps/api/wrangler.jsonc` for that environment (section 3, step 6). The workflow does not compare them.
 4. Run **Actions, Deploy, Run workflow** on the matching branch (`release/dev`, `release/qa` or `release/production`). It is manual only.
@@ -250,6 +249,7 @@ Source for each row: the code path shown. Local means `apps/api/.dev.vars`, `.en
 | `GOOGLE_CLIENT_SECRET` | `providers/google.ts` | `.dev.vars` (real Google only) | GitHub secret | GitHub secret | GitHub secret | yes |
 | `PLAYER_ORIGIN` | `auth/google.ts`, `campaigns/send.ts`, `privacy/routes.ts`, `origin-guard.ts` | `.dev.vars` | `wrangler.jsonc` var | `wrangler.jsonc` var | `wrangler.jsonc` var | no |
 | `DASHBOARD_ORIGIN` | `owner/routes.ts`, `origin-guard.ts` | `.dev.vars` | `wrangler.jsonc` var | `wrangler.jsonc` var | `wrangler.jsonc` var | no |
+| `ADMIN_ORIGIN` (optional) | `origin-guard.ts` | unset | unset | unset | `wrangler.jsonc` var | no |
 | `PLAYER_ORIGIN` (GitHub variable) | `deploy.yml`, dashboard build step (passed as `VITE_PLAYER_ORIGIN`) | n/a | GitHub variable (same value as `wrangler.jsonc`) | GitHub variable | GitHub variable | no |
 | `DASHBOARD_ORIGIN` (GitHub variable) | `deploy.yml`, player build step (passed as `VITE_DASHBOARD_ORIGIN`) | n/a | GitHub variable (same value as `wrangler.jsonc`) | GitHub variable | GitHub variable | no |
 | `RESEND_API_KEY` | `providers/index.ts`, `providers/resend.ts` | `.dev.vars` (live only) | optional | optional | optional | yes |

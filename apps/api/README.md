@@ -1,6 +1,6 @@
 # apps/api
 
-Unified API (`api.phirse.in`).
+Unified API, served at `/v1` on each app host.
 
 Cloudflare Workers with Hono, Drizzle ORM, Neon Postgres through Hyperdrive (`pg`, caching disabled), Durable Objects for rate limits, Cloudflare Queues.
 
