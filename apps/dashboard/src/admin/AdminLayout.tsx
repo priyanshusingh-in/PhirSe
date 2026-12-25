@@ -67,6 +67,16 @@ function AdminLinks() {
           Cities
         </NavLink>
       </li>
+      <li>
+        <NavLink className={navLinkClass} to="/admin/cafes">
+          Cafes
+        </NavLink>
+      </li>
+      <li>
+        <NavLink className={navLinkClass} to="/admin/compliance">
+          Compliance
+        </NavLink>
+      </li>
     </ul>
   );
 }

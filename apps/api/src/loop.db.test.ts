@@ -1,5 +1,16 @@
 // The whole customer loop through the real routes. Needs Postgres: run with `pnpm test:db`.
-import { CONSENT_VERSION, cupsFor, type BillingSummary, type DirectoryResponse, type RoundResult, type StartSessionResponse } from '@phirse/shared';
+import {
+  CONSENT_VERSION,
+  adminTenantsResponseSchema,
+  complianceLogsResponseSchema,
+  complianceSummarySchema,
+  cupsFor,
+  type AdminTenantsResponse,
+  type BillingSummary,
+  type DirectoryResponse,
+  type RoundResult,
+  type StartSessionResponse,
+} from '@phirse/shared';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -467,5 +478,46 @@ describe('billing', () => {
     expect(voucher?.code).toBeDefined();
     expect((await send('GET', '/v1/play/tenants/money-cafe', undefined, player)).body.voucher).not.toBeNull();
     expect((await send('POST', '/v1/owner/vouchers/redeem-code', { code: voucher?.code }, owner)).status).toBe(200);
+  });
+});
+
+describe('Super-Admin oversight', () => {
+  let admin = '';
+
+  beforeAll(async () => {
+    const made = await createAdmin(drizzle(client, { schema }), 'p', { email: 'oversight@test.in', password: 'Correct-horse-battery-1' });
+    admin = `${COOKIE_NAME}=${await createSession(drizzle(client, { schema }), made.id, new Date())}`;
+  });
+
+  it('lists cafes without customer data and suspends and restores one', async () => {
+    expect((await send('GET', '/v1/admin/tenants')).status).toBe(401);
+    const list = await send('GET', '/v1/admin/tenants?search=MONEY', undefined, admin);
+    const [cafe] = list.body.tenants as AdminTenantsResponse['tenants'];
+    expect(cafe).toMatchObject({ slug: 'money-cafe', status: 'ACTIVE', planTier: 'BASE' });
+    expect(adminTenantsResponseSchema.strict().safeParse(list.body).success).toBe(true);
+
+    const patch = (status: string) => send('PATCH', `/v1/admin/tenants/${cafe?.id ?? ''}`, { status }, admin);
+    await client.query(`update tenants set plan_paid_until = current_date + 30 where slug = 'money-cafe'`);
+    expect((await patch('SUSPENDED')).body.status).toBe('SUSPENDED');
+    expect((await send('GET', '/v1/play/tenants/money-cafe')).body.isOpen).toBe(false);
+    expect((await patch('ACTIVE')).body.status).toBe('ACTIVE');
+    expect((await send('GET', '/v1/play/tenants/money-cafe')).body.isOpen).toBe(true);
+  });
+
+  it('shows the audit logs and lets the code limits be raised for a few hours', async () => {
+    const logs = async (kind: string) =>
+      complianceLogsResponseSchema.parse((await send('GET', `/v1/admin/compliance/logs?kind=${kind}`, undefined, admin)).body);
+    const consent = await logs('consent');
+    expect(consent.logs.length).toBeGreaterThan(0);
+    expect(JSON.stringify(consent)).not.toContain('9000000007');
+    expect((await logs('admin')).logs.map((row) => ('action' in row ? row.action : ''))).toContain('TENANT_SUSPENDED');
+
+    const breaker = await send('PATCH', '/v1/admin/compliance/otp-breaker', { dailyLimitGlobal: 5000, overrideHours: 2 }, admin);
+    expect(breaker.body).toMatchObject({ dailyLimitGlobal: 5000 });
+    expect(breaker.body.overrideUntil).not.toBeNull();
+    const ended = await send('PATCH', '/v1/admin/compliance/otp-breaker', { overrideHours: 0 }, admin);
+    expect(ended.body.overrideUntil).toBeNull();
+    const summary = complianceSummarySchema.parse((await send('GET', '/v1/admin/compliance/summary', undefined, admin)).body);
+    expect(summary.erased).toBeGreaterThan(0);
   });
 });

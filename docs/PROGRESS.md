@@ -90,7 +90,7 @@ The customer loop, API-12 to API-19, DSH-3, DSH-4, DSH-6 and PLY-3 to PLY-9 (202
 The cafe directory batch, API-34, API-36, PLY-14, PLY-15 and DSH-5 (2026-12-25): public list with search and city filter, login, logout, consent at a new cafe, QR code and A3, A4 and A6 posters. Checked by `loop.db.test.ts` and `pnpm test:fullstack:headless`. Limits:
 
 - No cafe photos yet (API-35, needs R2), so DSH-11 is partly done: city, area, address and the hide switch work.
-- API-31 is partly done: only the Super-Admin city list, with its own Cities tab. Cafe list and suspend are not built.
+- API-31, API-33, ADM-6 and ADM-8 (done): cafe list with suspend and activate, consent and admin logs with players shown only as a short tag, code limits with a timed override. WhatsApp alerts stay empty until the Meta webhook (API-30).
 - A cafe is listed only after its email is confirmed. The spec does not ask for this; it keeps made-up cafes off the list.
 - The list is cached for 60 seconds through the Cache API, which works only on a custom domain. That has not been seen running.
 - "Lapsed cafes show as unavailable" waits for plan enforcement (API-23). A cafe with no game turned on shows as unavailable.
@@ -267,12 +267,12 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [~] | API-31 | Tenant list, suspend and activate, city list | api | API-8, API-12 | 8.2 |
+| [x] | API-31 | Tenant list, suspend and activate, city list | api | API-8, API-12 | 8.2 |
 | [ ] | API-32 | Campaign moderation queue | api | API-8, API-27 | 8.2 |
-| [ ] | API-33 | Compliance and audit log endpoints, OTP breaker override | api | API-8, API-16 | 8.2 |
-| [ ] | ADM-6 | Tab: Tenants and Cafes | dashboard | ADM-1, API-31 | 8.2 |
+| [x] | API-33 | Compliance and audit log endpoints, OTP breaker override | api | API-8, API-16 | 8.2 |
+| [x] | ADM-6 | Tab: Tenants and Cafes | dashboard | ADM-1, API-31 | 8.2 |
 | [ ] | ADM-7 | Tab: Campaign Moderation | dashboard | ADM-1, API-32 | 8.2 |
-| [ ] | ADM-8 | Tab: Compliance and Audit | dashboard | ADM-1, API-33 | 8.2 |
+| [x] | ADM-8 | Tab: Compliance and Audit | dashboard | ADM-1, API-33 | 8.2 |
 
 ### F14. Public cafe directory
 

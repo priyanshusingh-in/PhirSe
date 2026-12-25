@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router';
 
 import { AdminLayout } from './admin/AdminLayout';
+import { Cafes } from './admin/Cafes';
 import { Cities } from './admin/Cities';
+import { Compliance } from './admin/Compliance';
 import { Games } from './admin/Games';
 import { Integrations } from './admin/Integrations';
 import { LaunchGate } from './admin/LaunchGate';
@@ -72,6 +74,8 @@ export function App() {
           <Route element={<Integrations />} path="integrations" />
           <Route element={<Games />} path="games" />
           <Route element={<Cities />} path="cities" />
+          <Route element={<Cafes />} path="cafes" />
+          <Route element={<Compliance />} path="compliance" />
           <Route element={<LaunchGate />} path="*" />
         </Route>
       </Route>

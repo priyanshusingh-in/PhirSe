@@ -290,6 +290,21 @@ async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin })
 async function privacyLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) {
   const heading = (name) => page.getByRole('heading', { name, exact: true }).waitFor();
 
+  await page.goto(`${dashboardOrigin}/admin/cafes`);
+  const cafe = page.getByRole('listitem', { name: 'Second Cafe' });
+  await cafe.getByRole('button', { name: 'Suspend' }).click();
+  await cafe.getByRole('button', { name: 'Yes, suspend' }).click();
+  await cafe.getByRole('button', { name: 'Activate' }).click();
+  await cafe.getByRole('button', { name: 'Suspend' }).waitFor();
+
+  await page.goto(`${dashboardOrigin}/admin/compliance`);
+  const limits = page.getByRole('region', { name: 'Login code limits' });
+  await limits.getByRole('button', { name: 'Ignore limits' }).click();
+  await limits.getByRole('button', { name: 'End now' }).click();
+  await page.getByRole('region', { name: 'Admin actions' }).getByText('TENANT_SUSPENDED').waitFor();
+  // This customer ticked no offers box, so there is no choice to log.
+  await page.getByRole('region', { name: 'Consent log' }).getByText('Nothing yet.').waitFor();
+
   await page.goto(`${dashboardOrigin}/admin`);
   await page.getByLabel(/^Grievance officer name/).fill('Asha Rao');
   await page.getByLabel('Grievance officer email').fill('grievance@example.com');
