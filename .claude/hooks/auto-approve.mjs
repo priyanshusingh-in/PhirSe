@@ -4,8 +4,9 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
-// A path, ref or remote: no quotes, spaces, expansions, globs or leading dash.
-const NAME = String.raw`(?!-)(?!\.+(?:\s|$))[\w./-]+`;
+// A path, ref or remote: no quotes, spaces, expansions, globs, leading dash or slash,
+// and no "." or ".." segment, so it cannot mean the whole tree or anything outside it.
+const NAME = String.raw`(?![-/])(?!(?:\S*/)?\.{1,2}(?:/|\s|$))[\w./-]+`;
 // A one-line message that means the same in Bash and PowerShell (which also ends strings on curly quotes).
 const MESSAGE = String.raw`"[^"$\x60\\\u201C\u201D\u201E\r\n]*"`;
 const READ_FLAG = String.raw`(?:-s|-sb|--short|--stat|--cached|--staged|--oneline|--name-only|-\d+)`;
