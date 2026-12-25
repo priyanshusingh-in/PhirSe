@@ -993,6 +993,17 @@ describe('security and state overlaps', () => {
     expect((await send('POST', '/v1/privacy/erase/confirm', { phone, code: lastSent('whatsapp').code })).status).toBe(200);
     expect(await reach()).toBe(0);
     expect((await send('GET', '/v1/play/auth/session', undefined, player)).body.signedIn).toBe(false);
+
+    // The same number signs up again without ticking the offers box.
+    await askCode(phone);
+    const back = await send('POST', '/v1/play/auth/verify-otp', {
+      slug: 'safe-cafe',
+      phone,
+      code: lastSent('whatsapp').code,
+      consent: { cafeMarketing: false, networkMarketing: false, ageConfirmed: true, textVersion: CONSENT_VERSION },
+    });
+    expect(back.status).toBe(200);
+    expect(await reach()).toBe(0);
   });
 
   it('limits the copy helper to the Super-Admin number of tries a day', async () => {

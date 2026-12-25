@@ -88,9 +88,15 @@ function Logs({ kind }: { kind: 'consent' | 'admin' }) {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let current = true;
     request(`/compliance/logs?kind=${kind}&page=${String(page)}`, {}, complianceLogsResponseSchema)
-      .then(setData)
-      .catch((failure: unknown) => { setError(adminErrorText(failure)); });
+      .then((next) => {
+        if (!current) return;
+        setError('');
+        setData(next);
+      })
+      .catch((failure: unknown) => { if (current) setError(adminErrorText(failure)); });
+    return () => { current = false; };
   }, [request, kind, page]);
 
   const title = kind === 'consent' ? 'Consent log' : 'Admin actions';

@@ -28,12 +28,16 @@ export function Analytics() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    // An answer for a period that is no longer chosen is dropped.
+    let current = true;
     ownerRequest(`/analytics?days=${String(days)}`, {}, analyticsSchema)
       .then((next) => {
+        if (!current) return;
         setError('');
         setCounts(next);
       })
-      .catch((failure: unknown) => { setError(errorText(failure)); });
+      .catch((failure: unknown) => { if (current) setError(errorText(failure)); });
+    return () => { current = false; };
   }, [days]);
 
   return (
@@ -47,7 +51,7 @@ export function Analytics() {
         ))}
       </div>
       {error !== '' && <p className={errorClass} role="alert">{error}</p>}
-      {counts !== null && (
+      {counts?.days === days && (
         <>
           <section aria-label="Funnel" className={cardClass}>
             <h2 className={headingClass}>From scan to reward</h2>

@@ -167,4 +167,22 @@ Three rules that matter:
 - **Only a configuration change raises the version.** `version` goes up by exactly one when a `PATCH` actually changes `defaultConfig` (compared by value, key order ignored); changing the name, description or active switch alone never changes it, and a patch that changes nothing writes nothing.
 - **There is no delete.** Deactivating a game is always allowed, even the last active one; nothing is ever removed. Every change is audited (`GAME_CREATED` / `GAME_UPDATED` with from/to changes); the configuration JSON itself is never written to the audit log.
 
+## Billing, offers, photos and oversight
 
+| Route | What it does |
+| :-- | :-- |
+| `GET /v1/owner/billing` | Wallet, plan, this month's login codes and the last 50 ledger lines |
+| `POST /v1/owner/billing/topup`, `POST /v1/owner/billing/subscribe` | Opens a payment order; nothing is credited yet |
+| `POST /v1/webhooks/razorpay` | Signed `order.paid` credits the wallet or extends the plan, once |
+| `GET /v1/owner/analytics?days=1\|7\|30` | Funnel and audience counts |
+| `GET /v1/owner/campaigns`, `POST /v1/owner/campaigns/estimate`, `POST /v1/owner/campaigns` | Lists, prices and sends offers; the cost is held from the wallet |
+| `POST /v1/owner/campaigns/improve-copy` | Three drafts from the copy helper |
+| `PUT /v1/owner/tenant/image`, `GET /v1/images/:id` | Cafe photo, at most 300 KB |
+| `GET/POST /v1/webhooks/meta-whatsapp` | Address check; delivery reports, STOP and account notices |
+| `GET /v1/admin/tenants`, `PATCH /v1/admin/tenants/:id` | Cafe list, suspend and activate |
+| `GET /v1/admin/campaigns`, `POST /v1/admin/campaigns/:id/review` | Approval of network offers |
+| `GET /v1/admin/compliance/summary`, `GET /v1/admin/compliance/logs`, `PATCH /v1/admin/compliance/otp-breaker` | Audit logs and login code limits |
+
+In mock mode both webhooks accept the signature `mock`.
+
+The Worker also needs, per environment: the queues `phirse-campaigns` and `phirse-campaigns-dlq`, the hourly cron in `wrangler.jsonc`, the R2 bucket `phirse-images`, and the `META_VERIFY_TOKEN` secret. Outside mock mode the Razorpay secrets and `META_APP_SECRET` are read from the Super-Admin integrations.

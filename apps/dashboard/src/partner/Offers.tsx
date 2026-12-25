@@ -155,6 +155,8 @@ export function Offers() {
       <label className={labelClass} htmlFor={id}>{label}</label>
       <select
         className={inputClass}
+        // Changing the target while its cost is being checked would show one audience's price for another.
+        disabled={busy}
         id={id}
         onChange={(event) => {
           change(event.target.value as T);

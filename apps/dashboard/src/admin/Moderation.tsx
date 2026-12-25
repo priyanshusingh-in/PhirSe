@@ -15,7 +15,7 @@ const STATUS_TEXT: Record<AdminCampaign['status'], string> = {
   REJECTED: 'Rejected',
 };
 
-function Offer({ offer, decide }: { offer: AdminCampaign; decide?: (decision: 'APPROVE' | 'REJECT') => void }) {
+function Offer({ offer, busy, decide }: { offer: AdminCampaign; busy?: boolean; decide?: (decision: 'APPROVE' | 'REJECT') => void }) {
   return (
     <li aria-label={offer.cafeName} className={cardClass}>
       <p className="font-bold text-ink">
@@ -28,8 +28,8 @@ function Offer({ offer, decide }: { offer: AdminCampaign; decide?: (decision: 'A
       </p>
       {decide !== undefined && (
         <div className="mt-3 flex gap-2">
-          <button className={primaryButtonClass} onClick={() => { decide('APPROVE'); }} type="button">Approve</button>
-          <button className={secondaryButtonClass} onClick={() => { decide('REJECT'); }} type="button">Reject and refund</button>
+          <button className={primaryButtonClass} disabled={busy} onClick={() => { decide('APPROVE'); }} type="button">Approve</button>
+          <button className={secondaryButtonClass} disabled={busy} onClick={() => { decide('REJECT'); }} type="button">Reject and refund</button>
         </div>
       )}
     </li>
@@ -41,6 +41,7 @@ export function Moderation() {
   const request = useAdminRequest();
   const [data, setData] = useState<AdminCampaignsResponse | null>(null);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(() => {
     request('/campaigns', {}, adminCampaignsResponseSchema)
@@ -51,13 +52,15 @@ export function Moderation() {
 
   function decide(id: string, decision: 'APPROVE' | 'REJECT') {
     setError('');
+    setBusy(true);
     request(`/campaigns/${id}/review`, { method: 'POST', body: { decision } }, adminCampaignsResponseSchema)
       .then(setData)
       .catch((failure: unknown) => {
         const decided = failure instanceof AdminApiError && failure.code === 'CONFLICT';
         setError(decided ? 'This campaign was already decided.' : adminErrorText(failure));
         load();
-      });
+      })
+      .finally(() => { setBusy(false); });
   }
 
   return (
@@ -66,7 +69,7 @@ export function Moderation() {
       {error !== '' && <p className={errorClass} role="alert">{error}</p>}
       {data?.pending.length === 0 && <p className="mt-4 text-ink-muted">Nothing is waiting.</p>}
       <ul className="mt-4 space-y-3">
-        {data?.pending.map((offer) => <Offer decide={(decision) => { decide(offer.id, decision); }} key={offer.id} offer={offer} />)}
+        {data?.pending.map((offer) => <Offer busy={busy} decide={(decision) => { decide(offer.id, decision); }} key={offer.id} offer={offer} />)}
       </ul>
       {data !== null && data.recent.length > 0 && (
         <section aria-label="Decided">

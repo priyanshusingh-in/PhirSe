@@ -77,7 +77,10 @@ export function Billing() {
 
   const load = useCallback(() => {
     ownerRequest('/billing', {}, billingSummarySchema)
-      .then(setBilling)
+      .then((next) => {
+        setError('');
+        setBilling(next);
+      })
       .catch((failure: unknown) => { setError(errorText(failure)); });
     ownerRequest('/tenant', {}, ownerCafeSchema).then(setCafe).catch(() => undefined);
   }, [setCafe]);
@@ -106,6 +109,8 @@ export function Billing() {
   function pay(path: 'topup' | 'subscribe', body: unknown) {
     setError('');
     setMessage('');
+    // An unpaid test order must not stay on screen beside a new one.
+    setTestOrder(null);
     setBusy(true);
     ownerRequest(`/billing/${path}`, { method: 'POST', body }, paymentOrderSchema)
       .then(openCheckout)

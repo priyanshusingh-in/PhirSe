@@ -27,13 +27,21 @@ export function Cafes() {
   const [asking, setAsking] = useState('');
   const [error, setError] = useState('');
 
-  const load = useCallback(() => {
+  // Read again after a change. An answer to an earlier search is dropped.
+  const [version, setVersion] = useState(0);
+  const load = useCallback(() => { setVersion((now) => now + 1); }, []);
+  useEffect(() => {
+    let current = true;
     const params = new URLSearchParams({ search: query.search, page: String(query.page) });
     request(`/tenants?${params.toString()}`, {}, adminTenantsResponseSchema)
-      .then(setData)
-      .catch((failure: unknown) => { setError(adminErrorText(failure)); });
-  }, [request, query]);
-  useEffect(load, [load]);
+      .then((next) => {
+        if (!current) return;
+        setError('');
+        setData(next);
+      })
+      .catch((failure: unknown) => { if (current) setError(adminErrorText(failure)); });
+    return () => { current = false; };
+  }, [request, query, version]);
 
   function setStatus(cafe: AdminTenant, status: AdminTenant['status']) {
     setError('');
