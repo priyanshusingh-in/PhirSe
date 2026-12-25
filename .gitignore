@@ -17,6 +17,7 @@ coverage/
 .wrangler/
 .code-review-graph/
 .claude/settings.local.json
+.claude/push-grant
 
 # test artifacts
 test-results/
