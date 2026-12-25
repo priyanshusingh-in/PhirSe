@@ -12,8 +12,6 @@ import { adminErrorText } from './errors';
 const ADMIN = { id: '123e4567-e89b-42d3-a456-426614174000', email: 'admin@example.com' };
 const SECRET_ORDER = [
   'SARVAM_API_KEY',
-  'META_WABA_TOKEN',
-  'META_APP_SECRET',
   'RAZORPAY_KEY_ID',
   'RAZORPAY_KEY_SECRET',
   'RAZORPAY_WEBHOOK_SECRET',
@@ -264,8 +262,8 @@ describe('load', () => {
 
   const invalidBodies: Array<{ name: string; secrets?: () => Response; sarvam?: () => Response }> = [
     {
-      name: 'five secret items',
-      secrets: () => jsonResponse({ secrets: secretsBody().secrets.slice(0, 5) }),
+      name: 'three secret items',
+      secrets: () => jsonResponse({ secrets: secretsBody().secrets.slice(0, 3) }),
     },
     {
       name: 'an unknown key name',
@@ -351,17 +349,17 @@ describe('load', () => {
 });
 
 describe('ready, nothing saved', () => {
-  it('shows six rows in order in three groups with everything disabled', async () => {
+  it('shows four rows in order in two key groups with everything disabled', async () => {
     const { fetchMock } = await readyPage();
 
     expect(screen.getByText('Keys are saved encrypted and cannot be shown again. To change a key, save a new one.')).toBeTruthy();
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Sarvam AI', 'Sarvam AI keys', 'Meta WhatsApp keys', 'Razorpay keys']);
+    expect(headings).toEqual(['Sarvam AI', 'Sarvam AI keys', 'Razorpay keys']);
     const names = [...document.querySelectorAll('span.font-mono')]
       .map((el) => el.textContent)
       .filter((t) => (SECRET_ORDER as readonly string[]).includes(t));
     expect(names).toEqual([...SECRET_ORDER]);
-    expect(screen.getAllByText('Not saved')).toHaveLength(6);
+    expect(screen.getAllByText('Not saved')).toHaveLength(4);
     for (const name of SECRET_ORDER) {
       const button = screen.getByRole<HTMLButtonElement>('button', { name: `Save ${name}` });
       expect(button.disabled).toBe(true);
@@ -373,9 +371,6 @@ describe('ready, nothing saved', () => {
     expect(screen.getByText('Save the key first.')).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Test Razorpay connection' }).disabled).toBe(true);
     expect(screen.getByText('Save the key ID and key secret first.')).toBeTruthy();
-    expect(screen.getByText('No connection test yet.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Meta.*test/i })).toBeNull();
-    expect(screen.queryByText(/Test Meta/)).toBeNull();
     expect(document.querySelectorAll('h1')).toHaveLength(1);
     expect(document.querySelectorAll('main')).toHaveLength(1);
     expect(fetchMock.mock.calls.every((c) => !urlOf(c[0]).includes('/v1/platform/status'))).toBe(true);
@@ -467,7 +462,7 @@ describe('secret rows: first save', () => {
     const { fetchMock } = await readyPage();
     const before = fetchMock.mock.calls.length;
     fireEvent.change(secretInput('SARVAM_API_KEY'), { target: { value: 'typed-but-not-saved-1234' } });
-    fireEvent.change(secretInput('META_WABA_TOKEN'), { target: { value: 'another-typed-value-5678' } });
+    fireEvent.change(secretInput('RAZORPAY_KEY_ID'), { target: { value: 'another-typed-value-5678' } });
     expect(fetchMock.mock.calls.length).toBe(before);
     expect(count(fetchMock, '/integrations/secrets', 'PUT')).toBe(0);
   });
@@ -688,13 +683,13 @@ describe('secret rows: save failures stay in their row', () => {
       expect(alert.textContent).toBe(failure.text);
       expect(document.body.textContent).not.toContain('SERVER MESSAGE MUST NOT SHOW');
       expect(secretInput('SARVAM_API_KEY').value).toBe('first-fake-value-1111aaaa');
-      expect(within(rowOf('META_WABA_TOKEN')).queryByRole('alert')).toBeNull();
+      expect(within(rowOf('RAZORPAY_KEY_ID')).queryByRole('alert')).toBeNull();
       expect(screen.getAllByRole('alert')).toHaveLength(1);
 
       failSarvam = false;
-      fireEvent.change(secretInput('META_WABA_TOKEN'), { target: { value: 'meta-fake-value-2222bbbb' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Save META_WABA_TOKEN' }));
-      expect(await within(rowOf('META_WABA_TOKEN')).findByText('Saved.')).toBeTruthy();
+      fireEvent.change(secretInput('RAZORPAY_KEY_ID'), { target: { value: 'razorpay-fake-value-2222bbbb' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save RAZORPAY_KEY_ID' }));
+      expect(await within(rowOf('RAZORPAY_KEY_ID')).findByText('Saved.')).toBeTruthy();
       expect(count(fetchMock, '/integrations/secrets', 'PUT')).toBe(2);
     });
   }

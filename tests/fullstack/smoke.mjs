@@ -1,5 +1,7 @@
 // One walk through the running stack in a real browser: closed platform, Super-Admin sign-in and catalog, go live,
-// then one customer loop (owner sets up, customer verifies, plays and wins, counter redeems). Wider flows: QA-2, QA-3.
+// then one customer loop (owner sets up and pays with a coupon, a free month is refused above 7 days left and
+// claimed at 7 or fewer, customer signs in with Google, plays and wins, counter redeems, an offer by email,
+// privacy: stop link, one-click unsubscribe, delete and restore). Wider flows: QA-2, QA-3.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +11,7 @@ import { chromium } from 'playwright-core';
 import { totpCode } from '../../apps/api/src/admin/totp.ts';
 // Imports nothing but zod at run time, so Node can load it as it is.
 import { DRIP_MS, SETTLE_MS, cupsFor, levelAfterRelease } from '../../packages/shared/src/perfect-pour.ts';
+import { checkScreen } from './layout.mjs';
 
 export async function smoke({ apiOrigin, playerOrigin, dashboardOrigin, admin }) {
   const status = await (await fetch(`${apiOrigin}/v1/platform/status`)).json();
@@ -16,13 +19,21 @@ export async function smoke({ apiOrigin, playerOrigin, dashboardOrigin, admin })
 
   // The installed Edge by default, so no browser has to be downloaded.
   const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge' });
-  const context = await browser.newContext();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   // Recorded all the way, saved only on failure: DOM snapshots, console and network (spec 10.1).
   await context.tracing.start({ screenshots: true, snapshots: true });
   const page = await context.newPage();
   page.setDefaultTimeout(15_000);
   const problems = [];
   page.on('pageerror', (error) => problems.push(error.message));
+  // The app asks "who am I" while signed out, so the browser logs 4xx answers it handles itself. Server faults are not
+  // expected: those fail the run. Script errors reach the page as pageerror, above.
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) problems.push(`console: ${message.text()}`);
+  });
+  page.on('response', (response) => {
+    if (response.status() >= 500) problems.push(`server error ${response.status()} from ${response.url()}`);
+  });
   const heading = (name) => page.getByRole('heading', { name, exact: true }).waitFor();
 
   try {
@@ -84,6 +95,8 @@ export async function smoke({ apiOrigin, playerOrigin, dashboardOrigin, admin })
   }
 }
 
+const PLAYER_EMAIL = 'player@example.com';
+
 /** The same link `redeemLink` in packages/shared builds; that module imports others Node cannot resolve. */
 const redeemLink = (origin, code) => `${origin}/redeem#code=${code}`;
 
@@ -94,6 +107,26 @@ async function sent(apiOrigin, provider) {
   assert.ok(entry, `nothing was sent by ${provider}`);
   return entry.body;
 }
+
+/** Continue with Google in the mock mode: the mock page asks for an email, and the callback signs the player in and returns to `backTo`. */
+async function signInWithGoogle(page, email, backTo) {
+  await page.getByRole('link', { name: 'Continue with Google' }).click();
+  await page.waitForURL((url) => url.pathname === '/v1/dev/google');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.waitForURL((url) => url.pathname === backTo);
+}
+
+/** The body of the newest offer email: its text (with the stop link) and its headers (List-Unsubscribe). */
+async function offerEmail(apiOrigin) {
+  const outbox = await (await fetch(`${apiOrigin}/v1/dev/outbox`)).json();
+  const offer = outbox.findLast((item) => item.provider === 'email' && item.body.text.includes('/privacy#token='));
+  assert.ok(offer, 'the offer email carries a stop link');
+  return offer.body;
+}
+
+/** The stop token: the stop link in the offer's text carries it after `#token=`. */
+const stopTokenOf = (offer) => /\/privacy#token=(\S+)/.exec(offer.text)?.[1];
 
 /** How long to hold so the cup ends on its line. */
 function holdFor(cup) {
@@ -106,18 +139,20 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   const heading = (name) => page.getByRole('heading', { name, exact: true }).waitFor();
   const saved = (scope) => scope.getByRole('status').filter({ hasText: 'Saved.' }).waitFor();
 
-  // Pricing and the launch switch have their own screens and tests; here the admin session calls the API.
-  const pricing = await page.request.post(`${dashboardOrigin}/v1/admin/pricing`, {
-    data: {
-      basePlanPaise: 99900,
-      proPlanPaise: 199900,
-      baseOtpQuota: 500,
-      proOtpQuota: 2000,
-      otpOveragePaise: 25,
-      whatsappMarketingPaise: 90,
-    },
-  });
+  // Pricing, coupons and the launch switch have their own screens and tests; here the admin session calls the API.
+  const pricing = await page.request.post(`${dashboardOrigin}/v1/admin/pricing`, { data: { planPaise: 99900 } });
   assert.equal(pricing.status(), 201, await pricing.text());
+  // Half off for the first payment, and 100% off for the free claim (the price goes below Rs 1).
+  const expiresOn = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
+  for (const [code, percentOff] of [
+    ['SMOKEHALF', 50],
+    ['SMOKEFREE', 100],
+  ]) {
+    const created = await page.request.post(`${dashboardOrigin}/v1/admin/coupons`, {
+      data: { code, percentOff, startsOn: null, expiresOn, maxUses: 5 },
+    });
+    assert.equal(created.status(), 201, await created.text());
+  }
   const live = await page.request.patch(`${dashboardOrigin}/v1/admin/platform/config`, { data: { isPlatformLive: true } });
   assert.equal(live.status(), 200, await live.text());
 
@@ -125,25 +160,42 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   await page.goto(`${dashboardOrigin}/register`);
   await heading('Register your cafe');
   await page.getByLabel('Cafe name').fill('Smoke Cafe');
-  await page.getByLabel(/^Cafe address/).fill('smoke-cafe');
+  await page.getByLabel(/^Player address/).fill('smoke-cafe');
   await page.getByLabel('Email').fill('owner@example.com');
   await page.getByLabel(/^Password/).fill('smoke-owner-password');
   await page.getByRole('button', { name: 'Create account' }).click();
   await heading('Your cafe');
+  await checkScreen(page, { name: 'dashboard cafe page', minTarget: 44 });
 
-  const link = new URL((await sent(apiOrigin, 'email')).text);
+  // The mail is a sentence and then the link: take the link out of it.
+  const link = new URL((await sent(apiOrigin, 'email')).text.match(/https?:\/\/\S+/u)?.[0] ?? '');
   await page.goto(`${dashboardOrigin}${link.pathname}${link.hash}`);
   await page.getByRole('status').filter({ hasText: 'Email confirmed.' }).waitFor();
   await page.getByRole('link', { name: 'Continue' }).click();
-  // Nobody can play until the plan is paid; the mock payment stands in for Razorpay.
-  await page.getByRole('link', { name: 'Pay now' }).click();
-  await page.getByRole('button', { name: /for a month of Base$/ }).click();
+  // Nobody can play until the plan is paid. The first payment uses a coupon: the price is checked and shown before the
+  // payment window opens. The mock payment stands in for Razorpay.
+  await page.getByRole('link', { name: 'Pay now', exact: true }).click();
+  await page.getByLabel('Coupon code (optional)', { exact: true }).fill('smokehalf');
+  await page.getByRole('button', { name: 'Check price' }).click();
+  const price = page.getByLabel('Price', { exact: true });
+  await price.getByText('Coupon SMOKEHALF').waitFor();
+  await page.getByRole('button', { name: 'Pay ₹499.50 with Razorpay' }).click();
   await page.getByRole('button', { name: 'Pay now (test)' }).click();
-  await page.getByText(/^Base plan, paid until/).waitFor();
-  await page.getByLabel('Add money, in rupees').fill('100');
-  await page.getByRole('button', { name: 'Add money', exact: true }).click();
-  await page.getByRole('button', { name: 'Pay now (test)' }).click();
-  await page.getByRole('heading', { name: 'Wallet: ₹100.00' }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Test payment done.' }).waitFor();
+  await page.getByText(/^Paid until /).waitFor();
+
+  // Thirty days are left now, so a free month is refused: the page says so, and the server refuses the claim too.
+  await page.getByLabel('Coupon code (optional)', { exact: true }).fill('SMOKEFREE');
+  await page.getByRole('button', { name: 'Check price' }).click();
+  await price.getByText('Coupon SMOKEFREE').waitFor();
+  await page.getByText('A free month can be claimed when your plan has 7 days or less left').waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Claim a free month' }).count(), 0);
+  const refused = await page.request.post(`${dashboardOrigin}/v1/owner/billing/subscribe`, {
+    data: { couponCode: 'SMOKEFREE', expectedFinalPaise: 0 },
+  });
+  assert.equal(refused.ok(), false, 'a free claim with more than 7 days left is refused');
+  assert.match(await refused.text(), /can be claimed only when 7 days or fewer are left/);
+
   await page.getByRole('link', { name: 'Your cafe' }).click();
   await page.getByLabel('Staff PIN (4 digits)').fill('4821');
   await page.getByRole('button', { name: 'Save cafe' }).click();
@@ -156,16 +208,24 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   await game.getByRole('button', { name: 'Save game' }).click();
   await saved(game);
 
-  // The customer.
+  // The customer signs in with Google, then agrees at the cafe.
   await page.goto(`${playerOrigin}/smoke-cafe`);
   await heading('Play and win');
-  await page.getByLabel('Mobile number (+91)').fill('9876543210');
+  await checkScreen(page, { name: 'player sign-in', minTarget: 48 });
+  await signInWithGoogle(page, PLAYER_EMAIL, '/smoke-cafe');
+  await heading('One thing first');
+  await checkScreen(page, { name: 'player consent (English)', minTarget: 48 });
+  await page.getByRole('button', { name: 'हिन्दी', exact: true }).click();
+  await checkScreen(page, { name: 'player consent (Hindi)', minTarget: 48 });
+  // The whole Hindi screen is in Hindi, the button included.
+  await page.getByRole('button', { name: 'जारी रखें', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'पहले एक ज़रूरी बात', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'English', exact: true }).click();
   await page.getByLabel(/offers and voucher updates from Smoke Cafe/).check();
   await page.getByLabel(/18/).check();
-  await page.getByRole('button', { name: 'Send code on WhatsApp' }).click();
-  await heading('Enter your code');
-  await page.getByLabel('Code', { exact: true }).fill((await sent(apiOrigin, 'whatsapp')).code);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await heading('Ready to play?');
+  await checkScreen(page, { name: 'player game picker', minTarget: 48 });
 
   const started = page.waitForResponse((response) => response.url().endsWith('/v1/play/sessions/start'));
   await page.getByRole('button', { name: 'Play Perfect Pour' }).click();
@@ -188,6 +248,7 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
     await page.waitForTimeout(SETTLE_MS + 200);
   }
   await heading('Free chai');
+  await checkScreen(page, { name: 'player voucher', minTarget: 48 });
   const code = await page.locator('.voucher-code').innerText();
 
   // The counter: a signed-out staff member opens a redeem link and must still have the code after signing in.
@@ -200,15 +261,16 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   await page.getByLabel('Password', { exact: true }).fill('smoke-owner-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await heading('Redeem a voucher');
+  await checkScreen(page, { name: 'dashboard redeem', minTarget: 44 });
   assert.equal(await page.getByLabel('Voucher code').inputValue(), code);
   await page.getByRole('button', { name: 'Redeem', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Hand over: Free chai' }).waitFor();
 
-  // An offer goes through the local queue to the one player who agreed.
+  // An offer goes through the local queue, by email, to the one player who agreed.
   await page.getByRole('link', { name: 'Offers' }).click();
   await page.getByRole('button', { name: 'Rainy day chai' }).click();
-  await page.getByRole('button', { name: 'Check cost' }).click();
-  await page.getByRole('button', { name: /^Send and pay/ }).click();
+  await page.getByRole('button', { name: 'Check recipients' }).click();
+  await page.getByRole('button', { name: /^Send to \d+ (person|people)$/ }).click();
   await page.getByText('Your offer is on its way.').waitFor();
   const offers = page.getByRole('region', { name: 'Sent offers' });
   for (let tries = 0; tries < 20 && !(await offers.getByText('1 sent').isVisible()); tries += 1) {
@@ -216,11 +278,6 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
     await page.getByRole('button', { name: 'Refresh' }).click();
   }
   await offers.getByText('1 sent').waitFor();
-  const stop = await page.request.post(`${dashboardOrigin}/v1/webhooks/meta-whatsapp`, {
-    headers: { 'x-hub-signature-256': 'mock' },
-    data: { entry: [{ changes: [{ field: 'messages', value: { messages: [{ from: '919876543210', text: { body: 'STOP' } }] } }] }] },
-  });
-  assert.equal(stop.status(), 200, await stop.text());
 
   await page.getByRole('link', { name: 'Analytics' }).click();
   await page.getByRole('region', { name: 'Funnel' }).getByText('Rewards redeemed').waitFor();
@@ -279,44 +336,51 @@ async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin })
   const token = (await sent(apiOrigin, 'email')).text.split('#token=')[1];
   await post('/auth/verify-email', { token });
   await post('/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free bun' }, 'patch');
-  const { orderId } = await post('/billing/subscribe', { tier: 'BASE' });
-  const paid = await page.request.post(`${dashboardOrigin}/v1/webhooks/razorpay`, {
-    headers: { 'x-razorpay-signature': 'mock' },
-    data: { type: 'order.paid', orderId },
-  });
-  assert.equal(paid.status(), 200, await paid.text());
+  // Unpaid, so no days are left: the free month is accepted and the cafe is listed.
+  const quote = await post('/billing/quote', { couponCode: 'SMOKEFREE' });
+  assert.equal(quote.method, 'FREE');
+  assert.equal(quote.finalPaise, 0);
+  const claimed = await post('/billing/subscribe', { couponCode: 'SMOKEFREE', expectedFinalPaise: quote.finalPaise });
+  assert.equal(claimed.kind, 'extended');
 
   await page.goto(playerOrigin);
   await heading('Cafes to play at');
   await page.getByText('Win: Free chai').waitFor();
+  await checkScreen(page, { name: 'player directory', minTarget: 48 });
   assert.equal(await page.getByText('Show more cafes').isVisible(), false, 'one cafe has no next page');
   await page.getByLabel('Search by cafe name').fill('nothing like this');
   await page.getByText('No cafe matches yet.').waitFor();
   await page.getByLabel('Search by cafe name').fill('smoke');
   await page.getByLabel('City').selectOption({ label: 'Pune' });
-  const shown = page.locator('img.cafe-photo');
-  await shown.scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => document.querySelector('img.cafe-photo')?.naturalWidth > 0);
+  // The list redraws as the filters apply, so find, scroll and check the photo in one step (it loads lazily).
+  await page.waitForFunction(() => {
+    const photo = document.querySelector('img.cafe-photo');
+    photo?.scrollIntoView();
+    return photo?.naturalWidth > 0;
+  });
   await page.getByRole('link', { name: 'Play here' }).click();
   await heading('Ready to play?');
 
+  // Log out first, so the second cafe asks for Google again, then the player's own consent there.
+  await page.goto(playerOrigin);
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'hidden' });
   await page.goto(`${playerOrigin}/second-cafe`);
+  await heading('Play and win');
+  await signInWithGoogle(page, PLAYER_EMAIL, '/second-cafe');
   await heading('One thing first');
   await page.getByLabel(/18/).check();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await heading('Ready to play?');
 
   await page.goto(playerOrigin);
   await page.getByRole('button', { name: 'Log out' }).click();
-  await page.getByRole('button', { name: 'Login' }).click();
-  await heading('Choose your cafe');
-  await page.getByRole('link', { name: 'Sign in here' }).click();
-  await heading('Play and win');
+  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'hidden' });
 
   await privacyLoop({ page, apiOrigin, playerOrigin, dashboardOrigin });
 }
 
-/** The privacy page keeps working with the platform closed: the contact, a stop link and deletion. */
+/** The privacy page keeps working with the platform closed: the contact, the stop links (page and one-click), and account deletion and restore. */
 async function privacyLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) {
   const heading = (name) => page.getByRole('heading', { name, exact: true }).waitFor();
 
@@ -330,33 +394,80 @@ async function privacyLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) {
   await page.goto(`${dashboardOrigin}/admin/campaigns`);
   await page.getByText('Nothing is waiting.').waitFor();
 
-  await page.goto(`${dashboardOrigin}/admin/compliance`);
-  const limits = page.getByRole('region', { name: 'Login code limits' });
-  await limits.getByRole('button', { name: 'Ignore limits' }).click();
-  await limits.getByRole('button', { name: 'End now' }).click();
-  await page.getByRole('region', { name: 'Admin actions' }).getByText('TENANT_SUSPENDED').waitFor();
-  await page.getByRole('region', { name: 'Consent log' }).getByText('OPT_OUT').waitFor();
-
   await page.goto(`${dashboardOrigin}/admin`);
-  await page.getByLabel(/^Grievance officer name/).fill('Asha Rao');
-  await page.getByLabel('Grievance officer email').fill('grievance@example.com');
+  await page.getByLabel(/^Grievance officer name/).fill('ByteFwd Support');
+  await page.getByLabel('Grievance officer email').fill('hello@bytefwd.tech');
   await page.getByRole('button', { name: 'Save text' }).click();
   await page.getByRole('status').filter({ hasText: 'Saved.' }).waitFor();
   const closed = await page.request.patch(`${dashboardOrigin}/v1/admin/platform/config`, { data: { isPlatformLive: false } });
   assert.equal(closed.status(), 200, await closed.text());
 
-  await page.goto(`${playerOrigin}/privacy#token=not-ours`);
-  await page.getByRole('button', { name: 'Stop all messages' }).click();
-  await page.getByRole('alert').filter({ hasText: 'This link is not valid' }).waitFor();
+  // The offer email (sent with the platform open) carries the stop link in its text and the same one-click link in its
+  // List-Unsubscribe header. Mail clients POST that link with no session, so the test does the same.
+  const offer = await offerEmail(apiOrigin);
+  const token = stopTokenOf(offer);
+  assert.equal(offer.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
+  // The header is PLAYER_ORIGIN + /v1/privacy/unsubscribe/<token> (the player dev server proxies /v1). Used verbatim.
+  const unsubscribeUrl = offer.headers['List-Unsubscribe'].slice(1, -1);
+  assert.equal(unsubscribeUrl, `${playerOrigin}/v1/privacy/unsubscribe/${token}`);
+  // Whether the consent log holds an opt-out yet, read through the admin API.
+  const optedOut = async () => {
+    const response = await page.request.get(`${dashboardOrigin}/v1/admin/compliance/logs?kind=consent&page=1`);
+    assert.ok(response.ok(), await response.text());
+    return JSON.stringify(await response.json()).includes('OPT_OUT');
+  };
+  // Opening the link stops nothing: it redirects to the privacy page.
+  const opened = await fetch(unsubscribeUrl, { redirect: 'manual' });
+  assert.equal(opened.status, 302, 'opening the one-click link redirects');
+  const landing = new URL(opened.headers.get('location'));
+  assert.equal(landing.pathname, '/privacy');
+  assert.ok(landing.hash.startsWith('#token='), 'the redirect carries the token to the privacy page');
+  assert.equal(await optedOut(), false, 'opening the link stops nothing');
+  // The one-click POST stops the offers.
+  const stopped = await fetch(unsubscribeUrl, { method: 'POST' });
+  assert.equal(stopped.status, 200, await stopped.text());
+  assert.equal(await optedOut(), true, 'the one-click stop is in the consent log');
 
+  // The stop link works for the customer, then for anyone holding it with no session at all.
+  const stopWith = async (stopToken) => {
+    await page.goto(`${playerOrigin}/privacy#token=${stopToken}`);
+    // Only the hash changes between links, so reload: the page reads its token once, when it loads.
+    await page.reload();
+    await page.getByRole('button', { name: 'Stop all messages' }).click();
+  };
+  await stopWith(token);
+  await page.getByRole('status').filter({ hasText: 'Done. We will not send you offers.' }).waitFor();
+
+  // The stop is in the consent log, shown to Super-Admin without the player's details.
+  await page.goto(`${dashboardOrigin}/admin/compliance`);
+  await page.getByRole('region', { name: 'Consent log' }).getByText('OPT_OUT').waitFor();
+
+  await page.context().clearCookies();
+  await stopWith('not-ours');
+  await page.getByRole('alert').filter({ hasText: 'This link is not valid' }).waitFor();
+  await stopWith(token);
+  await page.getByRole('status').filter({ hasText: 'Done. We will not send you offers.' }).waitFor();
+
+  // The contact is on the page without a session; the account part asks for Google first.
   await page.goto(playerOrigin);
   await page.getByRole('link', { name: 'Privacy' }).click();
   await heading('Grievance Officer');
-  await page.getByText('Asha Rao').waitFor();
-  await page.getByLabel('Mobile number (+91)').fill('9876543210');
-  await page.getByRole('button', { name: 'Send code' }).click();
-  await page.getByLabel(/^Code/).waitFor();
-  await page.getByLabel(/^Code/).fill((await sent(apiOrigin, 'whatsapp')).code);
-  await page.getByRole('button', { name: 'Delete my data' }).click();
-  await page.getByRole('status').filter({ hasText: 'Your data is deleted.' }).waitFor();
+  await page.getByText('ByteFwd Support').waitFor();
+  await checkScreen(page, { name: 'player privacy', minTarget: 48 });
+  await page.getByRole('button', { name: 'हिन्दी', exact: true }).click();
+  await checkScreen(page, { name: 'player privacy (Hindi)', minTarget: 48 });
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await signInWithGoogle(page, PLAYER_EMAIL, '/privacy');
+
+  // Delete: a confirm step, then the 30-day wait; the session ends.
+  await page.getByRole('button', { name: 'Delete my account', exact: true }).click();
+  await page.getByRole('button', { name: 'Yes, delete my account' }).click();
+  await page.getByRole('status').filter({ hasText: 'set for deletion' }).waitFor();
+
+  // Signing in during the wait asks before anything comes back; Restore brings the account back.
+  await page.goto(`${playerOrigin}/privacy`);
+  await signInWithGoogle(page, PLAYER_EMAIL, '/privacy');
+  await page.getByText(/Your account will be deleted on .+\. Restore it\?/).waitFor();
+  await page.getByRole('button', { name: 'Restore my account', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete my account', exact: true }).waitFor();
 }

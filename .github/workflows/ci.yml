@@ -1,0 +1,112 @@
+name: CI
+
+# Checks on every push to a release branch and on every pull request. Deploys are in deploy.yml (manual only).
+on:
+  push:
+    branches: [release/dev, release/qa, release/production]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    name: ${{ matrix.dir }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [packages/shared, apps/api, apps/player, apps/dashboard]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 12.8.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      # Every app links packages/shared (`link:`), so its dependencies must be installed in the app's own run too.
+      - name: Install
+        run: |
+          set -euo pipefail
+          (cd packages/shared && pnpm install --frozen-lockfile)
+          if [ "${{ matrix.dir }}" != "packages/shared" ]; then
+            (cd "${{ matrix.dir }}" && pnpm install --frozen-lockfile)
+          fi
+      - name: Typecheck
+        working-directory: ${{ matrix.dir }}
+        run: pnpm typecheck
+      - name: Lint
+        working-directory: ${{ matrix.dir }}
+        run: pnpm lint
+      - name: Unit tests
+        working-directory: ${{ matrix.dir }}
+        run: pnpm test
+      - name: Dependency audit
+        working-directory: ${{ matrix.dir }}
+        run: pnpm audit
+
+  gates:
+    name: Anti-slop and player budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 12.8.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: Anti-slop gate
+        run: node tooling/anti-slop/gate.mjs
+      - name: Install the player
+        run: |
+          set -euo pipefail
+          (cd packages/shared && pnpm install --frozen-lockfile)
+          (cd apps/player && pnpm install --frozen-lockfile)
+      - name: Build the player
+        working-directory: apps/player
+        run: pnpm build
+      - name: Player bundle budget (150 KB gzipped)
+        working-directory: apps/player
+        run: pnpm check:budget
+
+  database:
+    name: Database tests and full-stack smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 12.8.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      # The full-stack run builds the player and the dashboard and starts the API, so every app is installed.
+      - name: Install
+        run: |
+          set -euo pipefail
+          for dir in packages/shared apps/api apps/player apps/dashboard tests/fullstack; do
+            (cd "$dir" && pnpm install --frozen-lockfile)
+          done
+      # Starts a throwaway postgres:16 container with Docker (preinstalled on the runner).
+      - name: Database tests
+        working-directory: apps/api
+        run: pnpm test:db
+      - name: Install Chromium for the smoke run
+        working-directory: tests/fullstack
+        run: pnpm exec playwright-core install --with-deps chromium
+      - name: Full-stack headless smoke
+        working-directory: tests/fullstack
+        env:
+          BROWSER_CHANNEL: chromium
+        run: pnpm test:fullstack:headless

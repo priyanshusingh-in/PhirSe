@@ -8,8 +8,6 @@ import {
   codeFromRedeemLink,
   contrastRatio,
   emailSchema,
-  otpCodeSchema,
-  phoneSchema,
   redeemLink,
   slugSchema,
   staffPinSchema,
@@ -38,16 +36,9 @@ describe('cafe address', () => {
 });
 
 describe('codes a person types', () => {
-  it('takes a ten digit Indian mobile number', () => {
-    accepts(phoneSchema, ['9876543210', '6000000000']);
-    refuses(phoneSchema, ['5876543210', '987654321', '98765432100', '+919876543210', '98765 43210']);
-  });
-
-  it('takes exactly four digits for the login code and the staff PIN', () => {
-    for (const schema of [otpCodeSchema, staffPinSchema]) {
-      accepts(schema, ['0000', '4821']);
-      refuses(schema, ['482', '48211', '48a1', 4821]);
-    }
+  it('takes exactly four digits for the staff PIN', () => {
+    accepts(staffPinSchema, ['0000', '4821']);
+    refuses(staffPinSchema, ['482', '48211', '48a1', 4821]);
   });
 
   it('takes a voucher code of six characters that cannot be misread, in any case', () => {

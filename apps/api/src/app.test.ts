@@ -13,10 +13,10 @@ const appWithoutDb = () =>
 import { AppError } from './errors';
 
 describe('api base', () => {
-  it('answers /health', async () => {
+  it('answers /health with 503 when the database cannot be reached', async () => {
     const res = await appWithoutDb().request('/health');
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ ok: false });
   });
 
   it('returns a structured 404', async () => {

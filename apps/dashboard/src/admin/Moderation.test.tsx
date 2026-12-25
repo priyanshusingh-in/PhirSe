@@ -11,10 +11,8 @@ const offer = (status: 'PENDING_APPROVAL' | 'REJECTED') => ({
   language: 'en',
   message: 'Chai at half price today',
   recipientCount: 2,
-  unitPricePaise: 90,
-  totalCostPaise: 180,
   status,
-  progress: { waiting: 0, sent: 0, delivered: 0, failed: 0, skipped: 0 },
+  progress: { waiting: 0, sent: 0, failed: 0, skipped: 0 },
   createdAt: '2026-12-20T10:00:00.000Z',
   cafeName: 'Chai Corner',
   cafeSlug: 'chai-corner',
@@ -37,7 +35,7 @@ describe('campaign approval', () => {
     vi.spyOn(session, 'useAdminRequest').mockReturnValue(request);
     render(<Moderation />);
 
-    const reject = await screen.findByRole('button', { name: 'Reject and refund' });
+    const reject = await screen.findByRole('button', { name: 'Reject' });
     fireEvent.click(reject);
     fireEvent.click(reject);
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));

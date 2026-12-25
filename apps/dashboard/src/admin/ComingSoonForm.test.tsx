@@ -117,6 +117,23 @@ describe('ComingSoonForm', () => {
     expect(bodies[0]).toEqual({ playerComingSoonHeadline: 'Opening soon' });
   });
 
+  it('keeps Saved. when the reloaded config arrives after the save', async () => {
+    stubApi(() => jsonResponse({ ...config, playerComingSoonHeadline: 'Opening soon' }));
+    const { rerender } = renderForm();
+    await screen.findByRole('heading', { name: 'Coming Soon text' });
+    fill('Player headline', 'Opening soon');
+    fireEvent.click(saveButton());
+    expect(await screen.findByText('Saved.')).toBeTruthy();
+
+    rerender(
+      <AdminSessionProvider>
+        <ComingSoonForm config={{ ...config, playerComingSoonHeadline: 'Opening soon' }} onSaved={() => {}} />
+      </AdminSessionProvider>,
+    );
+    expect(screen.getByText('Saved.')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('Player headline').value).toBe('Opening soon');
+  });
+
   it('sends all five keys when all five fields changed, and never isPlatformLive', async () => {
     const fetchMock = stubApi();
     renderForm();

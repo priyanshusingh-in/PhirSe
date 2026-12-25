@@ -6,20 +6,25 @@ import {
   ERROR_CODES,
   ERROR_STATUS,
   LANGUAGES,
-  TOPUP_MAX_PAISE,
-  TOPUP_MIN_PAISE,
   adminPlatformConfigPatchSchema,
   analyticsQuerySchema,
+  billingQuoteRequestSchema,
+  billingQuoteSchema,
   campaignMessageSchema,
+  completeSessionRequestSchema,
+  consentInputSchema,
+  couponCodeSchema,
+  couponCreateSchema,
+  couponPatchSchema,
   directoryQuerySchema,
   ownerCafePatchSchema,
   ownerGamePatchSchema,
   ownerRegisterRequestSchema,
   renderCampaign,
   roundResultSchema,
+  startSessionRequestSchema,
+  subscribeRequestSchema,
   templateFor,
-  topupRequestSchema,
-  verifyOtpRequestSchema,
   voucherSchema,
 } from './index';
 
@@ -29,6 +34,8 @@ const voucher = {
   rewardTitle: 'Free chai',
   cafeName: 'Kulhad House',
   expiresAt: '2026-12-25T18:29:59.999Z',
+  staffPinSet: true,
+  cafeLanguage: 'en' as const,
 };
 
 describe('a voucher', () => {
@@ -53,21 +60,20 @@ describe('a voucher', () => {
 });
 
 describe('player requests', () => {
-  const verify = {
-    slug: 'kulhad-house',
-    phone: '9876543210',
-    code: '4821',
-    consent: { cafeMarketing: false, networkMarketing: false, ageConfirmed: true, textVersion: '2026-12-25' },
-  };
+  const consent = { cafeMarketing: false, networkMarketing: false, ageConfirmed: true, textVersion: '2026-12-25.3' };
 
-  it('lets a player in without either marketing box, but never without the age line', () => {
-    expect(verifyOtpRequestSchema.safeParse(verify).success).toBe(true);
-    expect(verifyOtpRequestSchema.safeParse({ ...verify, consent: { ...verify.consent, ageConfirmed: false } }).success).toBe(false);
-    expect(verifyOtpRequestSchema.safeParse({ ...verify, consent: undefined }).success).toBe(false);
+  it('lets a player consent without either marketing box, but never without the age line', () => {
+    expect(consentInputSchema.safeParse(consent).success).toBe(true);
+    expect(consentInputSchema.safeParse({ ...consent, ageConfirmed: false }).success).toBe(false);
+    expect(consentInputSchema.safeParse({ ...consent, cafeMarketing: undefined }).success).toBe(false);
+    expect(consentInputSchema.safeParse({ ...consent, textVersion: '' }).success).toBe(false);
   });
 
-  it('refuses extra fields, such as a score', () => {
-    expect(verifyOtpRequestSchema.safeParse({ ...verify, score: 100 }).success).toBe(false);
+  it('takes a session start for a cafe and a game, and refuses extra fields such as a score', () => {
+    expect(startSessionRequestSchema.safeParse({ slug: 'kulhad-house', gameId: 'perfect-pour' }).success).toBe(true);
+    expect(startSessionRequestSchema.safeParse({ slug: 'kulhad-house', gameId: 'perfect-pour', score: 100 }).success).toBe(false);
+    expect(completeSessionRequestSchema.safeParse({ sessionToken: 'token', telemetry: {} }).success).toBe(true);
+    expect(completeSessionRequestSchema.safeParse({ sessionToken: 'token', telemetry: {}, score: 100 }).success).toBe(false);
   });
 
   it('fills in the directory query and refuses a silly page', () => {
@@ -92,17 +98,54 @@ describe('owner requests', () => {
     }
     expect(ownerCafePatchSchema.safeParse({ cityId: null }).success).toBe(true);
     expect(ownerCafePatchSchema.safeParse({ slug: 'other' }).success).toBe(false);
-    expect(ownerCafePatchSchema.safeParse({ walletBalancePaise: 1 }).success).toBe(false);
+    expect(ownerCafePatchSchema.safeParse({ planTier: 'PRO' }).success).toBe(false);
     expect(ownerGamePatchSchema.safeParse({ dailyRedemptionLimit: 0 }).success).toBe(false);
     expect(ownerGamePatchSchema.safeParse({ maxWinsPerPlayerPerDay: 11 }).success).toBe(false);
   });
 
-  it('takes a top-up in whole rupees between the two limits', () => {
-    expect(topupRequestSchema.safeParse({ amountPaise: TOPUP_MIN_PAISE }).success).toBe(true);
-    expect(topupRequestSchema.safeParse({ amountPaise: TOPUP_MAX_PAISE }).success).toBe(true);
-    for (const amountPaise of [TOPUP_MIN_PAISE - 100, TOPUP_MAX_PAISE + 100, TOPUP_MIN_PAISE + 1, -100, 10_000.5]) {
-      expect(topupRequestSchema.safeParse({ amountPaise }).success, String(amountPaise)).toBe(false);
+  it('reads a quote request with an optional coupon and refuses unknown fields', () => {
+    expect(billingQuoteRequestSchema.parse({ couponCode: '  chai10 ' })).toEqual({ couponCode: 'chai10' });
+    expect(billingQuoteRequestSchema.parse({})).toEqual({});
+    expect(billingQuoteRequestSchema.safeParse({ couponCode: 'x'.repeat(41) }).success).toBe(false);
+    expect(billingQuoteRequestSchema.safeParse({ tier: 'PRO' }).success).toBe(false);
+  });
+
+  it('accepts only the three quote methods', () => {
+    const quote = { planPaise: 49900, discountPaise: 0, finalPaise: 49900, couponCode: null };
+    for (const method of ['PAY', 'FREE', 'NOT_ALLOWED']) {
+      expect(billingQuoteSchema.safeParse({ ...quote, method }).success, method).toBe(true);
     }
+    expect(billingQuoteSchema.safeParse({ ...quote, method: 'EXTENDED' }).success).toBe(false);
+  });
+
+  it('takes the expected final amount, which may be 0, and refuses unknown fields', () => {
+    expect(subscribeRequestSchema.safeParse({ expectedFinalPaise: 0 }).success).toBe(true);
+    expect(subscribeRequestSchema.safeParse({ couponCode: 'CHAI10', expectedFinalPaise: 44910 }).success).toBe(true);
+    expect(subscribeRequestSchema.safeParse({}).success).toBe(false);
+    expect(subscribeRequestSchema.safeParse({ expectedFinalPaise: 1, tier: 'PRO' }).success).toBe(false);
+  });
+
+  it('trims and upper-cases a coupon code, and rejects a bad one', () => {
+    expect(couponCodeSchema.parse('  chai_10-x ')).toBe('CHAI_10-X');
+    for (const code of ['ab', 'x'.repeat(41), 'chai 10', 'chai10!', 'chai.10', '']) {
+      expect(couponCodeSchema.safeParse(code).success, code).toBe(false);
+    }
+  });
+
+  it('creates a coupon with 1 to 100 percent off, a use limit of at least 1, and dates in order', () => {
+    const create = { code: 'chai10', percentOff: 10, startsOn: null, expiresOn: '2027-01-31', maxUses: 100 };
+    expect(couponCreateSchema.parse(create)).toEqual({ ...create, code: 'CHAI10' });
+    expect(couponCreateSchema.safeParse({ ...create, percentOff: 0 }).success).toBe(false);
+    expect(couponCreateSchema.safeParse({ ...create, percentOff: 101 }).success).toBe(false);
+    expect(couponCreateSchema.safeParse({ ...create, maxUses: 0 }).success).toBe(false);
+    expect(couponCreateSchema.safeParse({ ...create, expiresOn: '2027-13-01' }).success).toBe(false);
+    expect(couponCreateSchema.safeParse({ ...create, startsOn: '2027-02-01' }).success).toBe(false);
+    expect(couponCreateSchema.safeParse({ ...create, startsOn: '2027-01-31' }).success).toBe(true);
+  });
+
+  it('switches a coupon off and never back on', () => {
+    expect(couponPatchSchema.safeParse({ isActive: false }).success).toBe(true);
+    expect(couponPatchSchema.safeParse({ isActive: true }).success).toBe(false);
   });
 
   it('reads the analytics period', () => {
@@ -119,20 +162,24 @@ describe('campaign copy', () => {
     expect(campaignMessageSchema.safeParse('x'.repeat(501)).success).toBe(false);
   });
 
-  it('keeps both template variables away from the ends, and tells the reader how to stop', () => {
+  it('names the cafe in every template subject and intro', () => {
     for (const template of Object.values(CAMPAIGN_TEMPLATES)) {
-      expect(template.body.startsWith('{{')).toBe(false);
-      expect(template.body.endsWith('}}')).toBe(false);
-      expect(template.body).toContain('{{1}}');
-      expect(template.body).toContain('{{2}}');
-      expect(template.body).toContain('STOP');
+      expect(template.subject('Kulhad House')).toContain('Kulhad House');
+      expect(template.intro('Kulhad House')).toContain('Kulhad House');
+      expect(template.footer.trim()).not.toBe('');
     }
+    expect(templateFor('hinglish')).toBe(CAMPAIGN_TEMPLATES.en);
   });
 
-  it('fills the template once, leaving dollar signs and braces in the text alone', () => {
-    expect(templateFor('hinglish')).toBe(CAMPAIGN_TEMPLATES.en);
-    const text = renderCampaign('en', 'Kulhad {{2}} House', 'Save $& {{1}} today at five.');
-    expect(text).toContain('Hello from Kulhad {{2}} House! Save $& {{1}} today at five.');
+  it('renders the subject with the cafe name, the message once, and the stop link last on its own line', () => {
+    const stopLink = 'https://app.phirse.in/privacy#token-abc';
+    const message = 'Save $& {{1}} today at five.';
+    const { subject, text } = renderCampaign('en', 'Kulhad {{2}} House', message, stopLink);
+    expect(subject).toContain('Kulhad {{2}} House');
+    expect(text.split(message)).toHaveLength(2);
+    const lines = text.split('\n');
+    expect(lines[lines.length - 1]).toBe(stopLink);
+    expect(lines[lines.length - 2]).toBe(CAMPAIGN_TEMPLATES.en.footer);
   });
 
   it('offers starting texts in every language that the message rule accepts', () => {

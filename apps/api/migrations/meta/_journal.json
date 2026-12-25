@@ -36,6 +36,55 @@
       "when": 1798167137301,
       "tag": "0004_features",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798195971463,
+      "tag": "0005_add_google_sign_in",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798195987040,
+      "tag": "0006_drop_phone_otp_meta",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798195999318,
+      "tag": "0007_consent_log_erasure_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798198669580,
+      "tag": "0008_add_plan_and_coupons",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798198726175,
+      "tag": "0009_drop_wallet_and_tiers",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798204324841,
+      "tag": "0010_pin_lockouts",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798218238295,
+      "tag": "0011_plan_lapse_reminders",
+      "breakpoints": true
     }
   ]
 }

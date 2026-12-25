@@ -17,36 +17,44 @@ export const NETWORK_COOLDOWN_DAYS = 14;
 
 export const CAMPAIGN_MESSAGE_MAX = 500;
 
-/** WhatsApp refuses line breaks, tabs and runs of spaces inside a template variable, so they become one space. */
+/** Line breaks, tabs and runs of spaces become one space, so the offer reads as one paragraph. */
 export const campaignMessageSchema = z
   .string()
   .transform((text) => text.replace(/\s+/g, ' ').trim())
   .pipe(z.string().min(10).max(CAMPAIGN_MESSAGE_MAX));
 
 /**
- * The Meta marketing templates to register, word for word. `{{1}}` is the cafe name and `{{2}}` the message.
- * Neither variable is first or last, which Meta refuses. Each template has one URL button whose link ends in the
- * player's signed stop token.
+ * The email an offer is sent as, word for word. `id` is stored with each campaign and names its language.
+ * The stop link goes last, on its own line, so the customer can always end the offers.
  */
 export const CAMPAIGN_TEMPLATES = {
   en: {
     id: 'phirse_cafe_offer_en',
-    languageCode: 'en',
-    body: 'Hello from {{1}}! {{2}} See you at the cafe, and play again for a new reward. You get this message because you agreed to offers on PhirSe. Reply STOP to end them.',
+    subject: (cafeName: string) => `An offer from ${cafeName} on PhirSe`,
+    intro: (cafeName: string) => `Hello from ${cafeName}!`,
+    footer:
+      'See you at the cafe, and play again for a new reward. You get this email because you agreed to offers on PhirSe. To stop them, use this link:',
   },
   hi: {
     id: 'phirse_cafe_offer_hi',
-    languageCode: 'hi',
-    body: 'नमस्ते! {{1}} की तरफ़ से: {{2}} कैफ़े में मिलते हैं, फिर से खेलिए और नया इनाम जीतिए। यह संदेश आपको इसलिए मिला क्योंकि आपने PhirSe पर ऑफ़र के लिए हाँ कहा था। बंद करने के लिए STOP लिखें।',
+    subject: (cafeName: string) => `PhirSe पर ${cafeName} का ऑफ़र`,
+    intro: (cafeName: string) => `नमस्ते! ${cafeName} की तरफ़ से:`,
+    footer:
+      'कैफ़े में मिलते हैं, फिर से खेलिए और नया इनाम जीतिए। यह ईमेल आपको इसलिए मिला क्योंकि आपने PhirSe पर ऑफ़र के लिए हाँ कहा था। बंद करने के लिए यह लिंक खोलें:',
   },
 } as const;
 
-/** Hinglish is written in Latin letters, so it uses the English template. */
+/** Hinglish is written in Latin letters, so it uses the English email. */
 export const templateFor = (language: Language) => CAMPAIGN_TEMPLATES[language === 'hi' ? 'hi' : 'en'];
 
-/** The whole message as the customer reads it. One pass, so text that looks like a variable stays as typed. */
-export const renderCampaign = (language: Language, cafeName: string, message: string): string =>
-  templateFor(language).body.replace(/\{\{([12])\}\}/g, (_match, which) => (which === '1' ? cafeName : message));
+/** The email as the customer reads it: its subject and its text. `stopLink` goes last. */
+export const renderCampaign = (language: Language, cafeName: string, message: string, stopLink: string) => {
+  const template = templateFor(language);
+  return {
+    subject: template.subject(cafeName),
+    text: `${template.intro(cafeName)}\n\n${message}\n\n${template.footer}\n${stopLink}`,
+  };
+};
 
 /** One-click starting points for the composer. The owner edits them before sending. */
 export const CAMPAIGN_STARTERS: Readonly<Record<Language, readonly { label: string; text: string }[]>> = {
@@ -78,19 +86,18 @@ export type EstimateRequest = z.infer<typeof estimateRequestSchema>;
 
 export const estimateResponseSchema = z.object({
   recipientCount: z.int(),
-  unitPricePaise: z.int(),
-  totalCostPaise: z.int(),
-  walletBalancePaise: z.int(),
+  /** Offers that can go out now, inside the platform's 80-a-day cap. */
+  sendNowCount: z.int(),
+  /** Offers that wait for the next days because of the cap. */
+  waitingCount: z.int(),
 });
 export type EstimateResponse = z.infer<typeof estimateResponseSchema>;
 
-/** `POST /v1/owner/campaigns`. The same `requestId` never creates or charges twice. */
+/** `POST /v1/owner/campaigns`. The same `requestId` never creates a campaign twice. */
 export const createCampaignRequestSchema = z.strictObject({
   ...targetFields,
   language: languageSchema,
   message: campaignMessageSchema,
-  /** The highest total the owner has seen and accepted. */
-  maxCostPaise: z.int().min(1),
   requestId: z.uuid(),
 });
 export type CreateCampaignRequest = z.infer<typeof createCampaignRequestSchema>;
@@ -99,7 +106,6 @@ export type CreateCampaignRequest = z.infer<typeof createCampaignRequestSchema>;
 export const campaignProgressSchema = z.object({
   waiting: z.int(),
   sent: z.int(),
-  delivered: z.int(),
   failed: z.int(),
   skipped: z.int(),
 });
@@ -111,8 +117,6 @@ export const campaignSchema = z.object({
   language: languageSchema,
   message: z.string(),
   recipientCount: z.int(),
-  unitPricePaise: z.int(),
-  totalCostPaise: z.int(),
   status: campaignStatusSchema,
   progress: campaignProgressSchema,
   createdAt: z.string(),

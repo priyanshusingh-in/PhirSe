@@ -1,53 +1,41 @@
 import { z } from 'zod';
-import { planStateSchema, planTierSchema } from './states';
+import { planStateSchema } from './states';
 
-export const LEDGER_ENTRY_TYPES = [
-  'CREDIT_TOPUP',
-  'DEBIT_OTP_OVERAGE',
-  'DEBIT_CAMPAIGN_HOLD',
-  'REFUND_FAILED_DELIVERY',
-  'ADMIN_ADJUSTMENT',
-] as const;
-export type LedgerEntryType = (typeof LEDGER_ENTRY_TYPES)[number];
-
-/** One line of the wallet. `amountPaise` is positive for money in and negative for money out. */
-export const ledgerEntrySchema = z.object({
-  id: z.uuid(),
-  entryType: z.enum(LEDGER_ENTRY_TYPES),
-  amountPaise: z.int(),
-  balanceAfterPaise: z.int(),
-  createdAt: z.string(),
-});
-export type LedgerEntry = z.infer<typeof ledgerEntrySchema>;
+/** Razorpay cannot take less than 1 rupee. A smaller final amount is free or not allowed. */
+export const MIN_RAZORPAY_PAISE = 100;
+/** A free month can be claimed only when the plan has this many days left or fewer. */
+export const FREE_CLAIM_MAX_DAYS_LEFT = 7;
 
 /** `GET /v1/owner/billing` */
 export const billingSummarySchema = z.object({
-  walletBalancePaise: z.int(),
-  plan: z.object({ tier: planTierSchema, state: planStateSchema, paidUntil: z.string().nullable() }),
-  prices: z.object({
-    basePlanPaise: z.int(),
-    proPlanPaise: z.int(),
-    baseOtpQuota: z.int(),
-    proOtpQuota: z.int(),
-    otpOveragePaise: z.int(),
-    whatsappMarketingPaise: z.int(),
-  }),
-  /** This calendar month, India time. */
-  otp: z.object({ quota: z.int(), used: z.int(), overageChargedPaise: z.int() }),
-  /** Newest first, at most 50. */
-  ledger: z.array(ledgerEntrySchema),
+  plan: z.object({ state: planStateSchema, paidUntil: z.string().nullable() }),
+  planPaise: z.int().min(0),
 });
 export type BillingSummary = z.infer<typeof billingSummarySchema>;
 
-/** 100 to 1,00,000 rupees, in whole rupees. */
-export const TOPUP_MIN_PAISE = 10_000;
-export const TOPUP_MAX_PAISE = 10_000_000;
-export const topupRequestSchema = z.strictObject({
-  amountPaise: z.int().min(TOPUP_MIN_PAISE).max(TOPUP_MAX_PAISE).multipleOf(100),
-});
-export type TopupRequest = z.infer<typeof topupRequestSchema>;
+/** `POST /v1/owner/billing/quote`: the price with an optional coupon, before anything is charged. */
+export const billingQuoteRequestSchema = z.strictObject({ couponCode: z.string().trim().max(40).optional() });
+export type BillingQuoteRequest = z.infer<typeof billingQuoteRequestSchema>;
 
-export const subscribeRequestSchema = z.strictObject({ tier: planTierSchema });
+/**
+ * `PAY`: `finalPaise` is at least `MIN_RAZORPAY_PAISE`, so Razorpay takes it.
+ * `FREE`: `finalPaise` is below it and the plan has at most `FREE_CLAIM_MAX_DAYS_LEFT` days left, so one month is claimed.
+ * `NOT_ALLOWED`: `finalPaise` is below it and the plan has more days left than that.
+ */
+export const billingQuoteSchema = z.object({
+  planPaise: z.int().min(0),
+  discountPaise: z.int().min(0),
+  finalPaise: z.int().min(0),
+  couponCode: z.string().nullable(),
+  method: z.enum(['PAY', 'FREE', 'NOT_ALLOWED']),
+});
+export type BillingQuote = z.infer<typeof billingQuoteSchema>;
+
+/** `POST /v1/owner/billing/subscribe`. The server refuses when the final amount is not `expectedFinalPaise`. */
+export const subscribeRequestSchema = z.strictObject({
+  couponCode: z.string().trim().max(40).optional(),
+  expectedFinalPaise: z.int().min(0),
+});
 export type SubscribeRequest = z.infer<typeof subscribeRequestSchema>;
 
 /** What the dashboard needs to open the payment window. `mock` exists only where providers are mocked. */
@@ -56,3 +44,10 @@ export const paymentOrderSchema = z.discriminatedUnion('checkout', [
   z.object({ checkout: z.literal('mock'), orderId: z.string(), amountPaise: z.int() }),
 ]);
 export type PaymentOrder = z.infer<typeof paymentOrderSchema>;
+
+/** A payment to make, or a free month that was already added to the plan. */
+export const subscribeResultSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('payment'), order: paymentOrderSchema }),
+  z.object({ kind: z.literal('extended'), paidUntil: z.string() }),
+]);
+export type SubscribeResult = z.infer<typeof subscribeResultSchema>;

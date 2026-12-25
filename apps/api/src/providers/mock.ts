@@ -1,9 +1,10 @@
 // DEV_MOCK_MODE implementations. They record what they were asked to send in a dev outbox that tests read.
 import { COPY_STYLES, type Providers } from './types';
+import { decodeBase64UrlJson } from './google';
 
 export interface OutboxEntry {
   at: string;
-  provider: 'whatsapp' | 'email' | 'payments';
+  provider: 'email' | 'payments';
   to: string;
   body: Record<string, unknown>;
 }
@@ -24,23 +25,12 @@ export class DevOutbox {
   }
 }
 
-let counter = 0;
-const nextId = (prefix: string) => `${prefix}_${String(++counter)}`;
-
 export function createMockProviders(outbox: DevOutbox): Providers {
   return {
-    whatsapp: {
-      sendOtp(phone, code) {
-        outbox.add({ provider: 'whatsapp', to: phone, body: { kind: 'otp', code } });
-        return Promise.resolve({ messageId: nextId('wamid') });
-      },
-      sendTemplate(phone, templateId, vars) {
-        outbox.add({ provider: 'whatsapp', to: phone, body: { kind: 'template', templateId, vars } });
-        return Promise.resolve({ messageId: nextId('wamid') });
-      },
+    // The mock "code" is the ID token's claims themselves, base64url JSON, so tests can craft any claim.
+    google: {
+      exchangeCode: (code) => Promise.resolve(decodeBase64UrlJson(code)),
     },
-    // The mock accepts any token except the one that tests use to simulate a failed check.
-    turnstile: { verify: (token) => Promise.resolve(token !== 'mock-fail') },
     payments: {
       createOrder(amountPaise, receipt) {
         // Order ids are unique in the database, so they must not restart with the process.
@@ -59,9 +49,9 @@ export function createMockProviders(outbox: DevOutbox): Providers {
         Promise.resolve({ drafts: COPY_STYLES.map((style) => ({ style, text: `${style}: ${cafeName} - ${draft}` })) }),
     },
     email: {
-      send(to, subject, text) {
-        outbox.add({ provider: 'email', to, body: { subject, text } });
-        return Promise.resolve();
+      send(to, subject, text, options) {
+        outbox.add({ provider: 'email', to, body: { subject, text, ...options } });
+        return Promise.resolve(`mock_${crypto.randomUUID()}`);
       },
     },
   };

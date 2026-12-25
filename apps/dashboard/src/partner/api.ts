@@ -6,7 +6,7 @@ import { ApiError, apiRequest, type RequestOptions, type ResponseSchema } from '
 export const ownerRequest = <T,>(path: string, options: RequestOptions, schema: ResponseSchema<T>): Promise<T> =>
   apiRequest(`/v1/owner${path}`, options, schema);
 
-export const PLAYER_ORIGIN = import.meta.env.VITE_PLAYER_ORIGIN ?? 'https://play.phirse.in';
+export const PLAYER_ORIGIN = import.meta.env.VITE_PLAYER_ORIGIN ?? 'http://localhost:5173';
 
 export const errorText = (error: unknown): string => {
   if (!(error instanceof ApiError)) return 'Something went wrong. Try again.';

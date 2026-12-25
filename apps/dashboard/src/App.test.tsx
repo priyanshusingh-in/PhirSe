@@ -210,7 +210,6 @@ const adminOverviewBody = {
     gameSessionsCompleted: 0,
     vouchersIssued: 0,
     vouchersRedeemed: 0,
-    otpVerifiedLast30Days: 0,
   },
 };
 

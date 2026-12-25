@@ -8,9 +8,10 @@ export async function seed(client: pg.Client, supportEmail: string): Promise<voi
   await client.query(
     `insert into platform_config
        (id, is_platform_live, player_coming_soon_headline, player_coming_soon_subtext,
-        partner_coming_soon_headline, partner_coming_soon_subtext, support_email)
+        partner_coming_soon_headline, partner_coming_soon_subtext, support_email, grievance_name, grievance_email)
      values (1, false, 'Launching shortly', 'PhirSe is almost ready. Come back soon to play and win.',
-             'Partner portal launching soon', 'We are getting ready for cafes. Check back shortly.', $1)
+             'Partner portal launching soon', 'We are getting ready for cafes. Check back shortly.', $1,
+             'ByteFwd Support', $1)
      on conflict (id) do nothing`,
     [supportEmail],
   );

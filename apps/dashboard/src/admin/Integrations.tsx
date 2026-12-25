@@ -44,7 +44,7 @@ export function Integrations() {
         request('/integrations/secrets', {}, secretsListResponseSchema),
         request('/integrations/sarvam', {}, sarvamSettingsSchema),
       ]);
-      // The contract is always the six secrets in this fixed order; anything
+      // The contract is always the four secrets in this fixed order; anything
       // else is a bad body and must show the load failure, not a half page.
       const inOrder =
         secretsBody.secrets.length === SECRET_NAMES.length &&
@@ -159,29 +159,6 @@ export function Integrations() {
               enabled={sarvamConfigured}
               vendor="sarvam"
             />
-          </section>
-
-          <section aria-labelledby="meta-keys-heading" className={cardClass}>
-            <h2 className={headingClass} id="meta-keys-heading">
-              Meta WhatsApp keys
-            </h2>
-            <p className="mt-2 text-ink-muted">No connection test yet.</p>
-            {byName('META_WABA_TOKEN') !== undefined && (
-              <SecretRow
-                item={byName('META_WABA_TOKEN') as IntegrationSecret}
-                onChanged={() => {
-                  void load();
-                }}
-              />
-            )}
-            {byName('META_APP_SECRET') !== undefined && (
-              <SecretRow
-                item={byName('META_APP_SECRET') as IntegrationSecret}
-                onChanged={() => {
-                  void load();
-                }}
-              />
-            )}
           </section>
 
           <section aria-labelledby="razorpay-keys-heading" className={cardClass}>

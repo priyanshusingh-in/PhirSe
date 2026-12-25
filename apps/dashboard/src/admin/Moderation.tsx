@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminCampaignsResponseSchema, type AdminCampaign, type AdminCampaignsResponse } from '@phirse/shared';
 
-import { formatPaise } from '../shared/money';
 import { cardClass, errorClass, headingClass, pageTitleClass, primaryButtonClass, secondaryButtonClass } from '../shared/ui';
 import { AdminApiError } from './api';
 import { adminErrorText } from './errors';
@@ -21,15 +20,14 @@ function Offer({ offer, busy, decide }: { offer: AdminCampaign; busy?: boolean; 
       <p className="font-bold text-ink">
         {offer.cafeName} <span className="font-normal text-ink-muted">/{offer.cafeSlug}</span>
       </p>
-      <p className="mt-2 rounded-sm bg-leaf p-3 text-ink">{offer.preview}</p>
+      <p className="mt-2 whitespace-pre-line rounded-sm bg-leaf p-3 text-ink">{offer.preview}</p>
       <p className="mt-2 text-sm text-ink-muted">
-        {new Date(offer.createdAt).toLocaleString('en-IN')} · {offer.recipientCount} people · {formatPaise(offer.totalCostPaise)} ·{' '}
-        {STATUS_TEXT[offer.status]}
+        {new Date(offer.createdAt).toLocaleString('en-IN')} · {offer.recipientCount} people · {STATUS_TEXT[offer.status]}
       </p>
       {decide !== undefined && (
         <div className="mt-3 flex gap-2">
           <button className={primaryButtonClass} disabled={busy} onClick={() => { decide('APPROVE'); }} type="button">Approve</button>
-          <button className={secondaryButtonClass} disabled={busy} onClick={() => { decide('REJECT'); }} type="button">Reject and refund</button>
+          <button className={secondaryButtonClass} disabled={busy} onClick={() => { decide('REJECT'); }} type="button">Reject</button>
         </div>
       )}
     </li>

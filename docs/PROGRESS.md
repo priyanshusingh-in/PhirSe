@@ -12,6 +12,25 @@ Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementat
 - Read [LESSONS_LEARNED.md](LESSONS_LEARNED.md) before writing code.
 - Several agents can work at once through [AGENT_CONVERSATION.md](AGENT_CONVERSATION.md). Only the master agent edits this tracker, after reviewing a worker's reply.
 
+## Phase one changes (owner, 2026-12-25)
+
+These replace what the spec and the older rows below say about phone OTP, WhatsApp, Turnstile, the wallet and the Pro tier.
+
+- Customers sign in only with "Continue with Google". No phone number, no codes. Owners and admins keep their login.
+- Offers go by email through Resend (free plan: about 100 a day, shared with owner mail).
+- One monthly plan. Super-Admin sets the price (free allowed) and manages coupon codes.
+- Account deletion has a 30-day cooldown; signing in during it offers to restore.
+- Privacy contact: ByteFwd Support, hello@bytefwd.tech. Site: phirse.bytefwd.tech.
+
+| St | ID | Task | Area |
+| :-- | :-- | :-- | :-- |
+| [x] | P1-1 | Google sign-in replaces phone OTP | api, player, shared |
+| [x] | P1-2 | Account deletion cooldown and purge | api, player |
+| [x] | P1-3 | One monthly plan and coupons | api, dashboard, shared |
+| [x] | P1-4 | Email offers, Resend adapter, unsubscribe and bounce webhook | api, dashboard |
+
+Open after this batch: PLY-10, PLY-12 and DSH-7 are built without art and wait for DES-5 to DES-7 (no install prompt without icons). INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 gates pass locally; CI has not run on GitHub yet. Known limits: an unpaid coupon order keeps its use; an attacker can use up the 20 owner emails a day; many accounts can lock a cafe's staff-PIN redemption for a day (code redemption still works); registration reveals whether an email is taken.
+
 ## 0. Foundation
 
 | St | ID | Task | Area | Needs | Spec |
@@ -226,11 +245,11 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | PLY-10 | Story share card via Web Share | player | PLY-9, DES-6 | 8.4 |
+| [~] | PLY-10 | Story share card via Web Share | player | PLY-9, DES-6 | 8.4 |
 | [x] | API-20 | Anonymous daily cafe high score | api | API-17 | 8.4 |
 | [x] | PLY-11 | High score pill | player | PLY-3, API-20 | 8.4 |
-| [ ] | PLY-12 | Manifest and service worker | player | PLY-1, DES-7 | 4 |
-| [ ] | DSH-7 | Dashboard PWA manifest | dashboard | DSH-1, DES-7 | 4 |
+| [~] | PLY-12 | Manifest and service worker | player | PLY-1, DES-7 | 4 |
+| [~] | DSH-7 | Dashboard PWA manifest | dashboard | DSH-1, DES-7 | 4 |
 
 ### F9. Privacy rights (always on)
 
@@ -308,8 +327,8 @@ Do not start. See spec 8.6 for the reason, unblock conditions and agreed design.
 | [x] | QA-5 | State-overlap audit | all | features | 2.1 |
 | [ ] | QA-6 | Adversarial code and security review loop (score at least 9.0, max 4 rounds) | all | QA-2 | 2.2 |
 | [ ] | QA-7 | Full-stack QA and UI/UX loop (score at least 9.0, max 4 rounds) | all | QA-3 | 2.3 |
-| [ ] | QA-8 | Real-device check: 4-digit code accepted by Meta, iPhone keyboard suggestion on the web page, Android copy and paste, QR scan on iPhone and Android | all | PLY-4, PLY-9, DSH-6, Meta account | 5.4 |
-| [ ] | REL-1 | Setup docs and `.env.example` | docs | QA-7 | 11 |
+| [ ] | QA-8 | Real-device check: Google sign-in in phone browsers and the in-app browser message, QR scan on iPhone and Android, voucher screen | tests | PLY-4, PLY-9, DSH-6 | 5.4 |
+| [x] | REL-1 | Setup docs and `.env.example` | docs | QA-7 | 11 |
 | [ ] | REL-2 | Promote to QA, then production | infra | QA-7, INF-4 | 4.1 |
 
 ## External prerequisites (owner: you)
@@ -321,8 +340,8 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | [ ] | Domain `phirse.in` | INF-5 |
 | [ ] | Cloudflare and Neon accounts | INF-1, INF-2 |
 | [ ] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
-| [ ] | Resend account (free plan) with your sending domain verified | owner email verify and reset |
-| [ ] | Meta WhatsApp Business account and approved authentication (4-digit, copy-code button) and marketing templates | OTP, blasts |
+| [ ] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook secret | owner mail and offers |
+| [ ] | Google OAuth client (one per environment) | customer sign-in |
 | [ ] | Razorpay account with KYC | billing |
 | [ ] | Sarvam API key | copy improver |
 | [ ] | Grievance Officer name and contact | `/privacy` |

@@ -4,7 +4,7 @@ Customer game PWA (`play.phirse.in/<cafe-slug>`) with a public cafe directory as
 
 Vite, TypeScript, plain DOM. No React, no Tailwind, no UI framework and no router yet. Initial shell plus `perfect-pour` must stay at most 150 KB gzipped.
 
-So far: the app shell, the Launch Gate check, and at `/<cafe-slug>` the OTP and consent sheet, Perfect Pour and the voucher screen. `/` lists the cafes, with search, city filter, login and logout. `/privacy` has the notice, the stop link and data deletion. Tasks: `PLY-*` in [docs/PROGRESS.md](../../docs/PROGRESS.md). Spec: sections 4, 6, 8.4 and 8.5.
+So far: the app shell, the Launch Gate check, and at `/<cafe-slug>` Continue with Google, consent, Perfect Pour and the voucher screen. `/` lists the cafes, with search, city filter and log out. `/privacy` has the notice, the stop link, and account deletion with its 30-day wait and restore. Tasks: `PLY-*` in [docs/PROGRESS.md](../../docs/PROGRESS.md). Spec: sections 4, 6, 8.4 and 8.5.
 
 ## Run it locally
 

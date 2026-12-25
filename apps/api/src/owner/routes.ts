@@ -4,6 +4,7 @@ import {
   CAFE_IMAGE_MAX_BYTES,
   GAME_RULES,
   analyticsQuerySchema,
+  billingQuoteRequestSchema,
   forgotPasswordRequestSchema,
   ownerCafePatchSchema,
   ownerGamePatchSchema,
@@ -12,7 +13,6 @@ import {
   redeemCodeRequestSchema,
   resetPasswordRequestSchema,
   subscribeRequestSchema,
-  topupRequestSchema,
   verifyEmailRequestSchema,
   type CounterToday,
   type OwnerCafe,
@@ -22,7 +22,7 @@ import { and, count, eq, gt, gte, isNull, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { analytics } from '../analytics';
-import { billingSummary, createPaymentOrder } from '../billing';
+import { billingSummary, quoteBilling, subscribe } from '../billing';
 import { branding, planState, type Tenant } from '../cafe';
 import { sha256Hex, staffPinHash } from '../crypto';
 import type { Conn } from '../db/client';
@@ -32,7 +32,7 @@ import { AppError } from '../errors';
 import { imagePath, imageType, objectKey } from '../images';
 import { body, clientIp, limit, randomToken } from '../http';
 import { hashPassword, verifyPassword } from '../admin/passwords.ts';
-import { createProviders } from '../providers';
+import { assertEmailReady, createProviders } from '../providers';
 import { startOfIndiaDay } from '../time';
 import { endOwnerSession, requireOwner, startOwnerSession, type OwnerVars } from './session';
 
@@ -42,7 +42,11 @@ const EMAIL_LIMIT = { limit: 50, windowSeconds: 3600 };
 const IP_LIMIT = { limit: 20, windowSeconds: 900 };
 const CODE_LIMIT = { limit: 60, windowSeconds: 900 };
 const PAY_LIMIT = { limit: 10, windowSeconds: 900 };
+/** Coupon codes are guessed by trying them, so quotes are limited too. */
+const QUOTE_LIMIT = { limit: 30, windowSeconds: 900 };
 const PHOTO_LIMIT = { limit: 20, windowSeconds: 3600 };
+/** Verify and reset emails share one budget a day; the rest of the day's mail allowance is kept for the campaigns. */
+export const OWNER_MAIL_DAY = { limit: 20, windowSeconds: 86_400 };
 const VERIFY_HOURS = 24;
 const RESET_MINUTES = 30;
 
@@ -61,11 +65,9 @@ function toCafe(tenant: Tenant): OwnerCafe {
     emailVerified: tenant.emailVerifiedAt !== null,
     status: tenant.status as OwnerCafe['status'],
     plan: {
-      tier: tenant.planTier as OwnerCafe['plan']['tier'],
       state: planState(tenant.planPaidUntil, new Date()),
       paidUntil: tenant.planPaidUntil,
     },
-    walletBalancePaise: tenant.walletBalancePaise,
     ...branding(tenant),
     hasStaffPin: tenant.staffPinHash !== null,
     cityId: tenant.cityId,
@@ -84,7 +86,22 @@ async function retireResetLinks(db: Conn, tenantId: string): Promise<void> {
     .where(and(eq(emailTokens.tenantId, tenantId), eq(emailTokens.purpose, 'RESET'), isNull(emailTokens.usedAt)));
 }
 
+/** Writes the link and mails it. Callers run this in a transaction, so a failed send leaves no link and no new account. */
+/** The owner-mail budget is spent across all cafes; callers check it before sending. */
+function mailPaused(retryAfterSeconds?: number): AppError {
+  return new AppError('RATE_LIMITED', 'Account emails are paused for today. Try again tomorrow.', retryAfterSeconds);
+}
+
+/** Sends a fresh verification link, inside the owner-mail budget. */
+export async function resendVerification(deps: AppDeps, env: Env, db: Conn, tenant: Tenant): Promise<void> {
+  if (tenant.emailVerifiedAt !== null) throw new AppError('CONFLICT', 'Your email is already confirmed');
+  const budget = await deps.hit(env, 'owner-mail:all', [OWNER_MAIL_DAY]);
+  if (!budget.allowed) throw mailPaused(budget.retryAfterSeconds);
+  await sendLink(db, env, tenant, 'VERIFY');
+}
+
 async function sendLink(db: Conn, env: Env, tenant: Tenant, purpose: 'VERIFY' | 'RESET'): Promise<void> {
+  assertEmailReady(env);
   const token = randomToken();
   const lifetimeMs = purpose === 'VERIFY' ? VERIFY_HOURS * 3_600_000 : RESET_MINUTES * 60_000;
   await db.insert(emailTokens).values({
@@ -93,10 +110,24 @@ async function sendLink(db: Conn, env: Env, tenant: Tenant, purpose: 'VERIFY' | 
     tokenHash: await sha256Hex(token),
     expiresAt: new Date(Date.now() + lifetimeMs),
   });
-  const [path, subject] =
-    purpose === 'VERIFY' ? ['verify-email', 'Confirm your email'] : ['reset-password', 'Reset your password'];
+  const [path, subject, text] =
+    purpose === 'VERIFY'
+      ? [
+          'verify-email',
+          'Confirm your email',
+          `Confirm your email to open your cafe to players. The link works for ${String(VERIFY_HOURS)} hours. If you did not sign up for PhirSe, ignore this email.`,
+        ]
+      : [
+          'reset-password',
+          'Reset your password',
+          `Reset your password with this link. It works for ${String(RESET_MINUTES)} minutes. If you did not ask for this, ignore this email; your password stays the same.`,
+        ];
   // The token sits in the fragment, so it stays out of server logs.
-  await createProviders(env).email.send(tenant.ownerEmail, subject, `${env.DASHBOARD_ORIGIN}/${path}#token=${token}`);
+  try {
+    await createProviders(env).email.send(tenant.ownerEmail, subject, `${text}\n\n${env.DASHBOARD_ORIGIN}/${path}#token=${token}`);
+  } catch {
+    throw new AppError('MESSAGE_NOT_SENT', 'The email could not be sent. Try again in a few minutes.');
+  }
 }
 
 /** Spend an emailed token once. Returns the tenant it was issued to. */
@@ -166,19 +197,26 @@ export function ownerRoutes(deps: AppDeps) {
   app.post('/auth/register', async (c) => {
     const input = await body(c, ownerRegisterRequestSchema);
     await limitAuth(deps, c.env, 'register', input.email, clientIp(c));
+    // Checked before the insert, so a spent budget answers the same way for a taken email and a new one.
+    const budget = await deps.hit(c.env, 'owner-mail:all', [OWNER_MAIL_DAY]);
+    if (!budget.allowed) throw mailPaused(budget.retryAfterSeconds);
     const cafe = await deps.openDb(c.env)(async (db) => {
-      const [tenant] = await db
-        .insert(tenants)
-        .values({
-          name: input.cafeName,
-          slug: input.slug,
-          ownerEmail: input.email,
-          passwordHash: await hashPassword(db, c.env.PASSWORD_PEPPER, input.password),
-        })
-        .onConflictDoNothing()
-        .returning();
-      if (!tenant) throw new AppError('CONFLICT', 'That email or cafe address is already taken');
-      await sendLink(db, c.env, tenant, 'VERIFY');
+      // The account and its verification link are written together, or not at all: a failed send leaves no account to clash with.
+      const tenant = await db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(tenants)
+          .values({
+            name: input.cafeName,
+            slug: input.slug,
+            ownerEmail: input.email,
+            passwordHash: await hashPassword(tx, c.env.PASSWORD_PEPPER, input.password),
+          })
+          .onConflictDoNothing()
+          .returning();
+        if (!created) throw new AppError('CONFLICT', 'That email or cafe address is already taken');
+        await sendLink(tx, c.env, created, 'VERIFY');
+        return created;
+      });
       await startOwnerSession(c, db, tenant.id);
       return toCafe(tenant);
     });
@@ -216,12 +254,22 @@ export function ownerRoutes(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
+  // Signed in, so the answer reveals nothing about other accounts. Sends the link again inside the owner-mail budget.
+  app.post('/auth/resend-verification', owner, async (c) => {
+    const tenant = c.get('tenant');
+    await deps.openDb(c.env)((db) => db.transaction((tx) => resendVerification(deps, c.env, tx, tenant)));
+    return c.json({ ok: true });
+  });
+
   app.post('/auth/forgot-password', async (c) => {
     const input = await body(c, forgotPasswordRequestSchema);
     await limitAuth(deps, c.env, 'forgot-password', input.email, clientIp(c));
     await deps.openDb(c.env)(async (db) => {
       const [tenant] = await db.select().from(tenants).where(eq(tenants.ownerEmail, input.email)).limit(1);
-      if (tenant) await sendLink(db, c.env, tenant, 'RESET');
+      // A spent budget skips the mail silently, so the answer never shows whether the email has an account.
+      if (tenant && (await deps.hit(c.env, 'owner-mail:all', [OWNER_MAIL_DAY])).allowed) {
+        await db.transaction((tx) => sendLink(tx, c.env, tenant, 'RESET'));
+      }
     });
     // The same answer whether or not the email exists.
     return c.json({ ok: true });
@@ -252,22 +300,18 @@ export function ownerRoutes(deps: AppDeps) {
     c.json(await deps.openDb(c.env)((db) => billingSummary(db, c.get('tenant'), new Date()))),
   );
 
-  app.post('/billing/topup', owner, async (c) => {
-    const { amountPaise } = await body(c, topupRequestSchema);
-    const tenantId = c.get('tenant').id;
-    await limit(deps, c.env, `pay:${tenantId}`, [PAY_LIMIT]);
-    return c.json(
-      await deps.openDb(c.env)((db) => createPaymentOrder(db, c.env, tenantId, { kind: 'TOPUP', amountPaise })),
-    );
+  app.post('/billing/quote', owner, async (c) => {
+    const { couponCode } = await body(c, billingQuoteRequestSchema);
+    const tenant = c.get('tenant');
+    await limit(deps, c.env, `quote:${tenant.id}`, [QUOTE_LIMIT]);
+    return c.json(await deps.openDb(c.env)((db) => quoteBilling(db, tenant, couponCode, new Date())));
   });
 
   app.post('/billing/subscribe', owner, async (c) => {
-    const { tier } = await body(c, subscribeRequestSchema);
-    const tenantId = c.get('tenant').id;
-    await limit(deps, c.env, `pay:${tenantId}`, [PAY_LIMIT]);
-    return c.json(
-      await deps.openDb(c.env)((db) => createPaymentOrder(db, c.env, tenantId, { kind: 'SUBSCRIPTION', tier })),
-    );
+    const input = await body(c, subscribeRequestSchema);
+    const tenant = c.get('tenant');
+    await limit(deps, c.env, `pay:${tenant.id}`, [PAY_LIMIT]);
+    return c.json(await deps.openDb(c.env)((db) => subscribe(db, c.env, tenant, input, new Date())));
   });
 
   app.get('/tenant', owner, (c) => c.json(toCafe(c.get('tenant'))));

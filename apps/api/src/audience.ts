@@ -12,7 +12,8 @@ import { players, tenantPlayers } from './db/schema';
 
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
 
-const reachable = () => and(eq(players.globalOptOut, false), isNull(players.erasedAt));
+const reachable = () =>
+  and(eq(players.globalOptOut, false), isNull(players.erasedAt), isNull(players.deleteRequestedAt));
 
 /** People who agreed to this cafe's offers and have not opted out or been erased. Join `players` to `tenant_players`. */
 export function agreedToCafe(tenantId: string): SQL | undefined {

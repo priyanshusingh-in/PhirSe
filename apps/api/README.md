@@ -40,7 +40,7 @@ Needs Docker and pnpm 12. Run every command below from `apps/api`, except step 1
 
 5. Start the Worker: `pnpm dev`. It serves `http://localhost:8787` (Wrangler prints the port if it differs). `pnpm dev` reads the database through the `localConnectionString` on the `HYPERDRIVE` binding in `wrangler.jsonc`; its `id` is a placeholder until INF-1 creates the real Hyperdrive config.
 
-The example file also holds development values for `PHONE_HMAC_PEPPER`, `OTP_PEPPER`, `STAFF_PIN_PEPPER` and `DASHBOARD_ORIGIN` (the origin put in email links). If your `.dev.vars` predates them, copy those four lines over.
+The example file also holds development values for `PLAYER_HMAC_PEPPER`, `STAFF_PIN_PEPPER`, `DASHBOARD_ORIGIN`, `PLAYER_ORIGIN` and the Google client values. If your `.dev.vars` predates them, copy those lines over.
 
 To start over from an empty database, run `pnpm dev:db:reset`. It removes the volume, starts the database again, migrates and seeds it.
 
@@ -149,8 +149,7 @@ The two `POST .../test` routes always answer `200` with a small result, even whe
 - `UNREACHABLE`: the network failed, DNS failed or the 8-second timeout fired.
 - `UNEXPECTED_RESPONSE`: any other status, invalid JSON, or a body we do not expect.
 
-A missing secret is our own error: `409 SECRET_NOT_CONFIGURED` (Sarvam needs `SARVAM_API_KEY`; Razorpay needs both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`). A secret that cannot be decrypted (wrong or missing key version in `ENCRYPTION_KEYS`) is a generic `500 INTERNAL_ERROR`. The vendor's own message is never returned, logged or audited; the audit row (`INTEGRATION_TESTED`) holds only the result. Each test costs a vendor call, so an admin may run **10 tests per 15 minutes** (both vendors together); the eleventh is `429 RATE_LIMITED` with `Retry-After`. Meta WhatsApp is not tested yet: its check needs a phone-number ID and an app ID that are not saved anywhere yet.
-
+A missing secret is our own error: `409 SECRET_NOT_CONFIGURED` (Sarvam needs `SARVAM_API_KEY`; Razorpay needs both `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`). A secret that cannot be decrypted (wrong or missing key version in `ENCRYPTION_KEYS`) is a generic `500 INTERNAL_ERROR`. The vendor's own message is never returned, logged or audited; the audit row (`INTEGRATION_TESTED`) holds only the result. Each test costs a vendor call, so an admin may run **10 tests per 15 minutes** (both vendors together); the eleventh is `429 RATE_LIMITED` with `Retry-After`.
 ## Super-Admin game catalog
 
 All three need a valid admin session cookie (`phirse_admin`); without one they return `401 UNAUTHENTICATED`.
@@ -167,22 +166,36 @@ Three rules that matter:
 - **Only a configuration change raises the version.** `version` goes up by exactly one when a `PATCH` actually changes `defaultConfig` (compared by value, key order ignored); changing the name, description or active switch alone never changes it, and a patch that changes nothing writes nothing.
 - **There is no delete.** Deactivating a game is always allowed, even the last active one; nothing is ever removed. Every change is audited (`GAME_CREATED` / `GAME_UPDATED` with from/to changes); the configuration JSON itself is never written to the audit log.
 
-## Billing, offers, photos and oversight
+## Plan, coupons, offers, photos and oversight
+
+There is one monthly plan. Its price is `planPaise` (0 is a free plan) and the Super-Admin sets it under `POST /v1/admin/pricing`. There are no wallets, top-ups, tiers or per-message charges.
 
 | Route | What it does |
 | :-- | :-- |
-| `GET /v1/owner/billing` | Wallet, plan, this month's login codes and the last 50 ledger lines |
-| `POST /v1/owner/billing/topup`, `POST /v1/owner/billing/subscribe` | Opens a payment order; nothing is credited yet |
-| `POST /v1/webhooks/razorpay` | Signed `order.paid` credits the wallet or extends the plan, once |
+| `GET /v1/owner/billing` | Plan state, paid-until date and the plan price |
+| `POST /v1/owner/billing/quote` | Price with an optional `couponCode`, and how it would be paid; reserves nothing |
+| `POST /v1/owner/billing/subscribe` | Pays or extends the plan (`expectedFinalPaise` must match the quote, else `409 CONFLICT`); a free claim extends it at once |
+| `POST /v1/webhooks/razorpay` | Signed `order.paid` extends the plan, once |
+| `GET /v1/admin/coupons`, `POST /v1/admin/coupons`, `PATCH /v1/admin/coupons/:id` | Coupon list with used and reserved counts, create, and switch off (`{ "isActive": false }`); every change is audited |
 | `GET /v1/owner/analytics?days=1\|7\|30` | Funnel and audience counts |
-| `GET /v1/owner/campaigns`, `POST /v1/owner/campaigns/estimate`, `POST /v1/owner/campaigns` | Lists, prices and sends offers; the cost is held from the wallet |
+| `GET /v1/owner/campaigns`, `POST /v1/owner/campaigns/estimate`, `POST /v1/owner/campaigns` | Lists, estimates and sends offers by email; the estimate gives `sendNowCount` and `waitingCount` |
 | `POST /v1/owner/campaigns/improve-copy` | Three drafts from the copy helper |
 | `PUT /v1/owner/tenant/image`, `GET /v1/images/:id` | Cafe photo, at most 300 KB |
-| `GET/POST /v1/webhooks/meta-whatsapp` | Address check; delivery reports, STOP and account notices |
+| `GET /v1/auth/google/start`, `GET /v1/auth/google/callback`, `GET /v1/auth/session`, `POST /v1/auth/logout` | Google sign-in, session status and sign-out |
 | `GET /v1/admin/tenants`, `PATCH /v1/admin/tenants/:id` | Cafe list, suspend and activate |
-| `GET /v1/admin/campaigns`, `POST /v1/admin/campaigns/:id/review` | Approval of network offers |
-| `GET /v1/admin/compliance/summary`, `GET /v1/admin/compliance/logs`, `PATCH /v1/admin/compliance/otp-breaker` | Audit logs and login code limits |
+| `GET /v1/admin/campaigns`, `POST /v1/admin/campaigns/:id/review` | Approval of network offers; the preview shows the saved values that will be sent |
+| `GET /v1/admin/compliance/summary`, `GET /v1/admin/compliance/logs` | Counts and audit logs |
 
-In mock mode both webhooks accept the signature `mock`.
+Coupons: the code is case-insensitive and stored in upper case, gives 1 to 100 percent off, needs an expiry date and a total use limit, and each cafe may use it once. An unpaid order with a coupon holds one use until it is paid, and nothing expires that hold (Razorpay cannot cancel an order), so an abandoned order keeps its use. A cafe has at most one open coupon order: the same price reuses it, and another price is refused, and support settles that order (no screen lists or pays an old order yet). Switching a coupon off or ordering without it does not release an open order. A free month (final price 0) can be claimed only when the plan has 7 days left or fewer. A final price from 1 to 99 paise cannot be paid through Razorpay, so it is treated as free: the same 7-day rule applies, and otherwise it is refused. Unknown, expired, not-yet-started, switched-off and used-up coupons all answer `400 VALIDATION_ERROR` with one generic message, so a code's status is not revealed. Only a cafe's own earlier use and its own open order get their own messages.
 
-The Worker also needs, per environment: the queues `phirse-campaigns` and `phirse-campaigns-dlq`, the hourly cron in `wrangler.jsonc`, the R2 bucket `phirse-images`, and the `META_VERIFY_TOKEN` secret. Outside mock mode the Razorpay secrets and `META_APP_SECRET` are read from the Super-Admin integrations.
+Email offers go through Resend (`POST https://api.resend.com/emails`). Each recipient gets an `Idempotency-Key`. Rules that matter:
+
+- **Offers are email only and free to the cafe.** Each email ends with a stop link and carries `List-Unsubscribe` and `List-Unsubscribe-Post` headers.
+- **Daily cap.** Offers use at most 80 sends in any rolling 24 hours across the platform. Owner mail (verify and reset) has its own budget of 20 in any rolling 24 hours, so the two together stay within the free Resend allowance of 100 a day; the 21st owner email is refused with `429 RATE_LIMITED` and a message that says to try tomorrow. Recipients over the cap wait as `QUEUED`; the hourly sweep sends them over the next days. The estimate shows how many go now.
+- **Stop routes.** `POST /v1/privacy/unsubscribe/:token` is the one-click stop used by mail clients. `POST /v1/privacy/opt-out` takes a token in the body. `GET /v1/privacy/unsubscribe/:token` stops nothing: it redirects to the privacy page, which asks the player to confirm.
+- **Bounce and complaint webhook.** `POST /v1/webhooks/resend` checks the Svix signature with `RESEND_WEBHOOK_SECRET` (five-minute tolerance, HMAC-SHA256, no SDK). A complaint or a permanent bounce stops that player's offers. No payload is stored.
+- **No key, no offers.** Outside mock mode, creating an offer or approving a network offer is refused with `409 SECRET_NOT_CONFIGURED` until `RESEND_API_KEY` is set.
+
+In mock mode the webhooks accept the signature `mock`, and emails go to the dev outbox (`GET /v1/dev/outbox`).
+
+The Worker also needs, per environment: the queues `phirse-campaigns` and `phirse-campaigns-dlq`, the hourly cron in `wrangler.jsonc`, the R2 bucket `phirse-images`, and the secrets `PLAYER_HMAC_PEPPER`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `RESEND_API_KEY` with `RESEND_WEBHOOK_SECRET` (the deploy stops when the key is set without the webhook secret). Plain vars, not secrets, set per environment in `wrangler.jsonc` (placeholders until the first deploy; the origin guard answers 403 to writes from any other origin, so they must be the exact origins): `PLAYER_ORIGIN` (the player app's origin; the Worker serves `/v1` under it, so the Google callback and the one-click stop link are `PLAYER_ORIGIN/v1/...`), `DASHBOARD_ORIGIN` and `EMAIL_FROM` (optional, defaults to `PhirSe <noreply@bytefwd.tech>`). Outside mock mode the Razorpay and Sarvam secrets are read from the Super-Admin integrations.

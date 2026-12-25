@@ -5,39 +5,36 @@ import {
   consentInputSchema,
   directoryQuerySchema,
   redeemPinRequestSchema,
-  sendOtpRequestSchema,
   startSessionRequestSchema,
-  verifyOtpRequestSchema,
   type CafePage,
   type ConsentInput,
 } from '@phirse/shared';
-import { and, desc, eq, gte, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { cache } from 'hono/cache';
 import { branding, canServe, type Tenant } from '../cafe';
-import { encrypt, parseKeyRing, phoneHmac, safeEqual, staffPinHash } from '../crypto';
+import { safeEqual, staffPinHash } from '../crypto';
 import type { Conn } from '../db/client';
-import { consentAuditLogs, games, players, tenantDailyScans, tenantGames, tenantPlayers, tenants, vouchers } from '../db/schema';
+import { consentAuditLogs, games, pinLockouts, tenantDailyScans, tenantGames, tenantPlayers, tenants, vouchers } from '../db/schema';
 import type { AppDeps, Env } from '../env';
 import { AppError } from '../errors';
 import { imagePath } from '../images';
 import { body, clientIp, limit, requestTrace } from '../http';
-import { createProviders } from '../providers';
 import { indiaDay, startOfIndiaDay } from '../time';
-import { PHONE_LIMITS, checkOtp, sendOtp } from './otp';
 import { completeRound, highScoreToday, startRound } from './rounds';
 import { directory } from './directory';
-import { endPlayerSession, findPlayerId, requirePlayer, startPlayerSession } from './session';
+import { findSession, requirePlayer } from '../auth/session';
+import { erasureDay } from '../privacy/purge';
 import { ownVoucher, settle, toVoucher } from './vouchers';
 
-const IP_LIMIT = { limit: 10, windowSeconds: 900 };
-const VERIFY_LIMIT = { limit: 30, windowSeconds: 900 };
 const START_LIMIT = { limit: 30, windowSeconds: 600 };
 const SEARCH_LIMIT = { limit: 60, windowSeconds: 60 };
 const PIN_ATTEMPTS = 3;
 /** Three lockouts a day at one cafe; after that only the counter can redeem. */
 const PIN_DAY_LIMIT = { limit: 9, windowSeconds: 86_400 };
 const PIN_LOCK_MS = 5 * 60 * 1000;
+/** Wrong-PIN lockouts one cafe may take in an India day, across all its players. Each lockout is 3 wrong PINs on one voucher. */
+const PIN_LOCKOUTS_PER_DAY = 20;
 
 type PlayContext = Context<{ Bindings: Env }>;
 
@@ -90,7 +87,7 @@ async function recordConsent(c: PlayContext, db: Conn, cafeId: string, playerId:
     .values({ tenantId: cafeId, playerId, ...values })
     .onConflictDoUpdate({ target: [tenantPlayers.tenantId, tenantPlayers.playerId], set: values });
 
-  const trace = await requestTrace(c, c.env.PHONE_HMAC_PEPPER);
+  const trace = await requestTrace(c, c.env.PLAYER_HMAC_PEPPER);
   const scopes = [
     { scope: `CAFE:${cafeId}`, now: consent.cafeMarketing, was: before?.consentCafeMarketing ?? false },
     { scope: 'NETWORK', now: consent.networkMarketing, was: before?.consentNetworkMarketing ?? false },
@@ -126,16 +123,6 @@ export function playRoutes(deps: AppDeps) {
     },
   );
 
-  app.get('/auth/session', async (c) => {
-    const playerId = await deps.openDb(c.env)((db) => findPlayerId(c, db));
-    return c.json({ signedIn: playerId !== null });
-  });
-
-  app.post('/auth/logout', async (c) => {
-    await deps.openDb(c.env)((db) => endPlayerSession(c, db));
-    return c.json({ ok: true });
-  });
-
   /** A signed-in player at a cafe for the first time: its own two boxes, no new code. */
   app.post('/tenants/:slug/consent', async (c) => {
     const consent = await body(c, consentInputSchema);
@@ -147,92 +134,71 @@ export function playRoutes(deps: AppDeps) {
     return c.json({ ok: true });
   });
 
-  app.get('/tenants/:slug', async (c) => {
-    const page = await deps.openDb(c.env)(async (db): Promise<CafePage> => {
-      const cafe = await cafeBySlug(db, c.req.param('slug'));
-      const now = new Date();
-      await db
-        .insert(tenantDailyScans)
-        .values({ tenantId: cafe.id, day: indiaDay(now), scans: 1 })
-        .onConflictDoUpdate({
-          target: [tenantDailyScans.tenantId, tenantDailyScans.day],
-          set: { scans: sql`${tenantDailyScans.scans} + 1` },
-        });
-      const offered = await offeredGames(db, cafe.id);
-      const playerId = await findPlayerId(c, db);
-      let visitor: CafePage['visitor'] = 'SIGNED_OUT';
-      let voucher: CafePage['voucher'] = null;
-      if (playerId !== null) {
-        const [known] = await db
-          .select()
-          .from(tenantPlayers)
-          .where(and(eq(tenantPlayers.tenantId, cafe.id), eq(tenantPlayers.playerId, playerId)));
-        visitor = known ? 'READY' : 'NEEDS_CONSENT';
-        const [latest] = await db
-          .select()
-          .from(vouchers)
-          .where(
-            and(eq(vouchers.tenantId, cafe.id), eq(vouchers.playerId, playerId), gte(vouchers.createdAt, startOfIndiaDay(now))),
-          )
-          .orderBy(desc(vouchers.createdAt))
-          .limit(1);
-        const row = latest ? await settle(db, latest, now) : null;
-        if (row && (row.status === 'ACTIVE' || row.status === 'PIN_LOCKED')) voucher = toVoucher(row, cafe.name);
-      }
-      return {
-        slug: cafe.slug,
-        name: cafe.name,
-        ...branding(cafe),
-        imagePath: imagePath(cafe.imageKey),
-        isOpen: canServe(cafe, now) && offered.length > 0,
-        games: offered,
-        highScoreToday: await highScoreToday(db, cafe.id, now),
-        visitor,
-        voucher,
-      };
-    });
-    return c.json(page);
-  });
-
-  app.post('/auth/send-otp', async (c) => {
-    const input = await body(c, sendOtpRequestSchema);
-    await limit(deps, c.env, `otp:ip:${clientIp(c)}`, [IP_LIMIT]);
-    if (!(await createProviders(c.env).turnstile.verify(input.turnstileToken, clientIp(c)))) {
-      throw new AppError('TURNSTILE_FAILED', 'We could not check your browser. Reload and try again.');
-    }
-    const hmac = await phoneHmac(c.env.PHONE_HMAC_PEPPER, input.phone);
-    await limit(deps, c.env, `otp:phone:${hmac}`, PHONE_LIMITS);
-    await deps.openDb(c.env)(async (db) => {
-      const cafe = await openCafe(db, input.slug);
-      await sendOtp(db, c.env, cafe.id, input.phone, hmac);
-    });
-    return c.json({ ok: true });
-  });
-
-  app.post('/auth/verify-otp', async (c) => {
-    const input = await body(c, verifyOtpRequestSchema);
-    await limit(deps, c.env, `otp-verify:ip:${clientIp(c)}`, [VERIFY_LIMIT]);
-    const hmac = await phoneHmac(c.env.PHONE_HMAC_PEPPER, input.phone);
-    const sealed = await encrypt(parseKeyRing(c.env.ENCRYPTION_KEYS), input.phone);
-    await deps.openDb(c.env)(async (db) => {
-      const cafe = await openCafe(db, input.slug);
-      await checkOtp(db, c.env, cafe.id, hmac, input.code);
-      await db.transaction(async (tx) => {
-        const [player] = await tx
-          .insert(players)
-          .values({ phoneHmac: hmac, phoneEncryptedAes256: sealed.value, encryptionKeyVersion: sealed.keyVersion })
+  app.get(
+    '/tenants/:slug',
+    async (c, next) => {
+      // Public and a database round trip each time, so it is limited by IP like the cafe list.
+      await limit(deps, c.env, `tenant:ip:${clientIp(c)}`, [SEARCH_LIMIT]);
+      await next();
+    },
+    async (c) => {
+      const page = await deps.openDb(c.env)(async (db): Promise<CafePage> => {
+        const cafe = await cafeBySlug(db, c.req.param('slug'));
+        const now = new Date();
+        await db
+          .insert(tenantDailyScans)
+          .values({ tenantId: cafe.id, day: indiaDay(now), scans: 1 })
           .onConflictDoUpdate({
-            target: players.phoneHmac,
-            set: { phoneEncryptedAes256: sealed.value, encryptionKeyVersion: sealed.keyVersion },
-          })
-          .returning({ id: players.id });
-        if (!player) throw new Error('player not created');
-        await recordConsent(c, tx, cafe.id, player.id, input.consent);
-        await startPlayerSession(c, tx, player.id);
+            target: [tenantDailyScans.tenantId, tenantDailyScans.day],
+            set: { scans: sql`${tenantDailyScans.scans} + 1` },
+          });
+        const offered = await offeredGames(db, cafe.id);
+        const session = await findSession(c, db);
+        let visitor: CafePage['visitor'] = 'SIGNED_OUT';
+        let deletionDate: string | null = null;
+        let voucher: CafePage['voucher'] = null;
+        if (session?.deleteRequestedAt) {
+          visitor = 'DELETION_PENDING';
+          deletionDate = erasureDay(session.deleteRequestedAt);
+        } else if (session) {
+          const playerId = session.playerId;
+          const [known] = await db
+            .select()
+            .from(tenantPlayers)
+            .where(and(eq(tenantPlayers.tenantId, cafe.id), eq(tenantPlayers.playerId, playerId)));
+          visitor = known ? 'READY' : 'NEEDS_CONSENT';
+          const [latest] = await db
+            .select()
+            .from(vouchers)
+            .where(
+              and(
+                eq(vouchers.tenantId, cafe.id),
+                eq(vouchers.playerId, playerId),
+                gte(vouchers.createdAt, startOfIndiaDay(now)),
+                inArray(vouchers.status, ['ACTIVE', 'PIN_LOCKED']),
+              ),
+            )
+            .orderBy(desc(vouchers.createdAt))
+            .limit(1);
+          const row = latest ? await settle(db, latest, now) : null;
+          if (row && (row.status === 'ACTIVE' || row.status === 'PIN_LOCKED')) voucher = toVoucher(row, cafe);
+        }
+        return {
+          slug: cafe.slug,
+          name: cafe.name,
+          ...branding(cafe),
+          imagePath: imagePath(cafe.imageKey),
+          isOpen: canServe(cafe, now) && offered.length > 0,
+          games: offered,
+          highScoreToday: await highScoreToday(db, cafe.id, now),
+          visitor,
+          deletionDate,
+          voucher,
+        };
       });
-    });
-    return c.json({ ok: true });
-  });
+      return c.json(page);
+    },
+  );
 
   app.post('/sessions/start', async (c) => {
     const input = await body(c, startSessionRequestSchema);
@@ -263,7 +229,7 @@ export function playRoutes(deps: AppDeps) {
     const voucher = await deps.openDb(c.env)(async (db) => {
       const found = await ownVoucher(db, id, await requirePlayer(c, db));
       if (!found) throw new AppError('NOT_FOUND', 'Voucher not found');
-      return toVoucher(found.row, found.cafe.name);
+      return toVoucher(found.row, found.cafe);
     });
     return c.json(voucher);
   });
@@ -284,6 +250,13 @@ export function playRoutes(deps: AppDeps) {
 
       await limit(deps, c.env, `pin:${cafe.id}:${playerId}`, [PIN_DAY_LIMIT]);
       const now = new Date();
+      const [lockouts] = await db
+        .select({ n: count() })
+        .from(pinLockouts)
+        .where(and(eq(pinLockouts.tenantId, cafe.id), gte(pinLockouts.lockedAt, startOfIndiaDay(now))));
+      if ((lockouts?.n ?? 0) >= PIN_LOCKOUTS_PER_DAY) {
+        throw new AppError('PIN_LOCKED', 'Too many wrong PINs at this cafe today. Ask the counter to redeem by code, or try tomorrow.');
+      }
       const stillActive = and(eq(vouchers.id, row.id), eq(vouchers.status, 'ACTIVE'));
       // Each try is counted before the PIN is compared, so parallel tries cannot get past three.
       const [counted] = await db
@@ -299,6 +272,7 @@ export function playRoutes(deps: AppDeps) {
           .update(vouchers)
           .set({ status: 'PIN_LOCKED', pinLockedUntil: new Date(now.getTime() + PIN_LOCK_MS), pinFailedAttempts: 0 })
           .where(stillActive);
+        await db.insert(pinLockouts).values({ tenantId: cafe.id, lockedAt: now });
         throw locked;
       }
       const [done] = await db
@@ -307,7 +281,7 @@ export function playRoutes(deps: AppDeps) {
         .where(stillActive)
         .returning();
       if (!done) throw new AppError('VOUCHER_REDEEMED', 'This voucher was already used');
-      return toVoucher(done, cafe.name);
+      return toVoucher(done, cafe);
     });
     return c.json(voucher);
   });

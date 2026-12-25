@@ -1,6 +1,7 @@
 # MASTER EXECUTION PROMPT FOR CLAUDE CODE — BUILD PHIRSE (END-TO-END, ONE REPO, INDEPENDENT APPS)
 
 > **Document Status:** `v4.7 (LOCKED — Ready for Claude Code Execution)`
+> **v4.8 (2026-12-25, user-approved):** phase one uses Google sign-in (no phone, OTP, WhatsApp or Turnstile), email offers, one monthly plan with coupons (no wallet or Pro tier) and a 30-day deletion cooldown. See [PROGRESS.md](PROGRESS.md#phase-one-changes-owner-2026-12-25). Older sections that say otherwise are superseded.
 > **v4.1 (2026-12-05, user-approved):** independently buildable apps replace the pnpm workspace + Turborepo monorepo; all hosting on Cloudflare; one Neon project per environment; three environment branches (Section 4.1). Progress and open questions: `docs/PROGRESS.md`.
 > **v4.2 (2026-12-05, user-approved):** database access through Cloudflare Hyperdrive with `pg`; rate-limit counters in Durable Objects instead of KV; added `admins` table, `consent_audit_logs.user_agent` and separate player and partner Coming Soon copy.
 > **v4.3 (2026-12-05, user-approved):** owner and admin passwords use peppered bcrypt inside Postgres instead of Argon2id/scrypt in the Worker, which did not fit the free CPU limit (spike results in `docs/PROGRESS.md`); staff PINs use a keyed HMAC.

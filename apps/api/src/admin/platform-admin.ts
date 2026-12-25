@@ -2,14 +2,18 @@ import type {
   AdminOverview,
   AdminPlatformConfig,
   AdminPlatformConfigPatch,
+  Coupon,
+  CouponCreate,
   PricingInput,
   PricingVersion,
 } from '@phirse/shared';
-import { and, asc, count, eq, gte, isNotNull, isNull } from 'drizzle-orm';
-import type { Db } from '../db/client';
+import { and, asc, count, desc, eq, isNotNull, isNull } from 'drizzle-orm';
+import type { Conn, Db } from '../db/client';
 import {
+  couponRedemptions,
+  coupons,
   gameSessions,
-  otpVerifications,
+  paymentOrders,
   platformConfig,
   platformPricing,
   platformSecrets,
@@ -53,12 +57,7 @@ function toConfig(row: typeof platformConfig.$inferSelect): AdminPlatformConfig 
 function toPricingVersion(row: typeof platformPricing.$inferSelect): PricingVersion {
   return {
     id: row.id,
-    basePlanPaise: row.basePlanPaise,
-    proPlanPaise: row.proPlanPaise,
-    baseOtpQuota: row.baseOtpQuota,
-    proOtpQuota: row.proOtpQuota,
-    otpOveragePaise: row.otpOveragePaise,
-    whatsappMarketingPaise: row.whatsappMarketingPaise,
+    planPaise: row.planPaise,
     configuredByAdminId: row.configuredByAdminId,
     activeFrom: row.activeFrom.toISOString(),
   };
@@ -143,37 +142,108 @@ export async function addPricing(db: Db, adminId: string, input: PricingInput): 
   return db.transaction(async (tx) => {
     const inserted = await tx
       .insert(platformPricing)
-      .values({
-        basePlanPaise: input.basePlanPaise,
-        proPlanPaise: input.proPlanPaise,
-        baseOtpQuota: input.baseOtpQuota,
-        proOtpQuota: input.proOtpQuota,
-        otpOveragePaise: input.otpOveragePaise,
-        whatsappMarketingPaise: input.whatsappMarketingPaise,
-        configuredByAdminId: adminId,
-      })
+      .values({ planPaise: input.planPaise, configuredByAdminId: adminId })
       .returning();
     const row = inserted[0];
     if (!row) throw new AppError('INTERNAL_ERROR', 'Something went wrong');
     await writeAudit(tx, adminId, 'PLATFORM_PRICING_SET', {
       targetId: row.id,
-      payload: {
-        basePlanPaise: row.basePlanPaise,
-        proPlanPaise: row.proPlanPaise,
-        baseOtpQuota: row.baseOtpQuota,
-        proOtpQuota: row.proOtpQuota,
-        otpOveragePaise: row.otpOveragePaise,
-        whatsappMarketingPaise: row.whatsappMarketingPaise,
-      },
+      payload: { planPaise: row.planPaise },
     });
     return toPricingVersion(row);
   });
 }
 
+function toCoupon(row: typeof coupons.$inferSelect, usedCount: number, reservedCount: number): Coupon {
+  return {
+    id: row.id,
+    code: row.code,
+    percentOff: row.percentOff,
+    startsOn: row.startsOn,
+    expiresOn: row.expiresOn,
+    maxUses: row.maxUses,
+    usedCount,
+    reservedCount,
+    isActive: row.isActive,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/**
+ * Every coupon, newest first. `usedCount` counts the cafes that have used it; `reservedCount` counts the unpaid orders
+ * that hold a use until they are paid.
+ */
+export async function listCoupons(db: Db): Promise<Coupon[]> {
+  const rows = await db
+    .select({ coupon: coupons, usedCount: count(couponRedemptions.id) })
+    .from(coupons)
+    .leftJoin(couponRedemptions, eq(couponRedemptions.couponId, coupons.id))
+    .groupBy(coupons.id)
+    .orderBy(desc(coupons.createdAt), desc(coupons.id));
+  const reservedRows = await db
+    .select({ couponId: paymentOrders.couponId, n: count() })
+    .from(paymentOrders)
+    .where(and(eq(paymentOrders.status, 'CREATED'), isNotNull(paymentOrders.couponId)))
+    .groupBy(paymentOrders.couponId);
+  const reserved = new Map(reservedRows.map((r) => [r.couponId, r.n]));
+  return rows.map((row) => toCoupon(row.coupon, row.usedCount, reserved.get(row.coupon.id) ?? 0));
+}
+
+/** Insert a coupon and audit it. A code already in use is a clean 409, not a database error. */
+export async function createCoupon(db: Db, adminId: string, input: CouponCreate): Promise<Coupon> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(coupons)
+      .values({
+        code: input.code,
+        percentOff: input.percentOff,
+        startsOn: input.startsOn,
+        expiresOn: input.expiresOn,
+        maxUses: input.maxUses,
+        createdByAdminId: adminId,
+      })
+      .onConflictDoNothing({ target: coupons.code })
+      .returning();
+    if (!row) throw new AppError('CONFLICT', 'That coupon code is already in use');
+    await writeAudit(tx, adminId, 'COUPON_CREATED', {
+      targetId: row.id,
+      payload: { code: row.code, percentOff: row.percentOff, startsOn: row.startsOn, expiresOn: row.expiresOn, maxUses: row.maxUses },
+    });
+    return toCoupon(row, 0, 0);
+  });
+}
+
+async function redemptionCount(db: Conn, couponId: string): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(couponRedemptions).where(eq(couponRedemptions.couponId, couponId));
+  return row?.n ?? 0;
+}
+
+async function reservedCount(db: Conn, couponId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(paymentOrders)
+    .where(and(eq(paymentOrders.couponId, couponId), eq(paymentOrders.status, 'CREATED')));
+  return row?.n ?? 0;
+}
+
+/** Switch a coupon off. A coupon that is already off is returned as it is, with no audit row: nothing changed. */
+export async function switchOffCoupon(db: Db, adminId: string, id: string): Promise<Coupon> {
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select().from(coupons).where(eq(coupons.id, id)).for('update');
+    if (!current) throw new AppError('NOT_FOUND', 'Coupon not found');
+    const uses = await redemptionCount(tx, id);
+    const reserved = await reservedCount(tx, id);
+    if (!current.isActive) return toCoupon(current, uses, reserved);
+    const [row] = await tx.update(coupons).set({ isActive: false }).where(eq(coupons.id, id)).returning();
+    if (!row) throw new AppError('NOT_FOUND', 'Coupon not found');
+    await writeAudit(tx, adminId, 'COUPON_SWITCHED_OFF', { targetId: id, payload: { code: row.code } });
+    return toCoupon(row, uses, reserved);
+  });
+}
+
 /** Readiness checklist and KPI counts. A missing config row counts as not live. */
 export async function getOverview(db: Db): Promise<AdminOverview> {
-  const otpCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  const [configRows, pricingRows, secretRows, activeTenants, suspendedTenants, playerCount, completedSessions, issuedVouchers, redeemedVouchers, verifiedOtps] =
+  const [configRows, pricingRows, secretRows, activeTenants, suspendedTenants, playerCount, completedSessions, issuedVouchers, redeemedVouchers] =
     await Promise.all([
       db.select({ isPlatformLive: platformConfig.isPlatformLive }).from(platformConfig).limit(1),
       db.select({ id: platformPricing.id }).from(platformPricing).limit(1),
@@ -184,10 +254,6 @@ export async function getOverview(db: Db): Promise<AdminOverview> {
       db.select({ n: count() }).from(gameSessions).where(eq(gameSessions.status, 'COMPLETED')),
       db.select({ n: count() }).from(vouchers),
       db.select({ n: count() }).from(vouchers).where(eq(vouchers.status, 'REDEEMED')),
-      db
-        .select({ n: count() })
-        .from(otpVerifications)
-        .where(and(isNotNull(otpVerifications.verifiedAt), gte(otpVerifications.verifiedAt, otpCutoff))),
     ]);
 
   const one = (rows: { n: number }[]): number => {
@@ -209,7 +275,6 @@ export async function getOverview(db: Db): Promise<AdminOverview> {
       gameSessionsCompleted: one(completedSessions),
       vouchersIssued: one(issuedVouchers),
       vouchersRedeemed: one(redeemedVouchers),
-      otpVerifiedLast30Days: one(verifiedOtps),
     },
   };
 }

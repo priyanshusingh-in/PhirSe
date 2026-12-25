@@ -4,11 +4,10 @@ import { createHash } from 'node:crypto';
 import {
   decrypt,
   encrypt,
-  otpHash,
   packEncrypted,
   parseKeyRing,
   passwordPrehash,
-  phoneHmac,
+  googleSubHmac,
   safeEqual,
   sha256Hex,
   staffPinHash,
@@ -20,19 +19,17 @@ const key = () => randomBytes(32).toString('base64');
 const ring: KeyRing = { current: 2, keys: { 1: key(), 2: key() } };
 
 describe('peppered hashes', () => {
+  const sha256 = (secret: string, message: string) => createHmac('sha256', secret).update(message).digest('hex');
+
   it('match an independent HMAC implementation', async () => {
-    const sha256 = (secret: string, message: string) => createHmac('sha256', secret).update(message).digest('hex');
-    expect(await phoneHmac('pepper', '+919876543210')).toBe(sha256('pepper', '+919876543210'));
     expect(await staffPinHash('pepper', 'tenant-1', '1234')).toBe(sha256('pepper', 'tenant-11234'));
-    expect(await otpHash('pepper', 'tenant-1', 'abc', '4821')).toBe(sha256('pepper', 'tenant-1abc4821'));
-    expect(await otpHash('pepper', null, 'abc', '4821')).toBe(sha256('pepper', 'abc4821'));
     expect(await passwordPrehash('pepper', 'hunter2')).toBe(createHmac('sha384', 'pepper').update('hunter2').digest('base64'));
   });
 
-  it('change with the pepper and with each input', async () => {
-    expect(await phoneHmac('a', '+911')).not.toBe(await phoneHmac('b', '+911'));
-    expect(await otpHash('p', 't', 'x', '1111')).not.toBe(await otpHash('p', 't', 'x', '1112'));
-    expect(await otpHash('p', 't1', 'x', '1111')).not.toBe(await otpHash('p', 't2', 'x', '1111'));
+  it('derives the Google subject hash from the pepper and the subject', async () => {
+    expect(await googleSubHmac('pepper', '1234')).toBe(sha256('pepper', 'google-sub:1234'));
+    expect(await googleSubHmac('a', '1234')).not.toBe(await googleSubHmac('b', '1234'));
+    expect(await googleSubHmac('p', '1')).not.toBe(await googleSubHmac('p', '2'));
   });
 
   it('keeps the pre-hash under the bcrypt 72 byte limit', async () => {

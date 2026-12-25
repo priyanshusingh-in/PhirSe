@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { gameIdSchema } from './admin-games';
-import { cityOptionSchema, languageSchema, otpCodeSchema, phoneSchema, slugSchema, staffPinSchema } from './fields';
+import { cityOptionSchema, languageSchema, slugSchema, staffPinSchema } from './fields';
 
 // ---- Vouchers
 
@@ -11,6 +11,9 @@ const voucherBase = {
   cafeName: z.string(),
   /** End of the day it was won, India time. */
   expiresAt: z.string(),
+  /** False when the cafe has no staff PIN: staff then enter the code themselves, with no PIN. */
+  staffPinSet: z.boolean(),
+  cafeLanguage: languageSchema,
 };
 
 /** A voucher as its winner sees it. One status at a time, each with only its own fields. */
@@ -69,8 +72,11 @@ export const playableGameSchema = z.object({
 });
 export type PlayableGame = z.infer<typeof playableGameSchema>;
 
-/** Who is looking: nobody signed in, signed in but new to this cafe, or ready to play here. */
-export const VISITOR_STATES = ['SIGNED_OUT', 'NEEDS_CONSENT', 'READY'] as const;
+/**
+ * Who is looking: nobody signed in, signed in but new to this cafe, ready to play here, or signed in with an account
+ * whose deletion is pending (it can only restore or sign out).
+ */
+export const VISITOR_STATES = ['SIGNED_OUT', 'NEEDS_CONSENT', 'READY', 'DELETION_PENDING'] as const;
 export type VisitorState = (typeof VISITOR_STATES)[number];
 
 /** `GET /v1/play/tenants/:slug` */
@@ -85,16 +91,14 @@ export const cafePageSchema = z.object({
   /** Best score of the day at this cafe, with no name attached. */
   highScoreToday: z.int().nullable(),
   visitor: z.enum(VISITOR_STATES),
+  /** YYYY-MM-DD when the account is erased. Set only when `visitor` is DELETION_PENDING. */
+  deletionDate: z.string().nullable(),
   /** The signed-in player's newest unredeemed voucher here, so it survives a closed tab. */
   voucher: voucherSchema.nullable(),
 });
 export type CafePage = z.infer<typeof cafePageSchema>;
 
-// ---- Sign-in and consent
-
-/** `GET /v1/play/auth/session`: whether the home page offers Login or Log out. */
-export const playerSessionSchema = z.object({ signedIn: z.boolean() });
-export type PlayerSession = z.infer<typeof playerSessionSchema>;
+// ---- Consent
 
 /** Marketing boxes start unticked and playing never depends on them. The age line does. */
 export const consentInputSchema = z.strictObject({
@@ -104,24 +108,6 @@ export const consentInputSchema = z.strictObject({
   textVersion: z.string().min(1).max(40),
 });
 export type ConsentInput = z.infer<typeof consentInputSchema>;
-
-export const sendOtpRequestSchema = z.strictObject({
-  slug: slugSchema,
-  phone: phoneSchema,
-  turnstileToken: z.string().min(1).max(4096),
-});
-export type SendOtpRequest = z.infer<typeof sendOtpRequestSchema>;
-
-export const OTP_LIFETIME_SECONDS = 300;
-export const OTP_MAX_ATTEMPTS = 3;
-
-export const verifyOtpRequestSchema = z.strictObject({
-  slug: slugSchema,
-  phone: phoneSchema,
-  code: otpCodeSchema,
-  consent: consentInputSchema,
-});
-export type VerifyOtpRequest = z.infer<typeof verifyOtpRequestSchema>;
 
 // ---- Playing
 

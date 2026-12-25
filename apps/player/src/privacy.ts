@@ -1,14 +1,15 @@
-// `/privacy` (spec 5.1): the notice, stop messages, delete my data. It asks nothing about the launch gate.
+// `/privacy` (spec 5.1): the notice, stop messages, account deletion and contact details. It works while the platform is closed.
 import {
   PRIVACY_NOTICE,
+  accountStatusSchema,
   okResponseSchema,
-  otpCodeSchema,
-  phoneSchema,
   privacyContactSchema,
+  type AccountStatus,
   type ConsentLanguage,
   type PrivacyContact,
 } from '@phirse/shared';
-import { button, el, messageOf, show } from './dom';
+import { button, el, longDate, messageOf, show } from './dom';
+import { googleSignIn, takeSignInFailed } from './google';
 import { call } from './request';
 
 // The Hindi here needs a Hindi-speaking reviewer, like the notice itself.
@@ -20,56 +21,86 @@ const TEXT = {
     stopByLink: 'Use the stop link in any offer we send you.',
     stopButton: 'Stop all messages',
     stopped: 'Done. We will not send you offers.',
-    deleteTitle: 'Delete my data',
-    deleteHelp: 'We send a code to your number on WhatsApp to check that it is yours. Deleting cannot be undone.',
-    phone: 'Mobile number (+91)',
-    badPhone: 'Enter your 10-digit mobile number.',
-    send: 'Send code',
-    code: 'Code',
-    badCode: 'Enter the 4-digit code.',
-    confirm: 'Delete my data',
-    another: 'Use another number',
-    deleted: 'Your data is deleted.',
+    loading: 'Loading',
+    accountTitle: 'Your account',
+    signedOutHelp: 'Sign in with Google to delete your account.',
+    deleteTitle: 'Delete my account',
+    deleteHelp:
+      'Deleting starts a 30-day wait. During it you cannot play or get offers. If you sign in during the 30 days, we ask whether you want to restore your account. After 30 days we erase your email, your Google link and the browser and IP details in your consent record for good. Your scores, vouchers and the record of your choices stay, without those details.',
+    deleteButton: 'Delete my account',
+    confirmTitle: 'Are you sure?',
+    confirmHelp: 'Your account goes into the 30-day wait now. You can restore it by signing in before then.',
+    confirm: 'Yes, delete my account',
+    cancel: 'Cancel',
+    requested: 'Your account is set for deletion. You can restore it by signing in with Google within 30 days.',
+    pending: (date: string) => `Your account will be deleted on ${date}. Restore it?`,
+    restore: 'Restore my account',
+    signOut: 'Sign out',
     officer: 'Grievance Officer',
     support: 'Write to us',
   },
   hi: {
-    title: 'निजता',
+    title: 'गोपनीयता',
     other: 'English',
     stopTitle: 'ऑफ़र संदेश बंद करें',
-    stopByLink: 'हमारे भेजे किसी भी ऑफ़र में दिए बंद करने वाले लिंक का उपयोग करें।',
+    stopByLink: 'हमारे भेजे किसी भी ऑफ़र में दिए बंद करने के लिंक का इस्तेमाल करें।',
     stopButton: 'सभी संदेश बंद करें',
     stopped: 'हो गया। अब हम आपको ऑफ़र नहीं भेजेंगे।',
-    deleteTitle: 'मेरा डेटा मिटाएँ',
-    deleteHelp: 'नंबर आपका ही है, यह जाँचने के लिए हम WhatsApp पर कोड भेजते हैं। मिटाने के बाद वापस नहीं लाया जा सकता।',
-    phone: 'मोबाइल नंबर (+91)',
-    badPhone: 'अपना 10 अंकों का मोबाइल नंबर लिखें।',
-    send: 'कोड भेजें',
-    code: 'कोड',
-    badCode: '4 अंकों का कोड लिखें।',
-    confirm: 'मेरा डेटा मिटाएँ',
-    another: 'दूसरा नंबर लिखें',
-    deleted: 'आपका डेटा मिटा दिया गया है।',
+    loading: 'लोड हो रहा है',
+    accountTitle: 'आपका खाता',
+    signedOutHelp: 'अपना खाता मिटाने के लिए Google से साइन इन करें।',
+    deleteTitle: 'मेरा खाता मिटाएँ',
+    deleteHelp:
+      'मिटाने पर 30 दिन का इंतज़ार शुरू होता है। इस दौरान आप न खेल सकते हैं, न ऑफ़र पा सकते हैं। इन 30 दिनों में फिर से साइन इन करने पर हम पूछेंगे कि क्या आप खाता वापस चाहते हैं। 30 दिन बाद आपका ईमेल, Google से जुड़ी पहचान और सहमति रिकॉर्ड में ब्राउज़र व IP की जानकारी हमेशा के लिए हट जाती है। स्कोर, वाउचर और आपकी पसंद का रिकॉर्ड इन विवरणों के बिना रहते हैं।',
+    deleteButton: 'मेरा खाता मिटाएँ',
+    confirmTitle: 'क्या आप पक्का चाहते हैं?',
+    confirmHelp: 'आपका खाता अभी 30 दिन के इंतज़ार में चला जाएगा। उससे पहले साइन इन करके आप इसे वापस ला सकते हैं।',
+    confirm: 'हाँ, मेरा खाता मिटाएँ',
+    cancel: 'रद्द करें',
+    requested: 'आपका खाता मिटाने के लिए चिह्नित है। 30 दिन के अंदर Google से साइन इन करके आप इसे वापस ला सकते हैं।',
+    pending: (date: string) => `आपका खाता ${date} को मिटा दिया जाएगा। क्या आप इसे वापस लाना चाहते हैं?`,
+    restore: 'खाता वापस लाएँ',
+    signOut: 'साइन आउट',
     officer: 'शिकायत अधिकारी',
     support: 'हमें लिखें',
   },
 } as const;
 
+/** What the account card shows. One state at a time. */
+type View =
+  | { kind: 'loading' }
+  | { kind: 'signed-out' }
+  | { kind: 'active' }
+  | { kind: 'confirm' }
+  | { kind: 'pending'; deletionDate: string }
+  | { kind: 'requested' };
+
+function viewOf(status: AccountStatus): View {
+  if (status.state === 'DELETION_PENDING') return { kind: 'pending', deletionDate: status.deletionDate };
+  if (status.state === 'ACTIVE') return { kind: 'active' };
+  return { kind: 'signed-out' };
+}
+
 export function openPrivacy(root: HTMLElement): void {
   let language: ConsentLanguage = 'en';
   // The token of an offer's stop link sits after `#`, so it stays out of server logs.
   const token = new URLSearchParams(location.hash.slice(1)).get('token');
+  const failed = takeSignInFailed();
   let stopped = false;
-  let phone = '';
-  // What is in the box now, so that a redraw (language, stop button) does not empty it.
-  let typed = '';
-  let step: 'phone' | 'code' | 'deleted' = 'phone';
+  let view: View = { kind: 'loading' };
   let contact: PrivacyContact | null = null;
-  // Filled on its own: a late answer must not redraw the page under someone who is typing.
+  // Each answer that arrives in the background fills only its own node, so a late answer never redraws the page (FE-014).
+  const accountSlot = el('div');
   const contactSlot = el('div');
 
   /** Run one request; its failure is shown under the control that started it. */
-  async function send(control: HTMLButtonElement, error: HTMLElement, path: string, body: unknown, done: () => void) {
+  async function send(
+    control: HTMLButtonElement,
+    error: HTMLElement,
+    path: string,
+    body: unknown,
+    done: () => void | Promise<void>,
+  ): Promise<void> {
     error.textContent = '';
     control.disabled = true;
     try {
@@ -79,8 +110,18 @@ export function openPrivacy(root: HTMLElement): void {
       control.disabled = false;
       return;
     }
-    done();
+    await done();
     draw();
+  }
+
+  /** Read the account state. A failed read shows the sign-in, which works either way. */
+  async function refreshView(): Promise<void> {
+    try {
+      view = viewOf(await call('/v1/auth/session', accountStatusSchema));
+    } catch {
+      view = { kind: 'signed-out' };
+    }
+    fillAccount();
   }
 
   function stopCard(): HTMLElement {
@@ -97,63 +138,78 @@ export function openPrivacy(root: HTMLElement): void {
     return el('section', { className: 'card' }, title, stop, error);
   }
 
-  function deleteCard(): HTMLElement {
+  function accountCard(): HTMLElement {
     const text = TEXT[language];
-    const title = el('h2', { textContent: text.deleteTitle });
-    if (step === 'deleted') return el('section', { className: 'card' }, title, el('p', { role: 'status', textContent: text.deleted }));
-
-    const entering = step === 'phone';
-    const input = el('input', {
-      id: 'erase-input',
-      inputMode: 'numeric',
-      maxLength: entering ? 10 : 4,
-      autocomplete: entering ? 'tel-national' : 'one-time-code',
-      value: typed,
-      oninput: () => {
-        typed = input.value;
-      },
-    });
+    const locale = language === 'hi' ? 'hi-IN' : 'en-IN';
+    const current = view;
     const error = el('p', { className: 'error', role: 'alert' });
-    const submit = el('button', { type: 'submit', className: 'button-primary', textContent: entering ? text.send : text.confirm });
-    const form = el(
-      'form',
-      {
-        noValidate: true,
-        onsubmit: (event) => {
-          event.preventDefault();
-          const value = input.value.trim();
-          if (!(entering ? phoneSchema : otpCodeSchema).safeParse(value).success) {
-            error.textContent = entering ? text.badPhone : text.badCode;
-            return;
-          }
-          if (entering) {
-            // Only the mock check exists so far; the Turnstile widget comes with the live adapter.
-            const body = { phone: value, turnstileToken: 'mock' };
-            void send(submit, error, '/v1/privacy/erase/request', body, () => {
-              phone = value;
-              typed = '';
-              step = 'code';
+    switch (current.kind) {
+      case 'loading':
+        return el('section', { className: 'card' }, el('p', { className: 'loading', textContent: text.loading }));
+      case 'signed-out':
+        return el(
+          'section',
+          { className: 'card' },
+          el('h2', { textContent: text.accountTitle }),
+          el('p', { textContent: text.signedOutHelp }),
+          googleSignIn(language, failed),
+        );
+      case 'active': {
+        const remove = button(text.deleteButton, () => {
+          view = { kind: 'confirm' };
+          fillAccount();
+        });
+        return el('section', { className: 'card' }, el('h2', { textContent: text.deleteTitle }), el('p', { textContent: text.deleteHelp }), remove);
+      }
+      case 'confirm': {
+        const confirm = button(
+          text.confirm,
+          () => {
+            void send(confirm, error, '/v1/privacy/delete', {}, () => {
+              view = { kind: 'requested' };
             });
-            return;
-          }
-          void send(submit, error, '/v1/privacy/erase/confirm', { phone, code: value }, () => {
-            step = 'deleted';
-          });
-        },
-      },
-      el('label', { htmlFor: 'erase-input', textContent: entering ? text.phone : `${text.code} (+91 ${phone})` }),
-      input,
-      error,
-      submit,
-    );
-    const back = entering
-      ? null
-      : button(text.another, () => {
-          step = 'phone';
-          typed = phone;
-          draw();
-        }, 'button-link');
-    return el('section', { className: 'card' }, title, el('p', { textContent: text.deleteHelp }), form, back);
+          },
+          'button-primary button-danger',
+        );
+        const cancel = button(
+          text.cancel,
+          () => {
+            view = { kind: 'active' };
+            fillAccount();
+          },
+          'button-link',
+        );
+        return el('section', { className: 'card' }, el('h2', { textContent: text.confirmTitle }), el('p', { textContent: text.confirmHelp }), error, el('div', { className: 'actions' }, confirm, cancel));
+      }
+      case 'pending': {
+        const restore = button(text.restore, () => {
+          void send(restore, error, '/v1/privacy/restore', {}, refreshView);
+        });
+        const leave = button(
+          text.signOut,
+          () => {
+            void send(leave, error, '/v1/auth/logout', {}, () => {
+              view = { kind: 'signed-out' };
+            });
+          },
+          'button-link',
+        );
+        return el(
+          'section',
+          { className: 'card' },
+          el('h2', { textContent: text.accountTitle }),
+          el('p', { textContent: text.pending(longDate(current.deletionDate, locale)) }),
+          error,
+          el('div', { className: 'actions' }, restore, leave),
+        );
+      }
+      case 'requested':
+        return el('section', { className: 'card' }, el('h2', { textContent: text.deleteTitle }), el('p', { role: 'status', textContent: text.requested }));
+    }
+  }
+
+  function fillAccount(): void {
+    accountSlot.replaceChildren(accountCard());
   }
 
   function fillContact(): void {
@@ -176,11 +232,11 @@ export function openPrivacy(root: HTMLElement): void {
 
   function draw(): void {
     const text = TEXT[language];
-    document.documentElement.lang = language;
     const toggle = button(text.other, () => {
       language = language === 'en' ? 'hi' : 'en';
       draw();
     }, 'button-link');
+    fillAccount();
     fillContact();
     show(
       root,
@@ -188,16 +244,19 @@ export function openPrivacy(root: HTMLElement): void {
       null,
       el('h1', { textContent: text.title }),
       toggle,
+      // The two things a person came here to do come before the long notice.
+      stopCard(),
+      accountSlot,
       ...PRIVACY_NOTICE[language].map(({ heading, body }) =>
         el('section', {}, el('h2', { textContent: heading }), el('p', { textContent: body })),
       ),
-      stopCard(),
-      deleteCard(),
       contactSlot,
     );
+    document.documentElement.lang = language;
   }
 
   draw();
+  void refreshView();
   void call('/v1/privacy/contact', privacyContactSchema).then(
     (answer) => {
       contact = answer;

@@ -25,9 +25,9 @@ Needs pnpm 12. Run every command from `apps/dashboard` except where shown.
 
 2. Start the API on `http://localhost:8787` as described in [`apps/api/README.md`](../api/README.md) (dev database, migrations, seed, `pnpm dev`). The seed leaves the platform closed, so the partner area shows its Coming Soon screen.
 
-3. Start the dashboard: `pnpm dev`. It serves `http://localhost:5173` and proxies `/v1` to `http://localhost:8787`.
+3. Start the dashboard: `pnpm dev`. It serves `http://localhost:5174` (pinned in `vite.config.ts`) and proxies `/v1` to `http://localhost:8787`.
 
-For the partner area on local ports, set `DASHBOARD_ORIGIN` in `apps/api/.dev.vars` to the address this server prints, so email links open here. `VITE_PLAYER_ORIGIN` (default `https://play.phirse.in`) is the player address shown to owners and printed in the QR code and posters, so check it before anyone prints.
+For the partner area on local ports, set `DASHBOARD_ORIGIN` in `apps/api/.dev.vars` to the address this server prints, so email links open here. The API's origin guard refuses every write from any other origin with 403, so `PLAYER_ORIGIN` and `DASHBOARD_ORIGIN` must be the exact origins the apps are served from (scheme, host and port). `VITE_PLAYER_ORIGIN` (default `https://play.phirse.in`) is the player address shown to owners and printed in the QR code and posters, so check it before anyone prints.
 
 The API address can be overridden with `VITE_API_URL` (default empty, which means same origin). Fonts are loaded from `packages/shared/assets/fonts/`; do not copy them or use a CDN.
 
@@ -35,7 +35,7 @@ The API address can be overridden with `VITE_API_URL` (default empty, which mean
 
 1. Create the Super-Admin account: `pnpm dev:db:admin` in `apps/api` (see its README), with the dev database up and `.dev.vars` copied from `.dev.vars.example`.
 2. Start the API (`pnpm dev` in `apps/api`) and the dashboard (`pnpm dev` here).
-3. Open `http://localhost:5173/admin`. With no session you are sent to `/admin/sign-in`.
+3. Open `http://localhost:5174/admin`. With no session you are sent to `/admin/sign-in`.
 4. Sign in with the admin email and password. The first time, the app shows the authenticator setup (QR code and setup key); type the 6-digit code, save the ten recovery codes, then continue. Later sign-ins ask for the code (or a recovery code) after the password.
 5. After sign-in the **Launch gate** page is shown. "Go live" stays disabled until pricing exists. Open Pricing, save a first version, then use Go live on the Launch gate. Keys on the **AI and integrations** tab are saved write-only and cannot be shown again; the vendor test buttons make real calls (use fake keys when trying it locally). The **Game catalog** tab lists games (the seed has one, `perfect-pour`), lets you edit each game's name, description, configuration and on/off switch, and register new games (new games start off).
 

@@ -1,24 +1,27 @@
 // Interfaces for everything the API buys or calls outside (spec 10). Features depend on these, never on a vendor.
 
-/** A send that did not happen. `retryable` when Meta asked us to try again (429 or 5xx). */
-export class SendError extends Error {
-  readonly retryable: boolean;
+/**
+ * What a failed send means for the queue:
+ * - rate_limited: the provider asked us to try later; the queue retries with backoff.
+ * - quota: the account's daily or monthly quota is spent; leave the recipient for the hourly sweep.
+ * - not_accepted: nothing was sent (bad key or unverified domain); stop the run and keep the recipients waiting.
+ * - refused: this recipient or payload is invalid; it will not succeed, so it fails for good.
+ * - unknown: a timeout, a dropped connection or a server error; it may have been sent, so it is never sent again.
+ */
+export type SendErrorKind = 'rate_limited' | 'quota' | 'not_accepted' | 'refused' | 'unknown';
 
-  constructor(retryable: boolean) {
-    super('send failed');
-    this.retryable = retryable;
+export class SendError extends Error {
+  readonly kind: SendErrorKind;
+
+  constructor(kind: SendErrorKind, message = 'send failed') {
+    super(message);
+    this.kind = kind;
   }
 }
 
-export interface WhatsAppProvider {
-  /** Send the 4-digit code with the AUTHENTICATION template. */
-  sendOtp(phone: string, code: string): Promise<{ messageId: string }>;
-  /** Send an approved marketing template (campaign blasts). */
-  sendTemplate(phone: string, templateId: string, vars: Record<string, string>): Promise<{ messageId: string }>;
-}
-
-export interface TurnstileVerifier {
-  verify(token: string, ip: string): Promise<boolean>;
+export interface GoogleProvider {
+  /** Trade a sign-in code for the claims of Google's ID token. The caller checks the claims. Throws when refused. */
+  exchangeCode(code: string, redirectUri: string): Promise<Record<string, unknown>>;
 }
 
 export interface PaymentProvider {
@@ -37,13 +40,20 @@ export interface SarvamAIProvider {
   }): Promise<{ drafts: { style: (typeof COPY_STYLES)[number]; text: string }[] }>;
 }
 
+export interface EmailOptions {
+  /** Extra message headers, such as List-Unsubscribe. */
+  headers?: Record<string, string>;
+  /** Makes a retried request send nothing twice on the provider's side. */
+  idempotencyKey?: string;
+}
+
 export interface EmailProvider {
-  send(to: string, subject: string, text: string): Promise<void>;
+  /** Sends one email and returns the provider's id for it. Throws a SendError when it did not go. */
+  send(to: string, subject: string, text: string, options?: EmailOptions): Promise<string>;
 }
 
 export interface Providers {
-  whatsapp: WhatsAppProvider;
-  turnstile: TurnstileVerifier;
+  google: GoogleProvider;
   payments: PaymentProvider;
   sarvam: SarvamAIProvider;
   email: EmailProvider;

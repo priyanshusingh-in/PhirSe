@@ -1,9 +1,9 @@
 import type { Analytics, AnalyticsDays } from '@phirse/shared';
-import { and, count, eq, gt, gte, isNotNull, sum, type SQL } from 'drizzle-orm';
+import { and, count, eq, gt, gte, sum, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { agreedToCafe, outsideCafePauses } from './audience';
 import type { Conn } from './db/client';
-import { gameSessions, otpVerifications, players, tenantDailyScans, tenantPlayers, vouchers } from './db/schema';
+import { gameSessions, players, tenantDailyScans, tenantPlayers, vouchers } from './db/schema';
 import { indiaDay, startOfIndiaDay } from './time';
 
 /** Counts only: no number here can be traced to a person. The period includes today, in India time. */
@@ -16,7 +16,6 @@ export async function analytics(db: Conn, tenantId: string, days: AnalyticsDays,
     .select({ n: sum(tenantDailyScans.scans) })
     .from(tenantDailyScans)
     .where(and(eq(tenantDailyScans.tenantId, tenantId), gte(tenantDailyScans.day, indiaDay(since))));
-  const codes = and(eq(otpVerifications.tenantId, tenantId), gte(otpVerifications.createdAt, since));
   const won = and(eq(vouchers.tenantId, tenantId), gte(vouchers.createdAt, since));
 
   const audience = async (where: SQL | undefined) =>
@@ -34,8 +33,6 @@ export async function analytics(db: Conn, tenantId: string, days: AnalyticsDays,
     days,
     funnel: {
       scans: Number(scans?.n ?? 0),
-      otpSent: await total(otpVerifications, codes),
-      verified: await total(otpVerifications, and(codes, isNotNull(otpVerifications.verifiedAt))),
       played: await total(
         gameSessions,
         and(eq(gameSessions.tenantId, tenantId), eq(gameSessions.status, 'COMPLETED'), gte(gameSessions.startedAt, since)),

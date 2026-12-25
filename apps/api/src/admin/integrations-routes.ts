@@ -8,6 +8,7 @@ import { requireAdmin, type AdminSession } from './auth.ts';
 import { testRazorpay, testSarvam } from './integration-tests.ts';
 import { getSarvamSettings, listSecrets, putSecret, readSecret, updateSarvamSettings } from './integrations.ts';
 import { limitIntegrationTest } from './limits.ts';
+import { readJson } from '../http';
 
 type AdminContext = Context<{ Bindings: Env; Variables: { admin: AdminSession } }>;
 
@@ -17,13 +18,7 @@ type BodySchema<T> = {
 
 /** Parse the JSON body; a body that is not JSON parses as `undefined` and fails validation. */
 async function jsonBody<T>(c: AdminContext, schema: BodySchema<T>): Promise<T> {
-  let body: unknown;
-  try {
-    body = await c.req.json<unknown>();
-  } catch {
-    body = undefined;
-  }
-  const parsed = schema.safeParse(body);
+  const parsed = schema.safeParse(await readJson(c));
   if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'Request body is invalid');
   return parsed.data;
 }

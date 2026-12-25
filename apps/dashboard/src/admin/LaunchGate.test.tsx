@@ -30,7 +30,6 @@ const kpis = {
   gameSessionsCompleted: 4,
   vouchersIssued: 5,
   vouchersRedeemed: 6,
-  otpVerifiedLast30Days: 7,
 };
 
 const overviewClosedNoPricing = {
@@ -240,7 +239,6 @@ describe('LaunchGate ready states', () => {
       ['Games completed', '4'],
       ['Vouchers issued', '5'],
       ['Vouchers redeemed', '6'],
-      ['OTP codes verified in the last 30 days', '7'],
     ] as const) {
       expect(screen.getByText(label)).toBeTruthy();
       expect(screen.getByText(value)).toBeTruthy();

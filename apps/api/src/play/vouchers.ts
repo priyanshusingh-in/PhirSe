@@ -1,5 +1,6 @@
 import type { Voucher } from '@phirse/shared';
 import { and, eq, lte } from 'drizzle-orm';
+import { branding, type Tenant } from '../cafe';
 import type { Db } from '../db/client';
 import { tenants, vouchers } from '../db/schema';
 
@@ -21,13 +22,15 @@ export async function settle(db: Db, row: Row, now: Date): Promise<Row> {
   return row;
 }
 
-export function toVoucher(row: Row, cafeName: string): Voucher {
+export function toVoucher(row: Row, cafe: Tenant): Voucher {
   const base = {
     id: row.id,
     code: row.code,
     rewardTitle: row.rewardTitle,
-    cafeName,
+    cafeName: cafe.name,
     expiresAt: row.expiresAt.toISOString(),
+    staffPinSet: cafe.staffPinHash !== null,
+    cafeLanguage: branding(cafe).language,
   };
   switch (row.status) {
     case 'REDEEMED':

@@ -26,6 +26,13 @@ async function retry(): Promise<void> {
   show(await loadStatus());
 }
 
+// The worker caches nothing and only answers an offline page load with a notice (public/sw.js).
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js');
+  });
+}
+
 // The privacy page works while the platform is closed, so it does not wait for the status.
 if (location.pathname.split('/')[1] === 'privacy') {
   void import('./privacy').then(({ openPrivacy }) => {

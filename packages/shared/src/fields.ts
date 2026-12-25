@@ -20,10 +20,6 @@ export const slugSchema = z
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'must be lowercase letters and digits separated by single hyphens')
   .refine((slug) => !RESERVED_SLUGS.includes(slug), { error: 'this address is reserved' });
 
-/** Ten digits of an Indian mobile number, without +91. */
-export const phoneSchema = z.string().regex(/^[6-9]\d{9}$/);
-
-export const otpCodeSchema = z.string().regex(/^\d{4}$/);
 export const staffPinSchema = z.string().regex(/^\d{4}$/);
 
 /** A cafe's own colour. It is only ever used as a fill. */

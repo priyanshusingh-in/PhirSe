@@ -8,15 +8,21 @@ interface Schema<T> {
   safeParse(input: unknown): { success: true; data: T } | { success: false };
 }
 
+const JSON_TYPE = /^application\/json(;|$)/i;
+
+/** The JSON body, or undefined when the request is not `application/json` or does not parse. */
+export async function readJson(c: Context): Promise<unknown> {
+  if (!JSON_TYPE.test(c.req.header('content-type') ?? '')) return undefined;
+  try {
+    return await c.req.json<unknown>();
+  } catch {
+    return undefined;
+  }
+}
+
 /** The request body, checked against a shared schema. */
 export async function body<T>(c: Context, schema: Schema<T>): Promise<T> {
-  let raw: unknown;
-  try {
-    raw = await c.req.json<unknown>();
-  } catch {
-    raw = undefined;
-  }
-  const parsed = schema.safeParse(raw);
+  const parsed = schema.safeParse(await readJson(c));
   if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'Request body is invalid');
   return parsed.data;
 }

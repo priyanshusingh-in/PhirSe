@@ -35,29 +35,17 @@ export const adminPlatformConfigPatchSchema = z
   .refine((patch) => Object.keys(patch).length > 0);
 export type AdminPlatformConfigPatch = z.infer<typeof adminPlatformConfigPatchSchema>;
 
-/** Whole paise / whole units only; the top of a Postgres integer so a typo is a clean 400, not a database error. */
-const positiveIntSchema = z.int().min(1).max(2_000_000_000);
+/** Whole paise, 0 (a free plan) up to the top of a Postgres integer, so a typo is a clean 400, not a database error. */
+const planPaiseSchema = z.int().min(0).max(2_000_000_000);
 
 /** `POST /v1/admin/pricing` request. Pricing is versioned: this only ever inserts a new row. */
-export const pricingInputSchema = z.strictObject({
-  basePlanPaise: positiveIntSchema,
-  proPlanPaise: positiveIntSchema,
-  baseOtpQuota: positiveIntSchema,
-  proOtpQuota: positiveIntSchema,
-  otpOveragePaise: positiveIntSchema,
-  whatsappMarketingPaise: positiveIntSchema,
-});
+export const pricingInputSchema = z.strictObject({ planPaise: planPaiseSchema });
 export type PricingInput = z.infer<typeof pricingInputSchema>;
 
 /** One `platform_pricing` row as the API returns it. */
 export const pricingVersionSchema = z.object({
   id: z.uuid(),
-  basePlanPaise: z.int(),
-  proPlanPaise: z.int(),
-  baseOtpQuota: z.int(),
-  proOtpQuota: z.int(),
-  otpOveragePaise: z.int(),
-  whatsappMarketingPaise: z.int(),
+  planPaise: z.int(),
   configuredByAdminId: z.uuid(),
   activeFrom: z.string(),
 });
@@ -84,7 +72,6 @@ export const adminOverviewSchema = z.object({
     gameSessionsCompleted: kpiCountSchema,
     vouchersIssued: kpiCountSchema,
     vouchersRedeemed: kpiCountSchema,
-    otpVerifiedLast30Days: kpiCountSchema,
   }),
 });
 export type AdminOverview = z.infer<typeof adminOverviewSchema>;

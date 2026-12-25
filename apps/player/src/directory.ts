@@ -1,8 +1,9 @@
 // The home page: cafes to play at (spec 8.5). Its own chunk, so a game never downloads it.
+// Customers sign in with Google at the cafe they are at, so this page only shows and ends a session.
 import {
+  accountStatusSchema,
   directoryResponseSchema,
   okResponseSchema,
-  playerSessionSchema,
   textOnAccent,
   type CafeCard,
   type DirectoryResponse,
@@ -14,18 +15,14 @@ const TYPING_PAUSE_MS = 300;
 
 export function openDirectory(root: HTMLElement): void {
   let signedIn = false;
-  // After "Login": the customer picks a cafe first, because a code is always sent for one cafe.
-  let choosing = false;
   let page = 1;
   let latest = 0;
   let typing: number | undefined;
   let cafes: CafeCard[] = [];
   let hasMore = false;
 
-  const account = el('button', { type: 'button', className: 'button-link account', hidden: true });
+  const account = el('button', { type: 'button', className: 'button-link account', textContent: 'Log out', hidden: true });
   const header = el('header', { className: 'top-bar' }, el('span', { className: 'wordmark', textContent: 'PhirSe' }), account);
-  const heading = el('h1');
-  const note = el('p');
   const search = el('input', { id: 'search', type: 'search', maxLength: 60, autocomplete: 'off' });
   const city = el('select', { id: 'city' }, el('option', { value: '', textContent: 'All cities' }));
   const status = el('p', { className: 'loading', role: 'status' });
@@ -33,10 +30,7 @@ export function openDirectory(root: HTMLElement): void {
   const more = button('Show more cafes', () => void load(page + 1));
 
   function draw(): void {
-    account.textContent = signedIn ? 'Log out' : choosing ? 'Cancel' : 'Login';
-    account.hidden = false;
-    heading.textContent = choosing ? 'Choose your cafe' : 'Cafes to play at';
-    note.textContent = choosing ? 'We send your code on behalf of one cafe. Pick the one you are at.' : '';
+    account.hidden = !signedIn;
     list.replaceChildren(...cafes.map(card));
     more.hidden = !hasMore;
   }
@@ -48,7 +42,7 @@ export function openDirectory(root: HTMLElement): void {
     const address = [cafe.address, cafe.area, cafe.city].filter(Boolean).join(', ');
     // The link is built here from the address; an owner-supplied address is never used as a link.
     const map = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${cafe.name}, ${address}`)}`;
-    const link = el('a', { className: 'button-primary', href: `/${cafe.slug}`, textContent: choosing ? 'Sign in here' : 'Play here' });
+    const link = el('a', { className: 'button-primary', href: `/${cafe.slug}`, textContent: 'Play here' });
     return el(
       'article',
       { className: 'card' },
@@ -98,12 +92,7 @@ export function openDirectory(root: HTMLElement): void {
   };
   city.onchange = restart;
   account.onclick = () => {
-    if (!signedIn) {
-      choosing = !choosing;
-      draw();
-      return;
-    }
-    void call('/v1/play/auth/logout', okResponseSchema, {}).then(
+    void call('/v1/auth/logout', okResponseSchema, {}).then(
       () => {
         signedIn = false;
         draw();
@@ -118,8 +107,7 @@ export function openDirectory(root: HTMLElement): void {
     root,
     'directory',
     header,
-    heading,
-    note,
+    el('h1', { textContent: 'Cafes to play at' }),
     el('label', { htmlFor: 'search', textContent: 'Search by cafe name' }),
     search,
     el('label', { htmlFor: 'city', textContent: 'City' }),
@@ -130,10 +118,9 @@ export function openDirectory(root: HTMLElement): void {
     el('p', {}, el('a', { href: '/privacy', textContent: 'Privacy' })),
   );
   draw();
-  account.hidden = true;
-  void call('/v1/play/auth/session', playerSessionSchema).then(
+  void call('/v1/auth/session', accountStatusSchema).then(
     (session) => {
-      signedIn = session.signedIn;
+      signedIn = session.state !== 'SIGNED_OUT';
       draw();
     },
     () => {

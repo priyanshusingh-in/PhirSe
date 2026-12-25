@@ -21,18 +21,9 @@ const oneOf = (column: string, values: readonly string[]): SQL =>
 
 export const SECRET_NAMES = [
   'SARVAM_API_KEY',
-  'META_WABA_TOKEN',
-  'META_APP_SECRET',
   'RAZORPAY_KEY_ID',
   'RAZORPAY_KEY_SECRET',
   'RAZORPAY_WEBHOOK_SECRET',
-] as const;
-export const LEDGER_ENTRY_TYPES = [
-  'CREDIT_TOPUP',
-  'DEBIT_OTP_OVERAGE',
-  'DEBIT_CAMPAIGN_HOLD',
-  'REFUND_FAILED_DELIVERY',
-  'ADMIN_ADJUSTMENT',
 ] as const;
 
 export const admins = pgTable('admins', {
@@ -76,10 +67,6 @@ export const platformConfig = pgTable(
     supportEmail: text('support_email').notNull(),
     grievanceName: text('grievance_name').notNull().default(''),
     grievanceEmail: text('grievance_email').notNull().default(''),
-    otpDailyLimitGlobal: integer('otp_daily_limit_global').notNull().default(5000),
-    otpDailyLimitPerTenant: integer('otp_daily_limit_per_tenant').notNull().default(500),
-    /** Until this time the two daily limits above are ignored. */
-    otpOverrideUntil: timestamp('otp_override_until', { withTimezone: true }),
     sarvamModelId: text('sarvam_model_id').notNull().default('sarvam-105b'),
     sarvamDailyLimitPerTenant: integer('sarvam_daily_limit_per_tenant').notNull().default(20),
     sarvamEnabled: boolean('sarvam_enabled').notNull().default(false),
@@ -107,22 +94,13 @@ export const platformPricing = pgTable(
   'platform_pricing',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    basePlanPaise: integer('base_plan_paise').notNull(),
-    proPlanPaise: integer('pro_plan_paise').notNull(),
-    baseOtpQuota: integer('base_otp_quota').notNull(),
-    proOtpQuota: integer('pro_otp_quota').notNull(),
-    otpOveragePaise: integer('otp_overage_paise').notNull(),
-    whatsappMarketingPaise: integer('whatsapp_marketing_paise').notNull(),
+    /** The monthly plan price in paise. 0 is a free plan. */
+    planPaise: integer('plan_paise').notNull(),
     configuredByAdminId: uuid('configured_by_admin_id').notNull().references(() => admins.id),
     activeFrom: timestamp('active_from', { withTimezone: true }).notNull().defaultNow(),
     createdAt: createdAt(),
   },
-  (t) => [
-    check(
-      'platform_pricing_positive',
-      sql`${t.basePlanPaise} > 0 and ${t.proPlanPaise} > 0 and ${t.baseOtpQuota} > 0 and ${t.proOtpQuota} > 0 and ${t.otpOveragePaise} > 0 and ${t.whatsappMarketingPaise} > 0`,
-    ),
-  ],
+  (t) => [check('platform_pricing_plan_paise', sql`${t.planPaise} >= 0`)],
 );
 
 export const games = pgTable('games', {
@@ -150,10 +128,11 @@ export const tenants = pgTable(
     ownerEmail: text('owner_email').notNull().unique(),
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
     passwordHash: text('password_hash').notNull(),
-    planTier: text('plan_tier').notNull().default('BASE'),
     planPaidUntil: date('plan_paid_until'),
+    /** The paid-until date the lapse reminders were sent for, so each goes out once per paid period. */
+    planReminderSoonFor: date('plan_reminder_soon_for'),
+    planReminderGraceFor: date('plan_reminder_grace_for'),
     brandingJson: jsonb('branding_json').notNull().default(sql`'{}'::jsonb`),
-    walletBalancePaise: integer('wallet_balance_paise').notNull().default(0),
     staffPinHash: text('staff_pin_hash'),
     status: text('status').notNull().default('ACTIVE'),
     cityId: uuid('city_id').references(() => cities.id),
@@ -164,9 +143,7 @@ export const tenants = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
-    check('tenants_plan_tier', oneOf(t.planTier.name, ['BASE', 'PRO'])),
     check('tenants_status', oneOf(t.status.name, ['ACTIVE', 'SUSPENDED'])),
-    check('tenants_wallet_not_negative', sql`${t.walletBalancePaise} >= 0`),
   ],
 );
 
@@ -209,9 +186,11 @@ export const tenantGames = pgTable(
 
 export const players = pgTable('players', {
   id: uuid('id').primaryKey().defaultRandom(),
-  phoneHmac: text('phone_hmac').notNull().unique(),
-  phoneEncryptedAes256: text('phone_encrypted_aes256'),
+  /** HMAC-SHA256 of Google's `sub` under `PLAYER_HMAC_PEPPER`. Google's `sub` never leaves the database in clear. */
+  googleSubHmac: text('google_sub_hmac').notNull().unique(),
+  emailEncryptedAes256: text('email_encrypted_aes256'),
   encryptionKeyVersion: integer('encryption_key_version'),
+  deleteRequestedAt: timestamp('delete_requested_at', { withTimezone: true }),
   globalOptOut: boolean('global_opt_out').notNull().default(false),
   lastBlastedAt: timestamp('last_blasted_at', { withTimezone: true }),
   lastNetworkBlastAt: timestamp('last_network_blast_at', { withTimezone: true }),
@@ -228,26 +207,6 @@ export const playerSessions = pgTable('player_sessions', {
   createdAt: createdAt(),
 }, (t) => [index('player_sessions_player').on(t.playerId)]);
 
-export const otpVerifications = pgTable(
-  'otp_verifications',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    phoneHmac: text('phone_hmac').notNull(),
-    tenantId: uuid('tenant_id').references(() => tenants.id),
-    otpHash: text('otp_hash').notNull(),
-    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-    attempts: integer('attempts').notNull().default(0),
-    verifiedAt: timestamp('verified_at', { withTimezone: true }),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    check('otp_verifications_attempts', sql`${t.attempts} >= 0`),
-    index('otp_verifications_phone_created').on(t.phoneHmac, t.createdAt),
-    index('otp_verifications_created').on(t.createdAt),
-    index('otp_verifications_tenant_created').on(t.tenantId, t.createdAt),
-  ],
-);
-
 export const tenantDailyScans = pgTable(
   'tenant_daily_scans',
   {
@@ -256,20 +215,6 @@ export const tenantDailyScans = pgTable(
     scans: integer('scans').notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.day] })],
-);
-
-export const otpUsageMonthly = pgTable(
-  'otp_usage_monthly',
-  {
-    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
-    yearMonth: text('year_month').notNull(),
-    otpsSent: integer('otps_sent').notNull().default(0),
-    overageChargedPaise: integer('overage_charged_paise').notNull().default(0),
-  },
-  (t) => [
-    primaryKey({ columns: [t.tenantId, t.yearMonth] }),
-    check('otp_usage_monthly_year_month', sql`${t.yearMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
-  ],
 );
 
 export const tenantPlayers = pgTable(
@@ -339,6 +284,17 @@ export const vouchers = pgTable(
   ],
 );
 
+/** One row per wrong-PIN lockout at a cafe. Counting them per day caps guessing across all of the cafe's players. */
+export const pinLockouts = pgTable(
+  'pin_lockouts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    lockedAt: timestamp('locked_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('pin_lockouts_tenant_locked').on(t.tenantId, t.lockedAt)],
+);
+
 export const campaigns = pgTable(
   'campaigns',
   {
@@ -349,8 +305,6 @@ export const campaigns = pgTable(
     templateId: text('template_id').notNull(),
     templateVarsJson: jsonb('template_vars_json').notNull().default(sql`'{}'::jsonb`),
     recipientCount: integer('recipient_count').notNull(),
-    unitPricePaise: integer('unit_price_paise').notNull(),
-    totalCostPaise: integer('total_cost_paise').notNull(),
     status: text('status').notNull().default('PENDING_APPROVAL'),
     idempotencyKey: text('idempotency_key').notNull().unique(),
     createdAt: createdAt(),
@@ -361,7 +315,7 @@ export const campaigns = pgTable(
       'campaigns_status',
       oneOf(t.status.name, ['PENDING_APPROVAL', 'QUEUED', 'SENDING', 'COMPLETED', 'REJECTED']),
     ),
-    check('campaigns_amounts', sql`${t.recipientCount} >= 0 and ${t.unitPricePaise} >= 0 and ${t.totalCostPaise} >= 0`),
+    check('campaigns_amounts', sql`${t.recipientCount} >= 0`),
     index('campaigns_tenant_created').on(t.tenantId, t.createdAt),
   ],
 );
@@ -372,39 +326,44 @@ export const campaignRecipients = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     campaignId: uuid('campaign_id').notNull().references(() => campaigns.id),
     playerId: uuid('player_id').notNull().references(() => players.id),
-    metaMessageId: text('meta_message_id'),
     status: text('status').notNull().default('QUEUED'),
     errorCode: text('error_code'),
-    /** Set just before the call to Meta. A claimed row is never sent a second time. */
+    /** Set just before the send. A claimed row is never sent a second time. */
     claimedAt: timestamp('claimed_at', { withTimezone: true }),
+    /** The provider's id for the sent message: a delivery webhook finds the row by it. */
+    providerMessageId: text('provider_message_id'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     unique('campaign_recipients_campaign_player').on(t.campaignId, t.playerId),
-    index('campaign_recipients_message').on(t.metaMessageId),
+    index('campaign_recipients_provider_message').on(t.providerMessageId),
     check(
       'campaign_recipients_status',
-      oneOf(t.status.name, ['QUEUED', 'SENT', 'DELIVERED', 'FAILED', 'SKIPPED_COOLDOWN']),
+      oneOf(t.status.name, ['QUEUED', 'SENT', 'FAILED', 'SKIPPED_COOLDOWN']),
     ),
   ],
 );
 
-export const walletLedger = pgTable(
-  'wallet_ledger',
+/** Super-Admin coupon codes. Stored upper case; a use is counted through `coupon_redemptions`. */
+export const coupons = pgTable(
+  'coupons',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
-    entryType: text('entry_type').notNull(),
-    amountPaise: integer('amount_paise').notNull(),
-    balanceAfterPaise: integer('balance_after_paise').notNull(),
-    referenceId: text('reference_id'),
-    idempotencyKey: text('idempotency_key').notNull().unique(),
+    code: text('code').notNull().unique(),
+    percentOff: integer('percent_off').notNull(),
+    startsOn: date('starts_on'),
+    expiresOn: date('expires_on').notNull(),
+    maxUses: integer('max_uses').notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    createdByAdminId: uuid('created_by_admin_id').notNull().references(() => admins.id),
     createdAt: createdAt(),
   },
   (t) => [
-    check('wallet_ledger_entry_type', oneOf(t.entryType.name, LEDGER_ENTRY_TYPES)),
-    check('wallet_ledger_balance_not_negative', sql`${t.balanceAfterPaise} >= 0`),
-    index('wallet_ledger_tenant_created').on(t.tenantId, t.createdAt),
+    check('coupons_code_upper', sql`${t.code} = upper(${t.code})`),
+    check('coupons_code_length', sql`length(${t.code}) between 3 and 40`),
+    check('coupons_percent_off', sql`${t.percentOff} between 1 and 100`),
+    check('coupons_dates', sql`${t.startsOn} is null or ${t.startsOn} <= ${t.expiresOn}`),
+    check('coupons_max_uses', sql`${t.maxUses} >= 1`),
   ],
 );
 
@@ -414,8 +373,8 @@ export const paymentOrders = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
-    kind: text('kind').notNull(),
-    planTier: text('plan_tier'),
+    couponId: uuid('coupon_id').references(() => coupons.id),
+    discountPaise: integer('discount_paise').notNull().default(0),
     amountPaise: integer('amount_paise').notNull(),
     providerOrderId: text('provider_order_id').unique(),
     status: text('status').notNull().default('CREATED'),
@@ -423,21 +382,23 @@ export const paymentOrders = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
-    check('payment_orders_kind', oneOf(t.kind.name, ['TOPUP', 'SUBSCRIPTION'])),
-    check('payment_orders_plan_tier', sql`(${t.kind} = 'SUBSCRIPTION') = (${t.planTier} is not null)`),
     check('payment_orders_status', sql`(${t.status} = 'CREATED' and ${t.paidAt} is null) or (${t.status} = 'PAID' and ${t.paidAt} is not null)`),
-    check('payment_orders_amount', sql`${t.amountPaise} > 0`),
+    check('payment_orders_amount', sql`${t.amountPaise} >= 0`),
   ],
 );
 
-/** Quality, limit and template notices from Meta, for the compliance tab. */
-export const metaAlerts = pgTable('meta_alerts', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  field: text('field').notNull(),
-  event: text('event').notNull(),
-  detail: text('detail').notNull().default(''),
-  createdAt: createdAt(),
-}, (t) => [index('meta_alerts_created').on(t.createdAt)]);
+/** One use of a coupon by a cafe. A cafe may use a coupon once; the coupon's total limit is checked under a row lock. */
+export const couponRedemptions = pgTable(
+  'coupon_redemptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    couponId: uuid('coupon_id').notNull().references(() => coupons.id),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id),
+    paymentOrderId: uuid('payment_order_id').notNull().unique().references(() => paymentOrders.id),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('coupon_redemptions_coupon_tenant').on(t.couponId, t.tenantId)],
+);
 
 export const consentAuditLogs = pgTable(
   'consent_audit_logs',

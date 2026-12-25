@@ -14,14 +14,30 @@ import {
 } from '@phirse/shared';
 import { blip, buzz, setMuted } from '../sound';
 
+const EN = {
+  aria: 'Hold to pour, let go at the line',
+  cup: (cup: string, total: string) => `Cup ${cup} of ${total}: hold to pour, let go at the line.`,
+  points: (score: string) => `${score} points`,
+};
+
+const COPY: Record<'en' | 'hi', typeof EN> = {
+  en: EN,
+  hi: {
+    aria: 'दबाकर रखें, लाइन पर छोड़ें',
+    cup: (cup, total) => `कप ${cup} / ${total}: दबाकर रखें, लाइन पर छोड़ें।`,
+    points: (score) => `${score} अंक`,
+  },
+};
+
 /** Hold to pour, let go at the line. The level is the shared formula of the hold time, so the server agrees. */
 function mount(host: HTMLElement, options: GameOptions): GameHandle {
   const cups = cupsFor(options.seed, perfectPourConfigSchema.parse(options.config));
+  const copy = COPY[options.language];
   const canvas = document.createElement('canvas');
   canvas.className = 'game-canvas';
   canvas.tabIndex = 0;
   canvas.setAttribute('role', 'button');
-  canvas.setAttribute('aria-label', 'Hold to pour, let go at the line');
+  canvas.setAttribute('aria-label', copy.aria);
   const hint = document.createElement('p');
   hint.className = 'hint';
   hint.setAttribute('role', 'status');
@@ -44,7 +60,7 @@ function mount(host: HTMLElement, options: GameOptions): GameHandle {
     hint.textContent = text;
   };
   const prompt = () => {
-    say(`Cup ${String(pours.length + 1)} of ${String(CUP_COUNT)}: hold to pour, let go at the line.`);
+    say(copy.cup(String(pours.length + 1), String(CUP_COUNT)));
   };
 
   function press(): void {
@@ -64,7 +80,7 @@ function mount(host: HTMLElement, options: GameOptions): GameHandle {
     releasedAt = now;
     const cup = cups[pours.length - 1];
     const score = cup ? cupScore(cup, holdMs) : 0;
-    say(`${String(score)} points`);
+    say(copy.points(String(score)));
     blip(score >= 80 ? 660 : 330, 0.25);
     buzz(score >= 80 ? 60 : 20);
   }

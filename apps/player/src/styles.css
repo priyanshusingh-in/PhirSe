@@ -22,6 +22,7 @@
   --brand-hover: #0f4a3b;
   --border: #e4e2dc;
   --control: #8a877e;
+  --danger: #b3261e;
 }
 
 * {
@@ -141,6 +142,32 @@ a {
   transform: none;
 }
 
+/* Destructive actions only (DESIGN.md: danger). Listed after the primary rules so it wins. */
+.button-danger,
+.button-danger:hover {
+  background: var(--danger);
+}
+
+/* A second action on a screen: a white key with a control-coloured boundary (DESIGN.md: secondary). */
+.button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 650 16px/1.2 "Plus Jakarta Sans", sans-serif;
+  cursor: pointer;
+}
+
+.button-secondary:disabled {
+  color: var(--ink-muted);
+  cursor: not-allowed;
+}
+
 :focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
@@ -235,9 +262,18 @@ input.code-input {
   text-align: center;
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
 .button-link {
-  display: inline-block;
-  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  min-width: 48px;
+  min-height: 48px;
   padding: 0;
   margin-right: 16px;
   border: 0;
@@ -369,6 +405,66 @@ input.code-input {
   color: var(--ink-muted);
 }
 
+/* The voucher: a stub with the code and a redeem half, joined by a dashed tear line with a notch at each end (DESIGN.md). */
+.voucher-top,
+.voucher-bottom {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  background: var(--surface);
+}
+
+.voucher-top {
+  border-radius: 10px 10px 0 0;
+}
+
+.voucher-bottom {
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0 0 10px 10px;
+}
+
+.tear {
+  position: relative;
+  overflow: visible; /* browsers clip an hr by default, which would cut the notches */
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 2px dashed var(--control);
+}
+
+/* Each notch is the inner half of a circle centred on the panel edge: canvas fill with a control outline. */
+.tear::before,
+.tear::after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--control);
+  border-radius: 50%;
+  background: var(--canvas);
+}
+
+.tear::before {
+  left: -11px;
+  clip-path: inset(0 0 0 50%);
+}
+
+.tear::after {
+  right: -11px;
+  clip-path: inset(0 50% 0 0);
+}
+
+/* Hindi: 1.7 line height, and headings take their size, not a faked bold (DESIGN.md). */
+:lang(hi) {
+  line-height: 1.7;
+}
+
+:lang(hi) :is(h1, h2, h3) {
+  font-weight: 400;
+}
+
 .watermark {
   overflow: hidden;
   white-space: nowrap;
@@ -376,21 +472,37 @@ input.code-input {
   opacity: 0.45;
 }
 
+/* Static: DESIGN.md allows only the game and the steaming-chai backdrop as ambient motion. */
 .watermark span {
   display: inline-block;
-  animation: drift 24s linear infinite;
-}
-
-@keyframes drift {
-  to {
-    transform: translateX(-50%);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .watermark span,
   .backdrop span {
     animation: none;
     opacity: 0.3;
   }
+}
+
+/* Continue with Google: the button colours, 40 px height and spacing from Google's sign-in branding (light theme). */
+.google-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid #747775;
+  border-radius: 4px;
+  background: #fff;
+  color: #1f1f1f;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-decoration: none;
+}
+.google-button img {
+  width: 18px;
+  height: 18px;
 }

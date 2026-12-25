@@ -2,24 +2,67 @@
 import { redeemLink, voucherSchema, type Voucher } from '@phirse/shared';
 import { renderSVG } from 'uqr';
 import { button, el, messageOf, show } from './dom';
+import { chosenLanguage } from './language';
 import { call } from './request';
 
-const DASHBOARD_ORIGIN = import.meta.env.VITE_DASHBOARD_ORIGIN ?? 'https://app.phirse.in';
+const DASHBOARD_ORIGIN = import.meta.env.VITE_DASHBOARD_ORIGIN ?? 'http://localhost:5174';
 const LIVE_SECONDS = 300;
 const POLL_MS = 3000;
 let timer: number | undefined;
 
+const EN = {
+  redeemed: 'Redeemed. Enjoy!',
+  expired: 'This voucher has expired.',
+  done: 'Done',
+  back: 'Back',
+  qrLabel: 'Voucher QR code',
+  pinLabel: 'Staff PIN',
+  staffEnters: 'Staff will enter your code.',
+  redeem: 'Redeem',
+  share: 'Share your win',
+  shareFailed: 'Could not share. Try again.',
+  live: (time: string) => `Live ${time}`,
+  timerEnded: 'Timer ended. The voucher is still valid today.',
+  showAt: (cafe: string) => `Show this at the ${cafe} counter today.`,
+};
+
+const COPY: Record<'en' | 'hi', typeof EN> = {
+  en: EN,
+  hi: {
+    redeemed: 'रिडीम हो गया। मज़े करें!',
+    expired: 'यह वाउचर खत्म हो चुका है।',
+    done: 'हो गया',
+    back: 'वापस',
+    qrLabel: 'वाउचर का QR कोड',
+    pinLabel: 'स्टाफ़ PIN',
+    staffEnters: 'स्टाफ़ आपका कोड डालेगा।',
+    redeem: 'रिडीम करें',
+    share: 'अपनी जीत साझा करें',
+    shareFailed: 'शेयर नहीं हो पाया। फिर से कोशिश करें।',
+    live: (time) => `लाइव ${time}`,
+    timerEnded: 'टाइमर खत्म हुआ। वाउचर आज भी मान्य है।',
+    showAt: (cafe) => `आज ${cafe} के काउंटर पर यह दिखाएँ।`,
+  },
+};
+
 /** The reward, its QR and code, a countdown that shows the screen is live, and the staff PIN. */
 export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => Node, back: () => void): void {
   window.clearInterval(timer);
+  const language = chosenLanguage(voucher.cafeLanguage);
+  const copy = COPY[language];
+  // `show` resets the language to English, so this screen sets the player's language after drawing.
+  const screen = (name: string, head: Node, ...children: (Node | string)[]): void => {
+    show(root, name, head, ...children);
+    document.documentElement.lang = language;
+  };
   const title = el('h1', { textContent: voucher.rewardTitle });
   if (voucher.status !== 'ACTIVE' && voucher.status !== 'PIN_LOCKED') {
-    const text = voucher.status === 'REDEEMED' ? 'Redeemed. Enjoy!' : 'This voucher has expired.';
-    show(root, voucher.status.toLowerCase(), header(), title, el('p', { role: 'status', textContent: text }), button('Done', back));
+    const text = voucher.status === 'REDEEMED' ? copy.redeemed : copy.expired;
+    screen(voucher.status.toLowerCase(), header(), title, el('p', { role: 'status', textContent: text }), button(copy.done, back));
     return;
   }
 
-  const qr = el('div', { className: 'qr', role: 'img', ariaLabel: 'Voucher QR code' });
+  const qr = el('div', { className: 'qr', role: 'img', ariaLabel: copy.qrLabel });
   // The SVG is built by the library from our own origin and the server's code.
   qr.innerHTML = renderSVG(redeemLink(DASHBOARD_ORIGIN, voucher.code), { border: 4 });
   const clock = el('p', { className: 'countdown' });
@@ -33,9 +76,9 @@ export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => N
         void redeem();
       },
     },
-    el('label', { htmlFor: 'pin', textContent: 'Staff PIN' }),
+    el('label', { htmlFor: 'pin', textContent: copy.pinLabel }),
     pin,
-    el('button', { type: 'submit', className: 'button-primary', textContent: 'Redeem' }),
+    el('button', { type: 'submit', className: 'button-primary', textContent: copy.redeem }),
   );
 
   async function redeem(): Promise<void> {
@@ -49,14 +92,26 @@ export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => N
     }
   }
 
+  /** The story card holds the cafe name and the words only: no code, no reward, no QR, no PIN. */
+  const share = button(copy.share, () => void shareCard(), 'button-secondary');
+  async function shareCard(): Promise<void> {
+    error.textContent = '';
+    share.disabled = true;
+    try {
+      const { shareWin } = await import('./share-card');
+      await shareWin(voucher.cafeName, language);
+    } catch {
+      error.textContent = copy.shareFailed;
+    }
+    share.disabled = false;
+  }
+
   const openedAt = Date.now();
   let polledAt = openedAt;
   const tick = () => {
     const left = LIVE_SECONDS - Math.floor((Date.now() - openedAt) / 1000);
     clock.textContent =
-      left > 0
-        ? `Live ${String(Math.floor(left / 60))}:${String(left % 60).padStart(2, '0')}`
-        : 'Timer ended. The voucher is still valid today.';
+      left > 0 ? copy.live(`${String(Math.floor(left / 60))}:${String(left % 60).padStart(2, '0')}`) : copy.timerEnded;
     if (Date.now() - polledAt < POLL_MS || document.hidden) return;
     polledAt = Date.now();
     void call(`/v1/play/vouchers/${voucher.id}/status`, voucherSchema).then(
@@ -70,19 +125,23 @@ export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => N
   // Drifting cafe name: a still picture of this screen looks different from the live one.
   const watermark = el('p', { className: 'watermark', ariaHidden: 'true' }, el('span', { textContent: `${voucher.cafeName} · `.repeat(8) }));
 
-  show(
-    root,
+  // The stub (code) and the redeem half are white panels; the tear line between them carries the notches.
+  screen(
     'voucher',
     header(),
-    title,
-    el('p', { textContent: `Show this at the ${voucher.cafeName} counter today.` }),
-    qr,
-    el('p', { className: 'voucher-code', textContent: voucher.code }),
-    clock,
-    watermark,
-    form,
-    error,
-    button('Back', back, 'button-link'),
+    el(
+      'section',
+      { className: 'voucher-top' },
+      title,
+      el('p', { textContent: copy.showAt(voucher.cafeName) }),
+      qr,
+      el('p', { className: 'voucher-code', textContent: voucher.code }),
+      clock,
+      watermark,
+    ),
+    el('hr', { className: 'tear' }),
+    el('section', { className: 'voucher-bottom' }, ...(voucher.staffPinSet ? [form, error] : [el('p', { textContent: copy.staffEnters })]), share),
+    button(copy.back, back, 'button-link'),
   );
   tick();
   timer = window.setInterval(() => {

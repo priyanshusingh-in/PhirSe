@@ -10,6 +10,7 @@ import type { AppDeps } from '../env';
 import { AppError } from '../errors';
 import { body, limit } from '../http';
 import { requireOwner, type OwnerVars } from '../owner/session';
+import { assertEmailReady } from '../providers';
 import { copyProvider, improveCopy } from './copy';
 import { enqueue } from './queue';
 import { createCampaign, estimate, ownCampaigns } from './store';
@@ -38,8 +39,9 @@ export function campaignRoutes(deps: AppDeps) {
     const input = await body(c, createCampaignRequestSchema);
     const tenantId = c.get('tenant').id;
     await limit(deps, c.env, `campaign:${tenantId}`, [CREATE_LIMIT]);
+    assertEmailReady(c.env);
     const made = await deps.openDb(c.env)((db) => createCampaign(db, tenantId, input));
-    // The money is held from here. If queueing fails, the hourly sweep queues these again.
+    // If queueing fails, the hourly sweep queues these again.
     try {
       await enqueue(c.env.CAMPAIGN_QUEUE, made.toSend);
     } catch {

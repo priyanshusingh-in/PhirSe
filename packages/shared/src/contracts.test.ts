@@ -173,14 +173,7 @@ describe('admin platform contracts', () => {
     updatedByAdminId: null,
   };
 
-  const pricingInput = {
-    basePlanPaise: 99900,
-    proPlanPaise: 199900,
-    baseOtpQuota: 500,
-    proOtpQuota: 2000,
-    otpOveragePaise: 150,
-    whatsappMarketingPaise: 80,
-  };
+  const pricingInput = { planPaise: 99900 };
 
   const pricingVersion = {
     ...pricingInput,
@@ -199,7 +192,6 @@ describe('admin platform contracts', () => {
       gameSessionsCompleted: 0,
       vouchersIssued: 0,
       vouchersRedeemed: 0,
-      otpVerifiedLast30Days: 0,
     },
   };
 
@@ -246,14 +238,13 @@ describe('admin platform contracts', () => {
     expect(adminPlatformConfigPatchSchema.safeParse({ isPlatformLive: 'yes' }).success).toBe(false);
   });
 
-  it('accepts the pricing input and rejects zero, negative, fractional, oversized, string and missing values', () => {
+  it('accepts the pricing input, free (0) included, and rejects negative, fractional, oversized, string and missing values', () => {
     expect(pricingInputSchema.safeParse(pricingInput).success).toBe(true);
-    for (const key of Object.keys(pricingInput) as (keyof typeof pricingInput)[]) {
-      for (const bad of [0, -1, 1.5, 2_000_000_001, '100']) {
-        expect(pricingInputSchema.safeParse({ ...pricingInput, [key]: bad }).success, `${key}=${String(bad)}`).toBe(false);
-      }
-      expect(pricingInputSchema.safeParse({ ...pricingInput, [key]: undefined }).success, `missing ${key}`).toBe(false);
+    expect(pricingInputSchema.safeParse({ planPaise: 0 }).success).toBe(true);
+    for (const bad of [-1, 1.5, 2_000_000_001, '100']) {
+      expect(pricingInputSchema.safeParse({ planPaise: bad }).success, String(bad)).toBe(false);
     }
+    expect(pricingInputSchema.safeParse({}).success).toBe(false);
     expect(pricingInputSchema.safeParse({ ...pricingInput, extra: 1 }).success).toBe(false);
   });
 
@@ -286,18 +277,16 @@ function pricingInputlessText() {
 
 describe('admin integrations contract', () => {
   const configured = { keyName: 'SARVAM_API_KEY', configured: true, maskedHint: '••••abcd', updatedAt: '2026-12-14T00:00:00.000Z' };
-  const unconfigured = { keyName: 'META_WABA_TOKEN', configured: false, maskedHint: null, updatedAt: null };
+  const unconfigured = { keyName: 'RAZORPAY_KEY_ID', configured: false, maskedHint: null, updatedAt: null };
 
   it('maps SECRET_NOT_CONFIGURED to 409', () => {
     expect(ERROR_CODES).toContain('SECRET_NOT_CONFIGURED');
     expect(ERROR_STATUS.SECRET_NOT_CONFIGURED).toBe(409);
   });
 
-  it('lists the six secret names in order', () => {
+  it('lists the four secret names in order', () => {
     expect(SECRET_NAMES).toEqual([
       'SARVAM_API_KEY',
-      'META_WABA_TOKEN',
-      'META_APP_SECRET',
       'RAZORPAY_KEY_ID',
       'RAZORPAY_KEY_SECRET',
       'RAZORPAY_WEBHOOK_SECRET',

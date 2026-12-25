@@ -5,15 +5,15 @@ import {
   type EstimateRequest,
   type EstimateResponse,
   type Language,
+  SUSPENDED_TEXT,
 } from '@phirse/shared';
-import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { audienceIds } from '../audience';
 import { canServe, type Tenant } from '../cafe';
 import type { Conn, Db } from '../db/client';
 import { campaignRecipients, campaigns } from '../db/schema';
 import { AppError } from '../errors';
-import { currentPricing } from '../pricing';
-import { applyEntry, lockTenant } from '../wallet';
+import { lockTenant } from '../tenant-lock';
 
 export type CampaignRow = typeof campaigns.$inferSelect;
 
@@ -23,31 +23,71 @@ export interface TemplateVars {
   message: string;
 }
 
-/** Network offers are a Pro plan feature and reach people by their network consent, not by this cafe's games. */
-function checkTarget(tenant: Tenant, { scope, segment }: EstimateRequest): void {
-  if (!canServe(tenant, new Date())) {
-    throw new AppError('PLAN_LAPSED', 'Offers need a confirmed email and a paid plan');
-  }
-  if (scope !== 'NETWORK_ALL') return;
-  if (tenant.planTier !== 'PRO') throw new AppError('PRO_PLAN_REQUIRED', 'Network offers need the Pro plan');
-  if (segment !== 'ALL') throw new AppError('VALIDATION_ERROR', 'Network offers go to everyone who agreed');
+/** Offers from the whole platform in any rolling 24 hours. Owner mail is not counted and keeps the other 20. */
+export const DAILY_SEND_CAP = 80;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The platform-wide lock on the cap. Always taken after the cafe's row lock, so the two never wait on each other. */
+const DAILY_CAP_LOCK = 4_120_801;
+
+export const dayAgo = (now: Date) => new Date(now.getTime() - DAY_MS);
+
+export async function lockDailyCap(tx: Conn): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(${DAILY_CAP_LOCK})`);
 }
 
-export async function estimate(db: Conn, tenant: Tenant, target: EstimateRequest): Promise<EstimateResponse> {
-  checkTarget(tenant, target);
-  const unitPricePaise = (await currentPricing(db)).whatsappMarketingPaise;
-  const recipientCount = (await audienceIds(db, tenant.id, target.scope, target.segment, new Date())).length;
-  return {
-    recipientCount,
-    unitPricePaise,
-    totalCostPaise: recipientCount * unitPricePaise,
-    walletBalancePaise: tenant.walletBalancePaise,
-  };
+/** Recipients whose send was started since `since`. A failed or unknown send still counts; a released claim does not. */
+export async function claimsSince(db: Conn, since: Date): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(campaignRecipients).where(gte(campaignRecipients.claimedAt, since));
+  return row?.n ?? 0;
 }
 
 /**
- * Snapshot the audience and hold the cost, in one transaction. Returns the ids to put on the queue: none while a
- * network offer waits for approval.
+ * Offer recipients waiting for a send: queued, not started, in a QUEUED or SENDING campaign. Campaigns waiting for
+ * approval do not count. With `updatedBefore`, only the rows last touched before that time (the sweep's "stuck" ones).
+ */
+export async function waitingForSend(db: Conn, updatedBefore?: Date): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(campaignRecipients)
+    .innerJoin(campaigns, eq(campaigns.id, campaignRecipients.campaignId))
+    .where(
+      and(
+        eq(campaignRecipients.status, 'QUEUED'),
+        isNull(campaignRecipients.claimedAt),
+        inArray(campaigns.status, ['QUEUED', 'SENDING']),
+        updatedBefore ? lt(campaignRecipients.updatedAt, updatedBefore) : undefined,
+      ),
+    );
+  return row?.n ?? 0;
+}
+
+/** Network offers are a cafe's paid-plan feature: they reach people by their network consent, not by this cafe's games. */
+function checkTarget(tenant: Tenant, { scope, segment }: EstimateRequest): void {
+  if (tenant.status !== 'ACTIVE') throw new AppError('FORBIDDEN', SUSPENDED_TEXT);
+  if (!canServe(tenant, new Date())) {
+    throw new AppError('PLAN_LAPSED', 'Offers need a confirmed email and a paid plan');
+  }
+  if (scope === 'NETWORK_ALL' && segment !== 'ALL') {
+    throw new AppError('VALIDATION_ERROR', 'Network offers go to everyone who agreed');
+  }
+}
+
+/**
+ * The owner's quote: how many go out now (the cap less what the last 24 hours and the waiting offers already use)
+ * and how many follow over the next days. Network offers start only after admin approval.
+ */
+export async function estimate(db: Conn, tenant: Tenant, target: EstimateRequest): Promise<EstimateResponse> {
+  checkTarget(tenant, target);
+  const now = new Date();
+  const recipientCount = (await audienceIds(db, tenant.id, target.scope, target.segment, now)).length;
+  const used = (await claimsSince(db, dayAgo(now))) + (await waitingForSend(db));
+  const sendNowCount = Math.min(recipientCount, Math.max(0, DAILY_SEND_CAP - used));
+  return { recipientCount, sendNowCount, waitingCount: recipientCount - sendNowCount };
+}
+
+/**
+ * Snapshot the audience, in one transaction. Returns the ids to put on the queue: none while a network offer waits
+ * for approval.
  */
 export async function createCampaign(
   db: Db,
@@ -61,13 +101,8 @@ export async function createCampaign(
     if (existing) return { id: existing.id, toSend: [] };
     checkTarget(tenant, input);
 
-    const unitPricePaise = (await currentPricing(tx)).whatsappMarketingPaise;
     const ids = await audienceIds(tx, tenantId, input.scope, input.segment, new Date());
     if (ids.length === 0) throw new AppError('NO_AUDIENCE', 'Nobody can get this offer right now');
-    const totalCostPaise = ids.length * unitPricePaise;
-    if (totalCostPaise > input.maxCostPaise) {
-      throw new AppError('CONFLICT', 'The audience or price changed. Check the new cost.');
-    }
 
     const status = input.scope === 'NETWORK_ALL' ? 'PENDING_APPROVAL' : 'QUEUED';
     const vars: TemplateVars = { language: input.language, cafeName: tenant.name, message: input.message };
@@ -80,22 +115,11 @@ export async function createCampaign(
         templateId: templateFor(input.language).id,
         templateVarsJson: vars,
         recipientCount: ids.length,
-        unitPricePaise,
-        totalCostPaise,
         status,
         idempotencyKey: key,
       })
       .returning({ id: campaigns.id });
     if (!campaign) throw new Error('campaign not created');
-
-    const held = await applyEntry(tx, {
-      tenantId,
-      type: 'DEBIT_CAMPAIGN_HOLD',
-      amountPaise: -totalCostPaise,
-      referenceId: campaign.id,
-      idempotencyKey: `campaign:${campaign.id}`,
-    });
-    if (!held) throw new AppError('INSUFFICIENT_BALANCE', 'Add money to your wallet first');
 
     const recipients: string[] = [];
     for (let at = 0; at < ids.length; at += 100) {
@@ -106,17 +130,6 @@ export async function createCampaign(
       recipients.push(...rows.map((row) => row.id));
     }
     return { id: campaign.id, toSend: status === 'QUEUED' ? recipients : [] };
-  });
-}
-
-/** Give back the price of one message that will not arrive. The key makes it happen once. */
-export async function refundRecipient(tx: Conn, campaign: CampaignRow, recipientId: string): Promise<void> {
-  await applyEntry(tx, {
-    tenantId: campaign.tenantId,
-    type: 'REFUND_FAILED_DELIVERY',
-    amountPaise: campaign.unitPricePaise,
-    referenceId: campaign.id,
-    idempotencyKey: `campaign-refund:${recipientId}`,
   });
 }
 
@@ -158,19 +171,14 @@ export async function toCampaigns(db: Conn, rows: CampaignRow[]): Promise<Campai
       language: vars.language,
       message: vars.message,
       recipientCount: row.recipientCount,
-      unitPricePaise: row.unitPricePaise,
-      totalCostPaise: row.totalCostPaise,
       status: row.status as Campaign['status'],
-      progress: { waiting, sent: of('SENT'), delivered: of('DELIVERED'), failed: of('FAILED'), skipped: of('SKIPPED_COOLDOWN') },
+      progress: { waiting, sent: of('SENT'), failed: of('FAILED'), skipped: of('SKIPPED_COOLDOWN') },
       createdAt: row.createdAt.toISOString(),
     };
   });
 }
 
-/**
- * The Super-Admin's decision on a waiting network offer, taken once. Rejecting returns the whole hold. Returns the
- * ids to queue.
- */
+/** The Super-Admin's decision on a waiting network offer, taken once. Returns the ids to queue. */
 export async function decideCampaign(tx: Conn, id: string, decision: 'APPROVE' | 'REJECT'): Promise<string[]> {
   const [found] = await tx.select({ tenantId: campaigns.tenantId }).from(campaigns).where(eq(campaigns.id, id));
   if (!found) throw new AppError('NOT_FOUND', 'Campaign not found');
@@ -181,16 +189,7 @@ export async function decideCampaign(tx: Conn, id: string, decision: 'APPROVE' |
     .where(and(eq(campaigns.id, id), eq(campaigns.status, 'PENDING_APPROVAL')))
     .returning();
   if (!campaign) throw new AppError('CONFLICT', 'This campaign was already decided');
-  if (decision === 'REJECT') {
-    await applyEntry(tx, {
-      tenantId: campaign.tenantId,
-      type: 'REFUND_FAILED_DELIVERY',
-      amountPaise: campaign.totalCostPaise,
-      referenceId: campaign.id,
-      idempotencyKey: `campaign-rejected:${campaign.id}`,
-    });
-    return [];
-  }
+  if (decision === 'REJECT') return [];
   // The hourly sweep counts its hour from now, not from when the cafe asked.
   const rows = await tx
     .update(campaignRecipients)

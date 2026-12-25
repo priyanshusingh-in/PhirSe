@@ -203,7 +203,7 @@ Rules:
 
 - **Plus Jakarta Sans** for all interface text.
 - **Noto Sans Devanagari** for Hindi.
-- **IBM Plex Mono** only for money in paise tables, voucher codes and OTP digits, with tabular figures.
+- **IBM Plex Mono** only for money in paise tables and voucher codes, with tabular figures.
 
 Font files live in `packages/shared/assets/fonts/` with their OFL licences. No font CDN.
 
@@ -248,7 +248,7 @@ Flat. Panels are separated by hairlines and ground colour. No card shadows, grad
 | Component | Notes |
 | :--- | :--- |
 | Primary, secondary, danger, quiet button | Busy state keeps width and says what is happening |
-| Text field, phone field, OTP field | Visible label above; error text below, linked to the field. The OTP field is one input, 4 digits, with a Paste code button |
+| Text field, email field | Visible label above; error text below, linked to the field |
 | Consent row | Unticked by default; the whole row is tappable |
 | Status tag | Word plus colour: Live, Pending, Redeemed, Expired, Locked |
 | Ledger table | Money right aligned in Plex Mono |

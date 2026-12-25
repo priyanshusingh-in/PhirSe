@@ -4,6 +4,7 @@ import { Navigate, Outlet, Route, Routes } from 'react-router';
 import { AdminLayout } from './admin/AdminLayout';
 import { Cafes } from './admin/Cafes';
 import { Cities } from './admin/Cities';
+import { Coupons } from './admin/Coupons';
 import { Compliance } from './admin/Compliance';
 import { Moderation } from './admin/Moderation';
 import { Games } from './admin/Games';
@@ -72,6 +73,7 @@ export function App() {
         <Route element={<RequireAdmin />}>
           <Route element={<LaunchGate />} index />
           <Route element={<Pricing />} path="pricing" />
+          <Route element={<Coupons />} path="coupons" />
           <Route element={<Integrations />} path="integrations" />
           <Route element={<Games />} path="games" />
           <Route element={<Cities />} path="cities" />

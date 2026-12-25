@@ -1,8 +1,13 @@
 {
+  // Top-level config is local development only (`pnpm dev`, tests/fullstack/stack.mjs).
+  // Deployed environments are the named ones below; always deploy with --env.
+  // Wrangler does not inherit bindings or vars into named environments, so every
+  // binding is repeated in each one.
   "name": "phirse-api",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
   "durable_objects": { "bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiter" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiter"] }],
   "queues": {
@@ -13,6 +18,7 @@
         "max_batch_size": 1,
         "max_batch_timeout": 1,
         "max_retries": 5,
+        "retry_delay": 60,
         "max_concurrency": 2,
         "dead_letter_queue": "phirse-campaigns-dlq"
       },
@@ -28,5 +34,107 @@
       "id": "phirse-dev-placeholder",
       "localConnectionString": "postgres://postgres:dev@127.0.0.1:54329/phirse"
     }
-  ]
+  ],
+
+  "env": {
+    "dev": {
+      "name": "phirse-api-dev",
+      "observability": { "enabled": true },
+      "durable_objects": { "bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiter" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiter"] }],
+      "queues": {
+        "producers": [{ "binding": "CAMPAIGN_QUEUE", "queue": "phirse-campaigns-dev" }],
+        "consumers": [
+          {
+            "queue": "phirse-campaigns-dev",
+            "max_batch_size": 1,
+            "max_batch_timeout": 1,
+            "max_retries": 5,
+            "retry_delay": 60,
+            "max_concurrency": 2,
+            "dead_letter_queue": "phirse-campaigns-dlq-dev"
+          },
+          { "queue": "phirse-campaigns-dlq-dev", "max_batch_size": 1, "max_batch_timeout": 1 }
+        ]
+      },
+      "triggers": { "crons": ["17 * * * *"] },
+      "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "phirse-images-dev" }],
+      "hyperdrive": [
+        // TODO(INF-1): replace with the real Hyperdrive id
+        { "binding": "HYPERDRIVE", "id": "phirse-dev-placeholder" }
+      ],
+      // TODO: owner to choose the dev player origin (the phirse-player-dev Worker URL or a custom host)
+      "vars": {
+        "PLAYER_ORIGIN": "https://player-dev.example.invalid",
+        // TODO: owner to choose the dev dashboard origin
+        "DASHBOARD_ORIGIN": "https://dashboard-dev.example.invalid"
+      }
+    },
+    "qa": {
+      "name": "phirse-api-qa",
+      "observability": { "enabled": true },
+      "durable_objects": { "bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiter" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiter"] }],
+      "queues": {
+        "producers": [{ "binding": "CAMPAIGN_QUEUE", "queue": "phirse-campaigns-qa" }],
+        "consumers": [
+          {
+            "queue": "phirse-campaigns-qa",
+            "max_batch_size": 1,
+            "max_batch_timeout": 1,
+            "max_retries": 5,
+            "retry_delay": 60,
+            "max_concurrency": 2,
+            "dead_letter_queue": "phirse-campaigns-dlq-qa"
+          },
+          { "queue": "phirse-campaigns-dlq-qa", "max_batch_size": 1, "max_batch_timeout": 1 }
+        ]
+      },
+      "triggers": { "crons": ["17 * * * *"] },
+      "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "phirse-images-qa" }],
+      "hyperdrive": [
+        // TODO(INF-1): replace with the real Hyperdrive id
+        { "binding": "HYPERDRIVE", "id": "phirse-dev-placeholder" }
+      ],
+      // TODO: owner to choose the QA player origin
+      "vars": {
+        "PLAYER_ORIGIN": "https://player-qa.example.invalid",
+        // TODO: owner to choose the QA dashboard origin
+        "DASHBOARD_ORIGIN": "https://dashboard-qa.example.invalid"
+      }
+    },
+    "production": {
+      "name": "phirse-api",
+      "observability": { "enabled": true },
+      "durable_objects": { "bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiter" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiter"] }],
+      "queues": {
+        "producers": [{ "binding": "CAMPAIGN_QUEUE", "queue": "phirse-campaigns-production" }],
+        "consumers": [
+          {
+            "queue": "phirse-campaigns-production",
+            "max_batch_size": 1,
+            "max_batch_timeout": 1,
+            "max_retries": 5,
+            "retry_delay": 60,
+            "max_concurrency": 2,
+            "dead_letter_queue": "phirse-campaigns-dlq-production"
+          },
+          { "queue": "phirse-campaigns-dlq-production", "max_batch_size": 1, "max_batch_timeout": 1 }
+        ]
+      },
+      "triggers": { "crons": ["17 * * * *"] },
+      "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "phirse-images-production" }],
+      "hyperdrive": [
+        // TODO(INF-1): replace with the real Hyperdrive id
+        { "binding": "HYPERDRIVE", "id": "phirse-dev-placeholder" }
+      ],
+      // DEV_MOCK_MODE is deliberately absent: mock providers and /v1/dev/outbox stay off.
+      "vars": {
+        "PLAYER_ORIGIN": "https://phirse.bytefwd.tech",
+        // TODO: owner to choose the production dashboard host
+        "DASHBOARD_ORIGIN": "https://dashboard-production.example.invalid"
+      }
+    }
+  }
 }

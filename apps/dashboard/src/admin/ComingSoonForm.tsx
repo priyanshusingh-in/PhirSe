@@ -57,10 +57,10 @@ export function ComingSoonForm({ config, onSaved }: ComingSoonFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  // When the saved config changes (after a save and reload), reset the fields to it.
+  // When the saved config changes (after a save and reload), reset the fields to it. The status line is left alone:
+  // the save that triggered the reload set it.
   useEffect(() => {
     setFields(fieldsOf(config));
-    setSaved(false);
   }, [config]);
 
   const savedFields = fieldsOf(config);

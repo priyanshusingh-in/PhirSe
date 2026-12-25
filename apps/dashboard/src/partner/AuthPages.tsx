@@ -87,7 +87,7 @@ export function Register({ onSignedIn }: { onSignedIn: (cafe: OwnerCafe) => void
       action="Create account"
       fields={[
         { name: 'cafeName', label: 'Cafe name', type: 'text', autoComplete: 'organization' },
-        { name: 'slug', label: 'Cafe address: letters, digits and hyphens. It cannot change later.', type: 'text', autoComplete: 'off' },
+        { name: 'slug', label: 'Player address (for example chai-corner): letters, digits and hyphens. It cannot change later.', type: 'text', autoComplete: 'off' },
         EMAIL,
         NEW_PASSWORD,
       ]}

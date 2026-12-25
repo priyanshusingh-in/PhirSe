@@ -1,0 +1,11 @@
+{
+  "name": "PhirSe",
+  "short_name": "PhirSe",
+  "description": "Play at your cafe and win a reward.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "lang": "en",
+  "background_color": "#F7F7F6",
+  "theme_color": "#155E4B"
+}

@@ -17,10 +17,10 @@ function fingerprint(): number {
 describe('consent texts', () => {
   it('uses the wording the spec locks, in English', () => {
     expect(CONSENT_TEXTS.en.cafe('Kulhad Cafe')).toBe(
-      'I agree to receive WhatsApp offers and voucher updates from Kulhad Cafe via PhirSe.',
+      'I agree to receive offers and voucher updates from Kulhad Cafe via PhirSe, by email.',
     );
     expect(CONSENT_TEXTS.en.network).toBe(
-      'I agree to receive exclusive food & cafe offers from other partner cafes on PhirSe.',
+      'I agree to receive exclusive food & cafe offers from other partner cafes on PhirSe, by email.',
     );
     expect(CONSENT_TEXTS.en.age).toBe(
       'By continuing, I confirm I am 18+ years old and accept the Privacy Notice.',
@@ -41,6 +41,6 @@ describe('consent texts', () => {
 
   it('gets a new version whenever a word changes', () => {
     // If this fails you changed a text: set CONSENT_VERSION to today's date, then update both values here.
-    expect([CONSENT_VERSION, fingerprint()]).toEqual(['2026-12-25.2', 3878216750]);
+    expect([CONSENT_VERSION, fingerprint()]).toEqual(['2026-12-25.3', 995364061]);
   });
 });

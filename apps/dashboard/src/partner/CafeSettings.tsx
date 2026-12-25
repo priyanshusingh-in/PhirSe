@@ -1,7 +1,16 @@
 import { useEffect, useState, type SubmitEvent } from 'react';
-import { LANGUAGES, citiesResponseSchema, contrastRatio, ownerCafeSchema, textOnAccent, type CityOption } from '@phirse/shared';
+import {
+  LANGUAGES,
+  citiesResponseSchema,
+  okResponseSchema,
+  ownerCafeSchema,
+  ownerGamesResponseSchema,
+  textOnAccent,
+  type CityOption,
+  type OwnerGame,
+} from '@phirse/shared';
 
-import { cardClass, errorClass, hintClass, inputClass, labelClass, pageTitleClass, primaryButtonClass, statusClass } from '../shared/ui';
+import { cardClass, errorClass, headingClass, hintClass, inputClass, labelClass, pageTitleClass, primaryButtonClass, secondaryButtonClass, statusClass } from '../shared/ui';
 import { PLAYER_ORIGIN, errorText, ownerRequest, useOwner } from './api';
 import { CafePhoto } from './CafePhoto';
 
@@ -20,6 +29,30 @@ export function CafeSettings() {
   const [listed, setListed] = useState(cafe.isListed);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [games, setGames] = useState<OwnerGame[] | null>(null);
+  const [linkState, setLinkState] = useState<{ kind: 'idle' } | { kind: 'sent' } | { kind: 'failed'; message: string }>({ kind: 'idle' });
+
+  useEffect(() => {
+    ownerRequest('/games', {}, ownerGamesResponseSchema)
+      .then((answer) => { setGames(answer.games); })
+      .catch(() => { setGames([]); });
+  }, []);
+
+  function resendLink() {
+    setLinkState({ kind: 'idle' });
+    ownerRequest('/auth/resend-verification', { method: 'POST' }, okResponseSchema)
+      .then(() => { setLinkState({ kind: 'sent' }); })
+      .catch((failure: unknown) => { setLinkState({ kind: 'failed', message: errorText(failure) }); });
+  }
+
+  // What a new cafe still lacks before players can play.
+  const hasReward = games?.some((game) => game.isEnabled && game.rewardTitle.trim() !== '') ?? false;
+  const checklist = [
+    { label: 'Confirm your email', done: cafe.emailVerified },
+    { label: 'Pay for your plan', done: cafe.plan.state === 'PAID' || cafe.plan.state === 'GRACE' },
+    { label: 'Turn on a game with a reward', done: hasReward },
+    { label: 'Set a staff PIN', done: cafe.hasStaffPin },
+  ];
   const [saved, setSaved] = useState(false);
   const textColour = textOnAccent(accent);
 
@@ -59,7 +92,22 @@ export function CafeSettings() {
     <div className="max-w-xl">
       <h1 className={pageTitleClass}>Your cafe</h1>
       {!cafe.emailVerified && (
-        <p className="mt-2 text-danger" role="alert">Confirm your email to open the cafe to players. The link is in your inbox.</p>
+        <div className="mt-2">
+          <p className="text-danger" role="alert">Confirm your email to open the cafe to players. The link is in your inbox.</p>
+          <button className={`mt-2 ${secondaryButtonClass}`} onClick={resendLink} type="button">Send the link again</button>
+          {linkState.kind === 'sent' && <p className={statusClass} role="status">We sent the link again.</p>}
+          {linkState.kind === 'failed' && <p className={errorClass} role="alert">{linkState.message}</p>}
+        </div>
+      )}
+      {checklist.some((item) => !item.done) && (
+        <section aria-label="Before players can play" className={`mt-4 ${cardClass}`}>
+          <h2 className={headingClass}>Before players can play</h2>
+          <ul className="mt-2 space-y-1 text-sm text-ink">
+            {checklist.map((item) => (
+              <li key={item.label}>{item.done ? 'Done' : 'To do'}: {item.label}</li>
+            ))}
+          </ul>
+        </section>
       )}
       <p className={hintClass}>Player address: <span className="font-mono">{`${PLAYER_ORIGIN}/${cafe.slug}`}</span></p>
       <form className={`mt-4 ${cardClass}`} onSubmit={save}>
@@ -68,8 +116,9 @@ export function CafeSettings() {
         <label className={`mt-4 ${labelClass}`} htmlFor="accent">Brand colour</label>
         <input className={inputClass} id="accent" onChange={(event) => { setAccent(event.target.value); }} type="color" value={accent} />
         <p className="mt-2 rounded-sm px-3 py-2 font-semibold" style={{ background: accent, color: textColour }}>
-          {name} · contrast {contrastRatio(accent, textColour).toFixed(1)}:1
+          {name}
         </p>
+        <p className={hintClass}>Text on this colour is {textColour.toLowerCase() === '#000000' ? 'black' : 'white'}.</p>
         <label className={`mt-4 ${labelClass}`} htmlFor="language">Language</label>
         <select
           className={inputClass}
@@ -91,7 +140,7 @@ export function CafeSettings() {
           value={pin}
         />
         <p className={hintClass}>{cafe.hasStaffPin ? 'A PIN is set. Leave empty to keep it.' : 'Staff type it on the customer’s phone to redeem.'}</p>
-        <fieldset className="mt-6 border-t border-border pt-4">
+        <fieldset className="mt-6 pt-4">
           <legend className="font-bold text-ink">Cafe directory</legend>
           <p className={hintClass}>
             Your cafe is listed on PhirSe once your email is confirmed and city and address are filled in. The card shows

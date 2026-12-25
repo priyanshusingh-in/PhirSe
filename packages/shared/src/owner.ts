@@ -9,7 +9,7 @@ import {
   staffPinSchema,
   voucherCodeSchema,
 } from './fields';
-import { planStateSchema, planTierSchema, tenantStatusSchema } from './states';
+import { planStateSchema, tenantStatusSchema } from './states';
 
 // ---- Sign-up and sign-in
 
@@ -29,6 +29,10 @@ export type OwnerRegisterRequest = z.infer<typeof ownerRegisterRequestSchema>;
 export const ownerLoginRequestSchema = z.strictObject({ email: emailSchema, password: z.string().min(1).max(200) });
 export type OwnerLoginRequest = z.infer<typeof ownerLoginRequestSchema>;
 
+/** Where a cafe writes when its account is suspended, and the answer its routes give. */
+export const SUPPORT_EMAIL = 'hello@bytefwd.tech';
+export const SUSPENDED_TEXT = `This cafe is suspended. Write to ${SUPPORT_EMAIL}`;
+
 export const verifyEmailRequestSchema = z.strictObject({ token: linkTokenSchema });
 export type VerifyEmailRequest = z.infer<typeof verifyEmailRequestSchema>;
 
@@ -47,8 +51,7 @@ export const ownerCafeSchema = z.object({
   ownerEmail: z.string(),
   emailVerified: z.boolean(),
   status: tenantStatusSchema,
-  plan: z.object({ tier: planTierSchema, state: planStateSchema, paidUntil: z.string().nullable() }),
-  walletBalancePaise: z.int(),
+  plan: z.object({ state: planStateSchema, paidUntil: z.string().nullable() }),
   accent: z.string(),
   language: languageSchema,
   hasStaffPin: z.boolean(),
@@ -159,8 +162,6 @@ export const analyticsSchema = z.object({
   days: z.union([z.literal(1), z.literal(7), z.literal(30)]),
   funnel: z.object({
     scans: countSchema,
-    otpSent: countSchema,
-    verified: countSchema,
     played: countSchema,
     wins: countSchema,
     redeemed: countSchema,

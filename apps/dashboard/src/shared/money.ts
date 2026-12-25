@@ -14,19 +14,16 @@ export function rupeesToPaise(text: string): number | null {
   return whole * 100 + fraction;
 }
 
-/** Convert a quota string ("500") to a whole number, or null when the pattern does not match or the value is not a safe integer. */
-export function quotaFromText(text: string): number | null {
-  const trimmed = text.trim();
-  if (!/^\d+$/.test(trimmed)) return null;
-  const value = Number(trimmed);
-  return Number.isSafeInteger(value) ? value : null;
-}
-
 /** Format whole paise as rupees with exactly two decimals and Indian digit grouping ("₹12,34,567.89"). */
 export function formatPaise(paise: number): string {
   const whole = Math.floor(paise / 100);
   const fraction = paise % 100;
   return `₹${new Intl.NumberFormat('en-IN').format(whole)}.${String(fraction).padStart(2, '0')}`;
+}
+
+/** A plan price: 0 is the free plan, shown as "Free". */
+export function formatPlanPaise(paise: number): string {
+  return paise === 0 ? 'Free' : formatPaise(paise);
 }
 
 /** Format whole paise as a plain input string ("99900" -> "999", "150" -> "1.5", "5" -> "0.05"). */

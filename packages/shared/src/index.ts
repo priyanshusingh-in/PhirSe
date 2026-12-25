@@ -15,4 +15,5 @@ export * from './play';
 export * from './privacy';
 export * from './owner';
 export * from './billing';
+export * from './coupons';
 export * from './campaigns';

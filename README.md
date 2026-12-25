@@ -2,9 +2,9 @@
 
 *"Once More / Again": play again, visit again.*
 
-A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Cafes manage rewards and WhatsApp offers without ever seeing customer phone numbers.
+A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Customers sign in with Google. Cafes manage rewards and email offers without ever seeing customer email addresses.
 
-Status: **design system approved**; the shared contracts, the database schema, the Launch Gate, the Super-Admin API and dashboard tabs for launch, pricing, integrations and games, and one customer loop (owner sign-up and game setup, cafe page, OTP and consent, Perfect Pour, voucher and redeem) and the cafe directory with login and posters are in place with mock email, WhatsApp and Turnstile providers; billing with mock payments is in place; analytics and WhatsApp offers are in place with mock sending; cafe photos are in place. See [docs/PROGRESS.md](docs/PROGRESS.md).
+Status: **design system approved**; the shared contracts, the database schema, the Launch Gate, the Super-Admin API and dashboard tabs for launch, pricing, integrations and games, and one customer loop (owner sign-up and game setup, cafe page, consent, Perfect Pour, voucher and redeem) and the cafe directory with login and posters are in place with mock email and Turnstile providers; billing with one monthly plan, coupons and the free-month claim is in place with mock payments; email offers are in place with mock sending; cafe photos are in place. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Layout
 

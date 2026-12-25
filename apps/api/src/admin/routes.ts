@@ -11,6 +11,7 @@ import type { Db } from '../db/client';
 import { admins } from '../db/schema';
 import type { AppDeps, Env } from '../env';
 import { AppError } from '../errors';
+import { readJson } from '../http';
 import { requireAdmin, COOKIE_NAME, startSession, type AdminSession } from './auth.ts';
 import { writeAudit } from './audit.ts';
 import { limitAdminAttempt } from './limits.ts';
@@ -38,12 +39,7 @@ async function jsonBody<T extends { email: string; password: string }>(
   schema: BodySchema<T>,
   deps: AppDeps,
 ): Promise<T> {
-  let body: unknown;
-  try {
-    body = await c.req.json<unknown>();
-  } catch {
-    body = undefined;
-  }
+  const body = await readJson(c);
   const email = typeof body === 'object' && body !== null && 'email' in body && typeof body.email === 'string'
     ? body.email
     : '';

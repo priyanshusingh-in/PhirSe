@@ -60,7 +60,7 @@ async function waitFor(url) {
   throw new Error(`no answer from ${url}\n${readFileSync(apiLog, 'utf8').slice(-4000)}`);
 }
 
-async function startApi() {
+async function startApi(playerOrigin, dashboardOrigin) {
   const port = await freePort();
   const log = openSync(apiLog, 'a');
   worker = spawn(
@@ -73,6 +73,12 @@ async function startApi() {
       `--inspector-port=${await freePort()}`,
       `--persist-to=${join(work, 'state')}`,
       `--env-file=${devVars}`,
+      // The apps' real origins for this run; the committed file pins different ports. The API refuses a cookie
+      // request from any other origin, so these must match the addresses the two apps are served from.
+      '--var',
+      `PLAYER_ORIGIN:${playerOrigin}`,
+      '--var',
+      `DASHBOARD_ORIGIN:${dashboardOrigin}`,
       '--show-interactive-dev-session=false',
     ],
     {
@@ -94,10 +100,10 @@ async function startApi() {
 }
 
 /** Serve an app's production build, passing `/v1` to the API as the deployed domains will. */
-async function startPreview(name, apiOrigin) {
+async function startPreview(name, apiOrigin, origin) {
   const root = appDir(name);
   const { preview } = await import(pathToFileURL(join(root, 'node_modules/vite/dist/node/index.js')).href);
-  const port = await freePort();
+  const port = Number(new URL(origin).port);
   const server = await preview({
     root,
     configFile: false,
@@ -105,7 +111,7 @@ async function startPreview(name, apiOrigin) {
     preview: { host: '127.0.0.1', port, strictPort: true, proxy: { '/v1': apiOrigin } },
   });
   previews.push(server);
-  return `http://127.0.0.1:${port}`;
+  return origin;
 }
 
 async function stop() {
@@ -132,11 +138,13 @@ try {
   run('pnpm build', appDir('player'));
   run('pnpm build', appDir('dashboard'));
 
-  const apiOrigin = await startApi();
+  const playerOrigin = `http://127.0.0.1:${await freePort()}`;
+  const dashboardOrigin = `http://127.0.0.1:${await freePort()}`;
+  const apiOrigin = await startApi(playerOrigin, dashboardOrigin);
   await smoke({
     apiOrigin,
-    playerOrigin: await startPreview('player', apiOrigin),
-    dashboardOrigin: await startPreview('dashboard', apiOrigin),
+    playerOrigin: await startPreview('player', apiOrigin, playerOrigin),
+    dashboardOrigin: await startPreview('dashboard', apiOrigin, dashboardOrigin),
     admin,
   });
   console.log('full stack smoke check passed');

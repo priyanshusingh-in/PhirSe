@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { otpCodeSchema, phoneSchema } from './fields';
 
 /** `GET /v1/privacy/contact`. The officer is null until Super-Admin has entered one. */
 export const privacyContactSchema = z.object({
@@ -12,11 +11,13 @@ export type PrivacyContact = z.infer<typeof privacyContactSchema>;
 export const optOutRequestSchema = z.strictObject({ token: z.string().min(1).max(300) });
 export type OptOutRequest = z.infer<typeof optOutRequestSchema>;
 
-export const eraseRequestSchema = z.strictObject({
-  phone: phoneSchema,
-  turnstileToken: z.string().min(1).max(4096),
-});
-export type EraseRequest = z.infer<typeof eraseRequestSchema>;
-
-export const eraseConfirmRequestSchema = z.strictObject({ phone: phoneSchema, code: otpCodeSchema });
-export type EraseConfirmRequest = z.infer<typeof eraseConfirmRequestSchema>;
+/**
+ * `GET /v1/auth/session`: who is signed in. A player whose deletion is pending can only read this, restore or sign out.
+ * `deletionDate` is the day the account is erased (YYYY-MM-DD, India time).
+ */
+export const accountStatusSchema = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('SIGNED_OUT') }),
+  z.object({ state: z.literal('ACTIVE') }),
+  z.object({ state: z.literal('DELETION_PENDING'), deletionDate: z.string() }),
+]);
+export type AccountStatus = z.infer<typeof accountStatusSchema>;

@@ -1,10 +1,8 @@
 import { z } from 'zod';
 
-/** The six third-party secrets, in the order the dashboard lists them. The database refuses any other key name. */
+/** The four third-party secrets, in the order the dashboard lists them. The database refuses any other key name. */
 export const SECRET_NAMES = [
   'SARVAM_API_KEY',
-  'META_WABA_TOKEN',
-  'META_APP_SECRET',
   'RAZORPAY_KEY_ID',
   'RAZORPAY_KEY_SECRET',
   'RAZORPAY_WEBHOOK_SECRET',

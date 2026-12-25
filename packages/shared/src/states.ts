@@ -16,11 +16,7 @@ export const CAMPAIGN_STATUSES = ['PENDING_APPROVAL', 'QUEUED', 'SENDING', 'COMP
 export const campaignStatusSchema = z.enum(CAMPAIGN_STATUSES);
 export type CampaignStatus = z.infer<typeof campaignStatusSchema>;
 
-export const PLAN_TIERS = ['BASE', 'PRO'] as const;
-export const planTierSchema = z.enum(PLAN_TIERS);
-export type PlanTier = z.infer<typeof planTierSchema>;
-
-/** Where a cafe stands with its monthly plan. UNPAID (never paid) and LAPSED both stop play, OTPs and blasts. */
+/** Where a cafe stands with its monthly plan. UNPAID (never paid) and LAPSED both stop play and campaigns. */
 export const PLAN_STATES = ['UNPAID', 'PAID', 'GRACE', 'LAPSED'] as const;
 export const planStateSchema = z.enum(PLAN_STATES);
 export type PlanState = z.infer<typeof planStateSchema>;

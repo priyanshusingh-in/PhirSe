@@ -1,18 +1,18 @@
 import {
   ADMIN_PAGE_SIZE,
+  adminOwnerEmailSchema,
   adminPageQuerySchema,
+  adminPaidUntilSchema,
   adminTenantPatchSchema,
   campaignReviewRequestSchema,
   complianceLogsQuerySchema,
-  otpBreakerPatchSchema,
   renderCampaign,
   type AdminCampaignsResponse,
   type AdminTenant,
   type ComplianceLogsResponse,
   type ComplianceSummary,
-  type OtpBreaker,
 } from '@phirse/shared';
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, ne, or, type SQL } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { planState } from '../cafe';
 import { enqueue } from '../campaigns/queue';
@@ -25,66 +25,43 @@ import {
   campaigns,
   cities,
   consentAuditLogs,
-  metaAlerts,
-  otpUsageMonthly,
-  otpVerifications,
-  platformConfig,
+  emailTokens,
+  paymentOrders,
   players,
   tenants,
+  ownerSessions,
 } from '../db/schema';
 import type { AppDeps, Env } from '../env';
 import { AppError } from '../errors';
 import { body } from '../http';
-import { indiaDay, startOfIndiaDay } from '../time';
 import { writeAudit } from './audit.ts';
 import { requireAdmin, type AdminSession } from './auth.ts';
+import { assertEmailReady } from '../providers';
+import { resendVerification } from '../owner/routes';
 
 /** Business details only: nothing about a cafe's customers. */
 async function listTenants(db: Conn, where: SQL | undefined, page: number): Promise<AdminTenant[]> {
   const now = new Date();
   const rows = await db
-    .select({ cafe: tenants, city: cities.name, otps: otpUsageMonthly.otpsSent })
+    .select({ cafe: tenants, city: cities.name })
     .from(tenants)
     .leftJoin(cities, eq(cities.id, tenants.cityId))
-    .leftJoin(
-      otpUsageMonthly,
-      and(eq(otpUsageMonthly.tenantId, tenants.id), eq(otpUsageMonthly.yearMonth, indiaDay(now).slice(0, 7))),
-    )
     .where(where)
     .orderBy(desc(tenants.createdAt), desc(tenants.id))
     .limit(ADMIN_PAGE_SIZE + 1)
     .offset((page - 1) * ADMIN_PAGE_SIZE);
-  return rows.map(({ cafe, city, otps }) => ({
+  return rows.map(({ cafe, city }) => ({
     id: cafe.id,
     slug: cafe.slug,
     name: cafe.name,
     ownerEmail: cafe.ownerEmail,
     emailVerified: cafe.emailVerifiedAt !== null,
     status: cafe.status as AdminTenant['status'],
-    planTier: cafe.planTier as AdminTenant['planTier'],
     planState: planState(cafe.planPaidUntil, now),
     paidUntil: cafe.planPaidUntil,
-    walletBalancePaise: cafe.walletBalancePaise,
-    otpsThisMonth: otps ?? 0,
     city,
     createdAt: cafe.createdAt.toISOString(),
   }));
-}
-
-async function otpBreaker(db: Conn, now: Date): Promise<OtpBreaker> {
-  const [config] = await db.select().from(platformConfig).limit(1);
-  if (!config) throw new AppError('NOT_FOUND', 'Platform config is not set up; run the seed');
-  const [sent] = await db
-    .select({ n: count() })
-    .from(otpVerifications)
-    .where(gte(otpVerifications.createdAt, startOfIndiaDay(now)));
-  const running = config.otpOverrideUntil !== null && config.otpOverrideUntil > now;
-  return {
-    sentToday: sent?.n ?? 0,
-    dailyLimitGlobal: config.otpDailyLimitGlobal,
-    dailyLimitPerTenant: config.otpDailyLimitPerTenant,
-    overrideUntil: running ? (config.otpOverrideUntil?.toISOString() ?? null) : null,
-  };
 }
 
 async function complianceSummary(db: Conn): Promise<ComplianceSummary> {
@@ -94,13 +71,10 @@ async function complianceSummary(db: Conn): Promise<ComplianceSummary> {
     .from(players)
     .where(and(eq(players.globalOptOut, true), isNull(players.erasedAt)));
   const [erased] = await db.select({ n: count() }).from(players).where(isNotNull(players.erasedAt));
-  const alerts = await db.select().from(metaAlerts).orderBy(desc(metaAlerts.createdAt), desc(metaAlerts.id)).limit(20);
   return {
     players: present?.n ?? 0,
     optedOut: optedOut?.n ?? 0,
     erased: erased?.n ?? 0,
-    otpBreaker: await otpBreaker(db, new Date()),
-    metaAlerts: alerts.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() })),
   };
 }
 
@@ -172,7 +146,7 @@ async function moderationQueue(db: Conn): Promise<AdminCampaignsResponse> {
         ...campaign,
         cafeName,
         cafeSlug: cafe?.slug ?? '',
-        preview: renderCampaign(campaign.language, cafeName, campaign.message),
+        preview: renderCampaign(campaign.language, cafeName, campaign.message, '[stop link]').text,
       };
     });
   return { pending: await named(pending), recent: await named(recent) };
@@ -210,12 +184,104 @@ export function oversightRoutes(deps: AppDeps) {
     return c.json(cafe);
   });
 
+  // Repairs for a cafe whose webhook or mail was lost. Each one is audited; none shows a customer's data.
+  app.patch('/tenants/:id/paid-until', requireAdmin(deps), async (c) => {
+    const id = c.req.param('id');
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new AppError('NOT_FOUND', 'Cafe not found');
+    const { paidUntil } = await body(c, adminPaidUntilSchema);
+    const adminId = c.get('admin').id;
+    const cafe = await deps.openDb(c.env)((db) =>
+      db.transaction(async (tx) => {
+        const [changed] = await tx.update(tenants).set({ planPaidUntil: paidUntil }).where(eq(tenants.id, id)).returning({ id: tenants.id });
+        if (!changed) throw new AppError('NOT_FOUND', 'Cafe not found');
+        await writeAudit(tx, adminId, 'TENANT_PAID_UNTIL_SET', { targetId: id, payload: { paidUntil } });
+        const [row] = await listTenants(tx, eq(tenants.id, id), 1);
+        return row;
+      }),
+    );
+    return c.json(cafe);
+  });
+
+  // The new address must confirm again. Links and sessions for the old address stop working.
+  app.patch('/tenants/:id/owner-email', requireAdmin(deps), async (c) => {
+    const id = c.req.param('id');
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new AppError('NOT_FOUND', 'Cafe not found');
+    const { ownerEmail } = await body(c, adminOwnerEmailSchema);
+    const adminId = c.get('admin').id;
+    const cafe = await deps.openDb(c.env)((db) =>
+      db.transaction(async (tx) => {
+        const [taken] = await tx.select({ id: tenants.id }).from(tenants).where(eq(tenants.ownerEmail, ownerEmail)).limit(1);
+        if (taken && taken.id !== id) throw new AppError('CONFLICT', 'That email already belongs to a cafe');
+        const [changed] = await tx
+          .update(tenants)
+          .set({ ownerEmail, emailVerifiedAt: null })
+          .where(eq(tenants.id, id))
+          .returning({ id: tenants.id });
+        if (!changed) throw new AppError('NOT_FOUND', 'Cafe not found');
+        await tx
+          .update(emailTokens)
+          .set({ usedAt: new Date() })
+          .where(and(eq(emailTokens.tenantId, id), isNull(emailTokens.usedAt)));
+        await tx.delete(ownerSessions).where(eq(ownerSessions.tenantId, id));
+        await writeAudit(tx, adminId, 'TENANT_OWNER_EMAIL_CHANGED', { targetId: id });
+        const [row] = await listTenants(tx, eq(tenants.id, id), 1);
+        return row;
+      }),
+    );
+    return c.json(cafe);
+  });
+
+  app.post('/tenants/:id/resend-verification', requireAdmin(deps), async (c) => {
+    const id = c.req.param('id');
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new AppError('NOT_FOUND', 'Cafe not found');
+    const adminId = c.get('admin').id;
+    await deps.openDb(c.env)((db) =>
+      db.transaction(async (tx) => {
+        const [cafe] = await tx.select().from(tenants).where(eq(tenants.id, id)).limit(1);
+        if (!cafe) throw new AppError('NOT_FOUND', 'Cafe not found');
+        await resendVerification(deps, c.env, tx, cafe);
+        await writeAudit(tx, adminId, 'TENANT_VERIFY_RESENT', { targetId: id });
+      }),
+    );
+    return c.json({ ok: true });
+  });
+
+  /** The last ten payment orders of a cafe, read-only. */
+  app.get('/tenants/:id/payments', requireAdmin(deps), async (c) => {
+    const id = c.req.param('id');
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new AppError('NOT_FOUND', 'Cafe not found');
+    const rows = await deps.openDb(c.env)((db) =>
+      db
+        .select({
+          id: paymentOrders.id,
+          amountPaise: paymentOrders.amountPaise,
+          discountPaise: paymentOrders.discountPaise,
+          status: paymentOrders.status,
+          paidAt: paymentOrders.paidAt,
+          createdAt: paymentOrders.createdAt,
+        })
+        .from(paymentOrders)
+        .where(eq(paymentOrders.tenantId, id))
+        .orderBy(desc(paymentOrders.createdAt))
+        .limit(10),
+    );
+    return c.json({
+      orders: rows.map((row) => ({
+        ...row,
+        paidAt: row.paidAt?.toISOString() ?? null,
+        createdAt: row.createdAt.toISOString(),
+      })),
+    });
+  });
+
   app.get('/campaigns', requireAdmin(deps), async (c) => c.json(await deps.openDb(c.env)(moderationQueue)));
 
   app.post('/campaigns/:id/review', requireAdmin(deps), async (c) => {
     const id = c.req.param('id');
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new AppError('NOT_FOUND', 'Campaign not found');
     const { decision } = await body(c, campaignReviewRequestSchema);
+    // Approval queues the offer, so the sender must be ready first.
+    if (decision === 'APPROVE') assertEmailReady(c.env);
     const adminId = c.get('admin').id;
     const toSend = await deps.openDb(c.env)((db) =>
       db.transaction(async (tx) => {
@@ -240,26 +306,6 @@ export function oversightRoutes(deps: AppDeps) {
     const query = complianceLogsQuerySchema.safeParse(c.req.query());
     if (!query.success) throw new AppError('VALIDATION_ERROR', 'Check the request and try again');
     return c.json(await deps.openDb(c.env)((db) => complianceLogs(db, query.data.kind, query.data.page)));
-  });
-
-  app.patch('/compliance/otp-breaker', requireAdmin(deps), async (c) => {
-    const patch = await body(c, otpBreakerPatchSchema);
-    const adminId = c.get('admin').id;
-    const breaker = await deps.openDb(c.env)((db) =>
-      db.transaction(async (tx) => {
-        const now = new Date();
-        const set: Partial<typeof platformConfig.$inferInsert> = {};
-        if (patch.dailyLimitGlobal !== undefined) set.otpDailyLimitGlobal = patch.dailyLimitGlobal;
-        if (patch.dailyLimitPerTenant !== undefined) set.otpDailyLimitPerTenant = patch.dailyLimitPerTenant;
-        if (patch.overrideHours !== undefined) {
-          set.otpOverrideUntil = patch.overrideHours === 0 ? null : new Date(now.getTime() + patch.overrideHours * 3_600_000);
-        }
-        await tx.update(platformConfig).set(set).where(eq(platformConfig.id, 1));
-        await writeAudit(tx, adminId, 'OTP_BREAKER_UPDATED', { targetId: 'platform_config', payload: patch });
-        return otpBreaker(tx, now);
-      }),
-    );
-    return c.json(breaker);
   });
 
   return app;

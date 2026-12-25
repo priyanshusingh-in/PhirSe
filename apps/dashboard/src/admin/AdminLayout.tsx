@@ -39,9 +39,9 @@ function SignOutButton() {
   );
 }
 
-function AdminLinks() {
+function AdminLinks({ className }: { className: string }) {
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className={className}>
       <li>
         <NavLink end className={navLinkClass} to="/admin">
           Launch gate
@@ -50,6 +50,11 @@ function AdminLinks() {
       <li>
         <NavLink className={navLinkClass} to="/admin/pricing">
           Pricing
+        </NavLink>
+      </li>
+      <li>
+        <NavLink className={navLinkClass} to="/admin/coupons">
+          Coupons
         </NavLink>
       </li>
       <li>
@@ -96,7 +101,7 @@ export function AdminLayout() {
       <TopBar label="Super-Admin" />
       <div className="mx-auto flex max-w-6xl items-start">
         <nav aria-label="Super-Admin" className="admin-sidebar border-r border-border px-4 py-6">
-          <AdminLinks />
+          <AdminLinks className="flex flex-col gap-1" />
           <p className="mt-4 break-all text-sm text-ink-muted">{email}</p>
           <div className="mt-2">
             <SignOutButton />
@@ -107,7 +112,7 @@ export function AdminLayout() {
             aria-label="Super-Admin menu"
             className="admin-topmenu flex-wrap items-center gap-4 border-b border-border px-4 py-3"
           >
-            <AdminLinks />
+            <AdminLinks className="flex flex-wrap items-center gap-2" />
             <SignOutButton />
           </nav>
           <main className="px-4 py-8">

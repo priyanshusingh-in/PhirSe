@@ -33,20 +33,16 @@ export function safeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/** `players.phone_hmac`: HMAC-SHA256 of the phone number under `PHONE_HMAC_PEPPER`. */
-export const phoneHmac = (pepper: string, phone: string) => hmacSha256Hex(pepper, phone);
+/** `players.google_sub_hmac`: HMAC-SHA256 of Google's `sub` under `PLAYER_HMAC_PEPPER`. The prefix keeps it apart from other uses of the pepper. */
+export const googleSubHmac = (pepper: string, sub: string) => hmacSha256Hex(pepper, `google-sub:${sub}`);
 
 /** `tenants.staff_pin_hash`: HMAC-SHA256(STAFF_PIN_PEPPER, tenant_id || pin). */
 export const staffPinHash = (pepper: string, tenantId: string, pin: string) =>
   hmacSha256Hex(pepper, tenantId + pin);
 
-/** `otp_verifications.otp_hash`: HMAC-SHA256(OTP_PEPPER, tenant_id || phone_hmac || otp). A privacy-page OTP has no tenant. */
-export const otpHash = (pepper: string, tenantId: string | null, phoneHmacValue: string, otp: string) =>
-  hmacSha256Hex(pepper, (tenantId ?? '') + phoneHmacValue + otp);
-
 /**
  * The token in an offer's stop link: the player id and its signature. It does not expire, because an old message must
- * still be able to stop the next one. The prefix keeps this use of the pepper apart from phone hashes.
+ * still be able to stop the next one. The prefix keeps this use of the pepper apart from the Google subject hashes.
  */
 export const optOutToken = async (pepper: string, playerId: string) =>
   `${playerId}.${await hmacSha256Hex(pepper, `opt-out:${playerId}`)}`;

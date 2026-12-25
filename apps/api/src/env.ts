@@ -10,14 +10,22 @@ export interface Env {
   CAMPAIGN_QUEUE: Queue<CampaignMessage>;
   /** Cafe photos. */
   IMAGES: R2Bucket;
-  /** The string typed into Meta's webhook setup, echoed back when Meta checks the address. */
-  META_VERIFY_TOKEN?: string;
   /** "true" swaps every provider for a mock and turns on `/v1/dev/outbox`. Never set in production. */
   DEV_MOCK_MODE?: string;
   PASSWORD_PEPPER: string;
   ENCRYPTION_KEYS: string;
-  PHONE_HMAC_PEPPER: string;
-  OTP_PEPPER: string;
+  /** Keys the player's Google subject and the stop-link tokens; also hashes consent IPs. */
+  PLAYER_HMAC_PEPPER: string;
+  /** Where the player app is served. Google returns the browser here, so it must be the exact origin the browser uses. */
+  PLAYER_ORIGIN: string;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
+  /** Resend's API key. Needed before any email is sent outside mock mode. */
+  RESEND_API_KEY?: string;
+  /** The From line of every email. Defaults to PhirSe <noreply@send.bytefwd.tech>. */
+  EMAIL_FROM?: string;
+  /** Svix signing secret of the Resend webhook (starts with whsec_). */
+  RESEND_WEBHOOK_SECRET?: string;
   STAFF_PIN_PEPPER: string;
   /** Where the partner dashboard is served, for links in emails. */
   DASHBOARD_ORIGIN: string;

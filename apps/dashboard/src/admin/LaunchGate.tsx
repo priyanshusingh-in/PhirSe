@@ -37,7 +37,6 @@ const COUNT_ROWS: Array<{ label: string; value: (kpis: AdminOverview['kpis']) =>
   { label: 'Games completed', value: (kpis) => kpis.gameSessionsCompleted },
   { label: 'Vouchers issued', value: (kpis) => kpis.vouchersIssued },
   { label: 'Vouchers redeemed', value: (kpis) => kpis.vouchersRedeemed },
-  { label: 'OTP codes verified in the last 30 days', value: (kpis) => kpis.otpVerifiedLast30Days },
 ];
 
 /**

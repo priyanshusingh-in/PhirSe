@@ -260,7 +260,7 @@ describe('Sarvam activation guard', () => {
   });
 
   it('still refuses when another secret is saved but not the Sarvam key', async () => {
-    const put = await putSecret('META_WABA_TOKEN', 'meta-waba-token-1234567890');
+    const put = await putSecret('RAZORPAY_KEY_ID', 'rzp-key-id-1234567890');
     expect(put.status).toBe(200);
     const res = await patchSarvam({ enabled: true });
     expect(res.status).toBe(409);
@@ -302,7 +302,8 @@ describe('PUT /v1/admin/integrations/secrets', () => {
     expect(rows[0]?.payload_json).toEqual({});
     const text = await auditText();
     expect(text).not.toContain(SARVAM_VALUE);
-    expect(text).not.toContain('abcd');
+    // The audit rows' ids are random hex, so a hint like 'abcd' can occur in them by chance: check the payloads only.
+    expect(JSON.stringify(rows.map((row) => row.payload_json))).not.toContain('abcd');
   });
 
   it('replaces in place, changes the ciphertext even for the same value, and audits each write', async () => {
@@ -329,9 +330,9 @@ describe('PUT /v1/admin/integrations/secrets', () => {
     expect((await auditRows('INTEGRATION_SECRET_SET')).length).toBe(auditBefore + 2);
   });
 
-  it('can save all six names', async () => {
+  it('can save every name', async () => {
     for (const keyName of SHARED_SECRET_NAMES) {
-      if (keyName === 'SARVAM_API_KEY' || keyName === 'META_WABA_TOKEN') continue;
+      if (keyName === 'SARVAM_API_KEY') continue;
       const res = await putSecret(keyName, `value-for-${keyName}-1234567890`);
       expect(res.status, keyName).toBe(200);
     }
@@ -344,14 +345,14 @@ describe('PUT /v1/admin/integrations/secrets', () => {
 
   it('trims surrounding whitespace and hides short values completely', async () => {
     const padded = '  padded-secret-value-xyz  \n';
-    const res = await putSecret('META_APP_SECRET', padded);
+    const res = await putSecret('RAZORPAY_KEY_SECRET', padded);
     expect(res.status).toBe(200);
-    const row = await secretRow('META_APP_SECRET');
+    const row = await secretRow('RAZORPAY_KEY_SECRET');
     expect(await decrypt(RING1, unpackEncrypted(row.value_encrypted_aes256))).toBe('padded-secret-value-xyz');
     expect(row.masked_hint).toBe('••••-xyz');
 
     const short = 'abcdefghijklmno';
-    const shortRes = await putSecret('META_APP_SECRET', short);
+    const shortRes = await putSecret('RAZORPAY_KEY_SECRET', short);
     expect(shortRes.status).toBe(200);
     const shortItem = integrationSecretSchema.parse(await shortRes.json());
     expect(shortItem.maskedHint).toBe('••••••••');
@@ -390,7 +391,7 @@ describe('broken key ring', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       const value = 'never-logged-value-1234567890';
-      const res = await putSecret('META_WABA_TOKEN', value, cookie(), brokenEnv);
+      const res = await putSecret('RAZORPAY_KEY_ID', value, cookie(), brokenEnv);
       expect(res.status).toBe(500);
       const text = await res.text();
       expect(errorBodySchema.parse(JSON.parse(text)).code).toBe('INTERNAL_ERROR');
@@ -439,7 +440,7 @@ describe('overview', () => {
     const body = adminOverviewSchema.parse(JSON.parse(text));
     expect(body.readiness.secretsConfigured).toEqual([...SHARED_SECRET_NAMES].sort());
     expect(text).not.toContain('••••');
-    for (const value of [SARVAM_VALUE, 'meta-waba-token-1234567890', 'padded-secret-value-xyz']) {
+    for (const value of [SARVAM_VALUE, 'padded-secret-value-xyz']) {
       expect(text).not.toContain(value);
     }
   });

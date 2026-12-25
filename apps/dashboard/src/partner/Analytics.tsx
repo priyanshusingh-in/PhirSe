@@ -6,8 +6,6 @@ import { errorText, ownerRequest } from './api';
 
 const STEPS: [keyof Counts['funnel'], string][] = [
   ['scans', 'Cafe page opens'],
-  ['otpSent', 'Codes sent'],
-  ['verified', 'Codes confirmed'],
   ['played', 'Games played'],
   ['wins', 'Rewards won'],
   ['redeemed', 'Rewards redeemed'],
@@ -63,7 +61,6 @@ export function Analytics() {
                 </div>
               ))}
             </dl>
-            <p className={hintClass}>Players who are already signed in play without a new code.</p>
           </section>
           <section aria-label="Audience" className={cardClass}>
             <h2 className={headingClass}>Who your offers can reach</h2>
@@ -75,7 +72,7 @@ export function Analytics() {
                 </div>
               ))}
             </dl>
-            <p className={hintClass}>Only players who ticked your offers box. Their numbers are never shown to you.</p>
+            <p className={hintClass}>Only players who ticked your offers box. Their emails are never shown to you.</p>
           </section>
         </>
       )}

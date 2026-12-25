@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router';
-import { okResponseSchema, ownerCafeSchema, type OwnerCafe } from '@phirse/shared';
+import { SUPPORT_EMAIL, okResponseSchema, ownerCafeSchema, type OwnerCafe } from '@phirse/shared';
 
 import { ApiError } from '../shared/request';
 import { cardClass, headingClass, navLinkClass, primaryButtonClass, secondaryButtonClass } from '../shared/ui';
@@ -84,6 +84,12 @@ export function PartnerPortal() {
         <NavLink className={navLinkClass} to="/billing">Billing</NavLink>
         <button className={`ml-auto ${secondaryButtonClass}`} onClick={signOut} type="button">Sign out</button>
       </nav>
+      {session.cafe.status === 'SUSPENDED' && (
+        <p className="mb-4 rounded-md border border-danger bg-surface p-4 text-danger" role="alert">
+          Your cafe is suspended: players cannot play here and offers and payments are off. Write to{' '}
+          <a className="font-semibold underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+        </p>
+      )}
       {session.cafe.plan.state !== 'PAID' && location.pathname !== '/billing' && (
         <p className="mb-4 rounded-md border border-border bg-surface p-4 text-ink" role="status">
           {session.cafe.plan.state === 'GRACE' ? 'Your plan has ended.' : 'Players cannot play until your plan is paid.'}{' '}

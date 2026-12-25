@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type SubmitEvent } from 'react';
 import { adminTenantSchema, adminTenantsResponseSchema, type AdminTenant, type AdminTenantsResponse } from '@phirse/shared';
 
-import { formatPaise } from '../shared/money';
 import {
   cardClass,
   errorClass,
@@ -13,12 +12,14 @@ import {
   tagOffClass,
   tagOnClass,
 } from '../shared/ui';
+import { longDay } from '../shared/dates';
+import { CafeActions } from './CafeActions';
 import { adminErrorText } from './errors';
 import { useAdminRequest } from './session';
 
 const PLAN_STATES = { UNPAID: 'not paid', PAID: 'paid', GRACE: 'in grace days', LAPSED: 'lapsed' } as const;
 
-/** Every cafe: its plan, wallet and codes this month, with suspend and activate. No customer data. */
+/** Every cafe: its plan state, with suspend and activate. No customer data. */
 export function Cafes() {
   const request = useAdminRequest();
   const [typed, setTyped] = useState('');
@@ -78,11 +79,13 @@ export function Cafes() {
               </span>
             </div>
             <p className="mt-1 break-all text-sm text-ink-muted">
-              /{cafe.slug} · {cafe.ownerEmail}{cafe.emailVerified ? '' : ' (not confirmed)'}{cafe.city === null ? '' : ` · ${cafe.city}`}
+              /{cafe.slug}
+            </p>
+            <p className="break-all text-sm text-ink-muted">
+              {cafe.ownerEmail}{cafe.emailVerified ? '' : ' (not confirmed)'}{cafe.city === null ? '' : `, ${cafe.city}`}
             </p>
             <p className="mt-1 text-sm text-ink">
-              {cafe.planTier} plan, {PLAN_STATES[cafe.planState]}{cafe.paidUntil === null ? '' : ` (until ${cafe.paidUntil})`} · Wallet{' '}
-              {formatPaise(cafe.walletBalancePaise)} · {cafe.otpsThisMonth} codes this month
+              Plan {PLAN_STATES[cafe.planState]}{cafe.paidUntil === null ? '' : ` (until ${longDay(cafe.paidUntil)})`}
             </p>
             {cafe.status === 'SUSPENDED' ? (
               <button className={`mt-3 ${secondaryButtonClass}`} onClick={() => { setStatus(cafe, 'ACTIVE'); }} type="button">
@@ -97,6 +100,7 @@ export function Cafes() {
             ) : (
               <button className={`mt-3 ${secondaryButtonClass}`} onClick={() => { setAsking(cafe.id); }} type="button">Suspend</button>
             )}
+            <CafeActions cafe={cafe} onChanged={load} />
           </li>
         ))}
       </ul>

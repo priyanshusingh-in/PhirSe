@@ -2,6 +2,8 @@
 import {
   adminOverviewSchema,
   adminPlatformConfigSchema,
+  couponListResponseSchema,
+  couponSchema,
   errorBodySchema,
   platformStatusSchema,
   pricingListResponseSchema,
@@ -41,14 +43,7 @@ const concurrentApp = () => createApp({ openDb: () => pgOpenDb(url), hit: () => 
 
 const cookie = (): Record<string, string> => ({ cookie: `${COOKIE_NAME}=${sessionToken}` });
 
-const PRICING = {
-  basePlanPaise: 99900,
-  proPlanPaise: 199900,
-  baseOtpQuota: 500,
-  proOtpQuota: 2000,
-  otpOveragePaise: 150,
-  whatsappMarketingPaise: 80,
-};
+const PRICING = { planPaise: 99900 };
 
 async function postJson(path: string, body: unknown, headers: Record<string, string> = {}) {
   return app().request(path, {
@@ -76,6 +71,11 @@ async function configRow(): Promise<{ is_platform_live: boolean; updated_at: Dat
   return one(res.rows) as { is_platform_live: boolean; updated_at: Date; player_coming_soon_headline: string };
 }
 
+async function currentPlanPaise(): Promise<number> {
+  const res = await client.query<{ plan_paise: number }>('select plan_paise from platform_pricing order by created_at desc, id desc limit 1');
+  return one(res.rows).plan_paise;
+}
+
 async function pricingCount(): Promise<number> {
   const res = await client.query<{ n: string }>('select count(*) as n from platform_pricing');
   return Number(one(res.rows).n);
@@ -100,6 +100,9 @@ describe('auth on the platform routes', () => {
     ['GET', '/v1/admin/pricing'],
     ['POST', '/v1/admin/pricing'],
     ['GET', '/v1/admin/overview'],
+    ['GET', '/v1/admin/coupons'],
+    ['POST', '/v1/admin/coupons'],
+    ['PATCH', '/v1/admin/coupons/00000000-0000-4000-8000-000000000000'],
   ];
 
   it('returns 401 UNAUTHENTICATED with no cookie, a garbage cookie or an expired session, and changes nothing', async () => {
@@ -145,7 +148,7 @@ describe('GET /v1/admin/platform/config', () => {
     const body = adminPlatformConfigSchema.parse(await res.json());
     expect(body.isPlatformLive).toBe(false);
     expect(body.supportEmail).toBe('help@test.in');
-    expect(body).toMatchObject({ grievanceName: '', grievanceEmail: '' });
+    expect(body).toMatchObject({ grievanceName: 'ByteFwd Support', grievanceEmail: 'help@test.in' });
     expect(body.updatedByAdminId).toBeNull();
     expect(body.playerComingSoonHeadline).toBe('Launching shortly');
     expect(body.partnerComingSoonHeadline).toBe('Partner portal launching soon');
@@ -355,11 +358,11 @@ describe('pricing', () => {
 
   it('inserts a second version and never touches the first', async () => {
     const first = await client.query('select * from platform_pricing');
-    const secondPricing = { ...PRICING, basePlanPaise: 89900 };
+    const secondPricing = { planPaise: 89900 };
     const res = await postJson('/v1/admin/pricing', secondPricing, cookie());
     expect(res.status).toBe(201);
     const body = pricingVersionSchema.parse(await res.json());
-    expect(body.basePlanPaise).toBe(89900);
+    expect(body.planPaise).toBe(89900);
 
     const after = await client.query('select * from platform_pricing order by created_at, id');
     expect(after.rows).toHaveLength(2);
@@ -369,20 +372,30 @@ describe('pricing', () => {
     const list = pricingListResponseSchema.parse(await (await app().request('/v1/admin/pricing', { headers: cookie() })).json());
     expect(list.versions).toHaveLength(2);
     expect(list.versions[0]?.id).toBe(body.id);
-    expect(list.versions[1]?.basePlanPaise).toBe(PRICING.basePlanPaise);
+    expect(list.versions[1]?.planPaise).toBe(PRICING.planPaise);
+  });
+
+  it('accepts a free plan (0) and records it', async () => {
+    const res = await postJson('/v1/admin/pricing', { planPaise: 0 }, cookie());
+    expect(res.status).toBe(201);
+    expect(pricingVersionSchema.parse(await res.json()).planPaise).toBe(0);
+    expect(await currentPlanPaise()).toBe(0);
+    // Put the paid price back so later tests see the usual plan.
+    expect((await postJson('/v1/admin/pricing', PRICING, cookie())).status).toBe(201);
   });
 
   it('rejects invalid bodies with 400 and inserts nothing', async () => {
     const before = await pricingCount();
-    const keys = Object.keys(PRICING) as (keyof typeof PRICING)[];
-    const badBodies: unknown[] = keys.map((key) => ({ ...PRICING, [key]: 0 }));
-    badBodies.push({ ...PRICING, basePlanPaise: -1 });
-    badBodies.push({ ...PRICING, proPlanPaise: 1.5 });
-    badBodies.push({ ...PRICING, otpOveragePaise: 2_000_000_001 });
-    badBodies.push({ ...PRICING, whatsappMarketingPaise: '80' });
-    badBodies.push({ basePlanPaise: PRICING.basePlanPaise }); // missing five fields
-    badBodies.push({ ...PRICING, extra: 1 });
-    badBodies.push('not json');
+    const badBodies: unknown[] = [
+      { planPaise: -1 },
+      { planPaise: 1.5 },
+      { planPaise: 2_000_000_001 },
+      { planPaise: '99900' },
+      {}, // missing the price
+      { planPaise: 99900, basePlanPaise: 99900 }, // the old fields are refused
+      { ...PRICING, extra: 1 },
+      'not json',
+    ];
 
     for (const body of badBodies) {
       const res = await postJson('/v1/admin/pricing', body, cookie());
@@ -390,6 +403,72 @@ describe('pricing', () => {
       expect(errorBodySchema.parse(await res.json()).code).toBe('VALIDATION_ERROR');
     }
     expect(await pricingCount()).toBe(before);
+  });
+});
+
+describe('coupons', () => {
+  const COUPON = { code: 'chai10', percentOff: 10, startsOn: null, expiresOn: '2099-12-31', maxUses: 5 };
+
+  it('creates a coupon in upper case, audits it and lists it with no uses', async () => {
+    const res = await postJson('/v1/admin/coupons', COUPON, cookie());
+    expect(res.status).toBe(201);
+    const body = couponSchema.parse(await res.json());
+    expect(body).toMatchObject({ code: 'CHAI10', percentOff: 10, maxUses: 5, usedCount: 0, isActive: true });
+
+    const rows = await auditRows('COUPON_CREATED');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.target_id).toBe(body.id);
+
+    const list = couponListResponseSchema.parse(await (await app().request('/v1/admin/coupons', { headers: cookie() })).json());
+    expect(list.coupons.map((c) => c.code)).toEqual(['CHAI10']);
+  });
+
+  it('refuses a code in use already, whatever its case, with 409 and no second row', async () => {
+    const res = await postJson('/v1/admin/coupons', { ...COUPON, code: 'Chai10' }, cookie());
+    expect(res.status).toBe(409);
+    expect(errorBodySchema.parse(await res.json()).code).toBe('CONFLICT');
+    const count = await client.query<{ n: string }>('select count(*) as n from coupons');
+    expect(one(count.rows).n).toBe('1');
+    expect(await auditRows('COUPON_CREATED')).toHaveLength(1);
+  });
+
+  it('refuses invalid bodies with 400 and inserts nothing', async () => {
+    const badBodies: unknown[] = [
+      { ...COUPON, percentOff: 0 },
+      { ...COUPON, percentOff: 101 },
+      { ...COUPON, code: 'ab' },
+      { ...COUPON, code: 'bad code' },
+      { ...COUPON, expiresOn: '2099-1-1' },
+      { ...COUPON, startsOn: '2100-01-01' },
+      { ...COUPON, maxUses: 0 },
+      { ...COUPON, isActive: false },
+      'not json',
+    ];
+    for (const body of badBodies) {
+      const res = await postJson('/v1/admin/coupons', body, cookie());
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+    const count = await client.query<{ n: string }>('select count(*) as n from coupons');
+    expect(one(count.rows).n).toBe('1');
+  });
+
+  it('switches a coupon off once and audits it; switching off again changes nothing', async () => {
+    const id = one((await client.query<{ id: string }>('select id from coupons')).rows).id;
+    const off = await patchJson(`/v1/admin/coupons/${id}`, { isActive: false }, cookie());
+    expect(off.status).toBe(200);
+    expect(couponSchema.parse(await off.json()).isActive).toBe(false);
+    expect(await auditRows('COUPON_SWITCHED_OFF')).toHaveLength(1);
+
+    const again = await patchJson(`/v1/admin/coupons/${id}`, { isActive: false }, cookie());
+    expect(again.status).toBe(200);
+    expect(await auditRows('COUPON_SWITCHED_OFF')).toHaveLength(1);
+  });
+
+  it('refuses to switch a coupon back on, and answers 404 for unknown coupons', async () => {
+    const id = one((await client.query<{ id: string }>('select id from coupons')).rows).id;
+    expect((await patchJson(`/v1/admin/coupons/${id}`, { isActive: true }, cookie())).status).toBe(400);
+    expect((await patchJson('/v1/admin/coupons/00000000-0000-4000-8000-000000000000', { isActive: false }, cookie())).status).toBe(404);
+    expect((await patchJson('/v1/admin/coupons/not-an-id', { isActive: false }, cookie())).status).toBe(404);
   });
 });
 
@@ -475,7 +554,6 @@ describe('GET /v1/admin/overview', () => {
       gameSessionsCompleted: 0,
       vouchersIssued: 0,
       vouchersRedeemed: 0,
-      otpVerifiedLast30Days: 0,
     });
   });
 
@@ -490,7 +568,7 @@ describe('GET /v1/admin/overview', () => {
         ('SARVAM_API_KEY', 'super-secret-value-123', 1, '…123')`,
     );
     await client.query(
-      `insert into players (id, phone_hmac, erased_at) values
+      `insert into players (id, google_sub_hmac, erased_at) values
         ('33333333-3333-3333-3333-333333333333', 'hmac-a', null),
         ('44444444-4444-4444-4444-444444444444', 'hmac-b', now())`,
     );
@@ -504,12 +582,6 @@ describe('GET /v1/admin/overview', () => {
         ('77777777-7777-7777-7777-777777777777', '11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333', 'perfect-pour', '55555555-5555-5555-5555-555555555555', 'CODE01', 'Free chai', 'REDEEMED', now(), 'DASHBOARD', now() + interval '7 days'),
         ('88888888-8888-8888-8888-888888888888', '11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333', 'perfect-pour', '66666666-6666-6666-6666-666666666666', 'CODE02', 'Free chai', 'ACTIVE', null, null, now() + interval '7 days')`,
     );
-    await client.query(
-      `insert into otp_verifications (phone_hmac, otp_hash, expires_at, verified_at) values
-        ('hmac-a', 'hash-1', now() + interval '10 minutes', now()),
-        ('hmac-b', 'hash-2', now() + interval '10 minutes', now() - interval '40 days')`,
-    );
-
     const res = await app().request('/v1/admin/overview', { headers: cookie() });
     expect(res.status).toBe(200);
     const text = JSON.stringify(await res.json());
@@ -522,7 +594,6 @@ describe('GET /v1/admin/overview', () => {
       gameSessionsCompleted: 1,
       vouchersIssued: 2,
       vouchersRedeemed: 1,
-      otpVerifiedLast30Days: 1,
     });
     expect(text).not.toContain('super-secret-value-123');
   });

@@ -106,7 +106,7 @@ async function resultOf(db: Conn, cafe: Tenant, sessionId: string, nearMiss: boo
   const score = session?.score ?? 0;
   const high = (await highScoreToday(db, cafe.id, now)) ?? score;
   const [voucher] = await db.select().from(vouchers).where(eq(vouchers.sessionId, sessionId));
-  if (voucher) return { outcome: 'WIN', score, highScoreToday: high, voucher: toVoucher(voucher, cafe.name) };
+  if (voucher) return { outcome: 'WIN', score, highScoreToday: high, voucher: toVoucher(voucher, cafe) };
   if (session?.won) return { outcome: 'SOLD_OUT', score, highScoreToday: high };
   const [game] = await db
     .select({ text: tenantGames.consolationText })
