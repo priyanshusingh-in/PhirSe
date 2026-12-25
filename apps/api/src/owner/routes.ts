@@ -49,8 +49,10 @@ const PHOTO_LIMIT = { limit: 20, windowSeconds: 3600 };
 export const OWNER_MAIL_DAY = { limit: 15, windowSeconds: 86_400 };
 /** Held back for password resets, so sign-ups cannot use up account recovery. Together with the above: 20 a day. */
 const RESET_MAIL_DAY = { limit: 5, windowSeconds: 86_400 };
-/** One cafe, or one network address, may take only part of the reset share. */
-const RESET_PER_SOURCE_DAY = { limit: 2, windowSeconds: 86_400 };
+/** One network address may take only part of the reset share. */
+const RESET_PER_IP_DAY = { limit: 2, windowSeconds: 86_400 };
+/** Short, so a stranger asking for a cafe's reset cannot keep its owner out for the day. */
+const RESET_PER_CAFE = { limit: 2, windowSeconds: 1800 };
 /** Account emails one address may cause in a day. */
 const MAIL_IP_DAY = { limit: 5, windowSeconds: 86_400 };
 const VERIFY_HOURS = 24;
@@ -273,14 +275,14 @@ export function ownerRoutes(deps: AppDeps) {
     const input = await body(c, forgotPasswordRequestSchema);
     await limitAuth(deps, c.env, 'forgot-password', input.email, clientIp(c));
     await limit(deps, c.env, `mail-ip:${clientIp(c)}`, [MAIL_IP_DAY]);
-    const fromAddress = await deps.hit(c.env, `reset-ip:${clientIp(c)}`, [RESET_PER_SOURCE_DAY]);
+    const fromAddress = await deps.hit(c.env, `reset-ip:${clientIp(c)}`, [RESET_PER_IP_DAY]);
     await deps.openDb(c.env)((db) =>
       // The row stays locked until the link is written, so an admin's email change cannot slip in between.
       db.transaction(async (tx) => {
         const [tenant] = await tx.select().from(tenants).where(eq(tenants.ownerEmail, input.email)).limit(1).for('update');
         // A spent budget skips the mail silently, so the answer never shows whether the email has an account.
         if (!tenant || !fromAddress.allowed) return;
-        if (!(await deps.hit(c.env, `reset-cafe:${tenant.id}`, [RESET_PER_SOURCE_DAY])).allowed) return;
+        if (!(await deps.hit(c.env, `reset-cafe:${tenant.id}`, [RESET_PER_CAFE])).allowed) return;
         if (!(await deps.hit(c.env, 'owner-mail:reset', [RESET_MAIL_DAY])).allowed) {
           console.warn('password reset mail budget spent for today');
           return;

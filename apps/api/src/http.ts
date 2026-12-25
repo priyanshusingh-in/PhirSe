@@ -27,7 +27,18 @@ export async function body<T>(c: Context, schema: Schema<T>): Promise<T> {
   return parsed.data;
 }
 
-export const clientIp = (c: Context): string => c.req.header('CF-Connecting-IP') ?? 'unknown';
+export const clientIp = (c: Context): string => networkOf(c.req.header('CF-Connecting-IP') ?? 'unknown');
+
+/** One IPv6 customer holds a whole /64 and can change address at will, so limits count the /64. IPv4 is kept whole. */
+export function networkOf(address: string): string {
+  if (!address.includes(':') || address.includes('.')) return address;
+  const [head = '', tail] = address.toLowerCase().split('::');
+  const first = head === '' ? [] : head.split(':');
+  const last = tail === undefined || tail === '' ? [] : tail.split(':');
+  const zeros = tail === undefined ? [] : Array<string>(Math.max(0, 8 - first.length - last.length)).fill('0');
+  const groups = [...first, ...zeros, ...last].slice(0, 4).map((group) => group.replace(/^0+(?=.)/, ''));
+  return `${groups.join(':')}::/64`;
+}
 
 /** Count one hit, or refuse with the time to wait. */
 export async function limit(deps: AppDeps, env: Env, key: string, rules: Rule[]): Promise<void> {
