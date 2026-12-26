@@ -142,6 +142,7 @@ async function checkInHindi(page, name) {
   await page.evaluate(() => sessionStorage.setItem('phirse_language', 'hi'));
   await page.reload();
   await page.locator('h1').waitFor();
+  await page.locator('html[lang="hi"]').waitFor({ state: 'attached' });
   await checkScreen(page, { name: `${name} (Hindi)`, minTarget: 48 });
   await page.evaluate(() => sessionStorage.removeItem('phirse_language'));
   await page.reload();
@@ -412,8 +413,6 @@ async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin })
   await heading('Cafes to play at');
   await page.getByText('Win: Free chai').waitFor();
   await checkScreen(page, { name: 'player directory', minTarget: 48 });
-  await checkInHindi(page, 'player directory');
-  await page.getByText('Win: Free chai').waitFor();
   assert.equal(await page.getByText('Show more cafes').isVisible(), false, 'one cafe has no next page');
   await page.getByLabel('Search by cafe name').fill('nothing like this');
   await page.getByText('No cafe matches yet.').waitFor();

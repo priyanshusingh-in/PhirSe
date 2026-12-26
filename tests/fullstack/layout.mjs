@@ -23,6 +23,8 @@ export async function screenshot(page, name) {
   if (process.env.SCREENSHOTS !== 'true') return;
   screens += 1;
   const file = `${String(screens).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '-')}-${page.viewportSize().width}.png`;
+  // Let the resized page paint first, or parts of a tall screen can come out blank.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   await page.screenshot({ path: fileURLToPath(new URL(`./test-results/screens/${file}`, import.meta.url)), fullPage: true });
 }
 
@@ -66,8 +68,9 @@ async function layoutProblems(page, minTarget) {
 }
 
 /**
- * Tab through the first controls from the top of the page. Each control that takes focus must show a ring; a press that
- * leaves the document (after the last control) is skipped. Fails when no control takes focus at all.
+ * Tab through five controls, carrying on from where the last walk stopped. Each control that takes focus must
+ * show a ring; a press that leaves the document (after the last control) is skipped. Fails when no control takes
+ * focus at all.
  */
 async function focusProblems(page) {
   const problems = [];
@@ -82,7 +85,8 @@ async function focusProblems(page) {
       const ring = (style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0) || style.boxShadow !== 'none';
       return {
         name: `${element.tagName.toLowerCase()} "${(element.getAttribute('aria-label') || element.textContent || '').trim().slice(0, 30)}"`,
-        keyboard: element.matches(':focus-visible'),
+        // A date input's calendar button leaves the input without :focus-visible; its ring is still checked.
+        keyboard: element.matches(':focus-visible, input[type=date]'),
         ring,
       };
     });

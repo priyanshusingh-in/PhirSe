@@ -89,7 +89,9 @@
     line-height: 1.5;
   }
 
-  :focus-visible {
+  /* The calendar button inside a date input takes focus without the input matching :focus-visible. */
+  :focus-visible,
+  input[type='date']:focus-within {
     outline: 2px solid var(--color-ink);
     outline-offset: 2px;
   }

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 
-import { MascotPlaceholder } from '../shared/MascotPlaceholder';
 import { loadPartnerStatus, type PartnerStatus } from '../shared/status';
 import { PartnerLayout } from './PartnerLayout';
 import { PartnerPortal } from './PartnerPortal';
@@ -33,7 +32,7 @@ function ComingSoonScreen({
   return (
     <section className="max-w-xl" data-screen="coming-soon">
       <div className={cardClass}>
-        <MascotPlaceholder />
+        <img alt="" className="h-40 w-auto" height={400} src="/art/chotu-welcome.webp" width={256} />
         <h1 className={`mt-4 ${headingClass}`}>{headline}</h1>
         <p className="mt-2 text-ink-muted">{subtext}</p>
         <p className="mt-4">

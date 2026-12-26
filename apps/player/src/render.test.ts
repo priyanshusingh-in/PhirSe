@@ -53,7 +53,7 @@ describe('render', () => {
 
     expect(root.querySelector('h1')?.textContent).toBe('<img src=x onerror=alert(1)>');
     expect(root.querySelector('.subtext')?.textContent).toBe('<script>alert(1)</script>');
-    expect(root.querySelector('img')).toBeNull();
+    expect(root.querySelector('img[src="x"]')).toBeNull();
     expect(root.querySelector('script')).toBeNull();
   });
 

@@ -94,7 +94,7 @@ describe('partner area', () => {
       await screen.findByRole('heading', { name: 'Partner portal launching soon' }),
     ).toBeTruthy();
     expect(screen.getByText('We are getting ready for cafes. Check back shortly.')).toBeTruthy();
-    expect(screen.getByText('Mascot goes here (AST-02)')).toBeTruthy();
+    expect(document.querySelector('img[src="/art/chotu-welcome.webp"]')).toBeTruthy();
     expect(screen.queryByText('Player text')).toBeNull();
     expectSingleScreen('coming-soon');
   });
@@ -140,7 +140,7 @@ describe('partner area', () => {
     renderAt('/');
 
     expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeTruthy();
-    expect(document.querySelector('img')).toBeNull();
+    expect(document.querySelector('img[src="x"]')).toBeNull();
     expect(document.querySelector('script')).toBeNull();
   });
 

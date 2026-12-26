@@ -34,9 +34,12 @@ function screenBody(state: PlayerState, onRetry: RetryHandler): HTMLElement {
     }
 
     case 'coming-soon': {
-      const mascot = document.createElement('div');
-      mascot.className = 'mascot-placeholder';
-      mascot.textContent = 'Mascot goes here (AST-02)';
+      const mascot = document.createElement('img');
+      mascot.className = 'mascot';
+      mascot.src = '/art/chotu-welcome.webp';
+      mascot.alt = '';
+      mascot.width = 256;
+      mascot.height = 400;
 
       const headline = document.createElement('h1');
       headline.textContent = state.headline;

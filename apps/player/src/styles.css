@@ -84,18 +84,11 @@ p {
   overflow-wrap: break-word;
 }
 
-.mascot-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 260px;
-  margin-bottom: 24px;
-  padding: 12px;
-  border: 1px dashed var(--control);
-  border-radius: 10px;
-  color: var(--ink-muted);
-  font-size: 13px;
-  text-align: center;
+.mascot {
+  display: block;
+  width: auto;
+  height: 260px;
+  margin: 0 auto 24px;
 }
 
 .loading {

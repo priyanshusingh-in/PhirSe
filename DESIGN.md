@@ -258,7 +258,7 @@ Flat. Panels are separated by hairlines and ground colour. No card shadows, grad
 | Cafe card | Photo, name on accent, area and city, address, directions, reward, "Play here" |
 | Coming Soon | Separate player and partner versions |
 
-Brand mark and mascot are not drawn yet (AST-01 to AST-06). Their places show a labelled empty box; no stand-in art.
+Brand art lives in `packages/shared/assets/brand`; apps serve small copies from their `public` folder. Both Coming Soon screens show the welcome mascot (AST-02). The near-miss retry mascot (AST-04) is not drawn yet.
 
 ## Do's and Don'ts
 

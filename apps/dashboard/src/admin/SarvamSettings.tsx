@@ -148,11 +148,12 @@ export function SarvamSettings({ settings, sarvamKeyConfigured, onSaved }: Sarva
         />
 
         <div className="mt-4">
-          <label className={`${labelClass} flex cursor-pointer items-center gap-2`}>
+          <label className={`${labelClass} flex min-h-11 cursor-pointer items-center gap-2`}>
             <input
               aria-describedby={checkboxDisabled ? 'sarvam-enabled-help' : describedBy}
               aria-invalid={error !== null}
               checked={fields.enabled}
+              className="h-5 w-5 accent-brand"
               disabled={checkboxDisabled || busy}
               onChange={(event) => { setField('enabled', event.target.checked); }}
               type="checkbox"

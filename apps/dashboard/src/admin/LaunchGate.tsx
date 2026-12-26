@@ -176,7 +176,7 @@ export function LaunchGate() {
                 </button>
                 {!pricingConfigured && (
                   <Link
-                    className="mt-2 inline-block text-sm font-semibold text-brand hover:text-brand-hover"
+                    className="mt-2 flex min-h-11 w-fit items-center text-sm font-semibold text-brand hover:text-brand-hover"
                     to="/admin/pricing"
                   >
                     Set pricing before going live.
