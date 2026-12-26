@@ -345,7 +345,7 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | [x] | Cloudflare and Neon accounts | INF-1, INF-2 |
 | [x] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
 | [ ] | Brevo account (free plan), `bytefwd.tech` sending subdomain verified, API key | owner mail and offers |
-| [ ] | Google OAuth client (one per environment) | customer sign-in |
+| [~] | Google OAuth client (one per environment); the local one is made and accepted by Google (2026-12-26) | customer sign-in |
 | [ ] | Razorpay account with KYC | billing |
 | [ ] | Sarvam API key | copy improver |
 | [ ] | Grievance Officer name and contact | `/privacy` |
