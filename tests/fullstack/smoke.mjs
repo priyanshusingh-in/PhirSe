@@ -11,7 +11,7 @@ import { chromium } from 'playwright-core';
 import { totpCode } from '../../apps/api/src/admin/totp.ts';
 // Imports nothing but zod at run time, so Node can load it as it is.
 import { DRIP_MS, SETTLE_MS, cupsFor, levelAfterRelease } from '../../packages/shared/src/perfect-pour.ts';
-import { checkScreen } from './layout.mjs';
+import { assertLayout, checkScreen, layoutFindings, screenshot } from './layout.mjs';
 
 export async function smoke({ apiOrigin, playerOrigin, dashboardOrigin, admin }) {
   const status = await (await fetch(`${apiOrigin}/v1/platform/status`)).json();
@@ -22,39 +22,46 @@ export async function smoke({ apiOrigin, playerOrigin, dashboardOrigin, admin })
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   // Recorded all the way, saved only on failure: DOM snapshots, console and network (spec 10.1).
   await context.tracing.start({ screenshots: true, snapshots: true });
-  const page = await context.newPage();
-  page.setDefaultTimeout(15_000);
+  context.setDefaultTimeout(15_000);
   const problems = [];
-  page.on('pageerror', (error) => problems.push(error.message));
+  // Every tab is watched, the counter's too.
+  context.on('weberror', (error) => problems.push(error.error().message));
   // The app asks "who am I" while signed out, so the browser logs 4xx answers it handles itself. Server faults are not
   // expected: those fail the run. Script errors reach the page as pageerror, above.
-  page.on('console', (message) => {
+  context.on('console', (message) => {
     if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) problems.push(`console: ${message.text()}`);
   });
-  page.on('response', (response) => {
+  context.on('response', (response) => {
     if (response.status() >= 500) problems.push(`server error ${response.status()} from ${response.url()}`);
   });
+  const page = await context.newPage();
   const heading = (name) => page.getByRole('heading', { name, exact: true }).waitFor();
+  const check = (name) => checkScreen(page, { name, minTarget: 44 });
 
   try {
     await page.goto(playerOrigin);
     await heading(status.comingSoon.player.headline);
+    await checkScreen(page, { name: 'player coming soon', minTarget: 48 });
     await page.goto(dashboardOrigin);
     await heading(status.comingSoon.partner.headline);
+    await check('partner coming soon');
 
     await page.goto(`${dashboardOrigin}/admin`);
     await heading('Sign in to Super-Admin');
+    await check('admin sign-in');
     await page.getByLabel('Email').fill(admin.email);
     await page.getByLabel('Password').fill(admin.password);
     await page.getByRole('button', { name: 'Continue' }).click();
 
     await heading('Set up your authenticator app');
+    await check('admin authenticator setup');
     const secret = (await page.locator('#signin-setup-key').innerText()).replace(/\s/g, '');
     await page.getByLabel('Code', { exact: true }).fill(await totpCode(secret, Date.now()));
     await page.getByRole('button', { name: 'Confirm code' }).click();
     await page.getByLabel('I have saved these codes').check();
     await page.getByRole('button', { name: 'Continue to Super-Admin' }).click();
     await heading('Launch gate');
+    await check('admin launch gate');
 
     let reads = 0;
     page.on('request', (request) => {
@@ -78,9 +85,11 @@ export async function smoke({ apiOrigin, playerOrigin, dashboardOrigin, admin })
     await page.getByRole('dialog').getByRole('button', { name: 'Turn on' }).click();
     await panel.getByRole('status').filter({ hasText: 'Saved.' }).waitFor();
     await panel.getByText('On', { exact: true }).waitFor();
+    await check('admin game catalog');
 
     await customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin });
 
+    assertLayout();
     assert.deepEqual(problems, [], 'no page may throw');
   } catch (error) {
     const results = (name) => fileURLToPath(new URL(`./test-results/${name}`, import.meta.url));
@@ -88,7 +97,7 @@ export async function smoke({ apiOrigin, playerOrigin, dashboardOrigin, admin })
     const trace = results('smoke-trace.zip');
     await page.screenshot({ path: shot, fullPage: true }).catch(() => {});
     await context.tracing.stop({ path: trace }).catch(() => {});
-    console.error(`page: ${page.url()}\nscreenshot: ${shot}\ntrace: ${trace}\npage errors: ${problems.join(' | ') || 'none'}`);
+    console.error(`page: ${page.url()}\nscreenshot: ${shot}\ntrace: ${trace}\npage errors: ${problems.join(' | ') || 'none'}\nlayout findings: ${layoutFindings().join(' | ') || 'none'}`);
     throw error;
   } finally {
     await browser.close();
@@ -128,6 +137,17 @@ async function offerEmail(apiOrigin) {
 /** The stop token: the stop link in the offer's text carries it after `#token=`. */
 const stopTokenOf = (offer) => /\/privacy#token=(\S+)/.exec(offer.text)?.[1];
 
+/** Draw the same player screen again in Hindi, check it, and go back. */
+async function checkInHindi(page, name) {
+  await page.evaluate(() => sessionStorage.setItem('phirse_language', 'hi'));
+  await page.reload();
+  await page.locator('h1').waitFor();
+  await checkScreen(page, { name: `${name} (Hindi)`, minTarget: 48 });
+  await page.evaluate(() => sessionStorage.removeItem('phirse_language'));
+  await page.reload();
+  await page.locator('h1').waitFor();
+}
+
 /** How long to hold so the cup ends on its line. */
 function holdFor(cup) {
   let holdMs = 1;
@@ -156,9 +176,23 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   const live = await page.request.patch(`${dashboardOrigin}/v1/admin/platform/config`, { data: { isPlatformLive: true } });
   assert.equal(live.status(), 200, await live.text());
 
+  for (const [path, title] of [
+    ['pricing', 'Pricing'],
+    ['coupons', 'Coupons'],
+    ['integrations', 'AI and integrations'],
+  ]) {
+    await page.goto(`${dashboardOrigin}/admin/${path}`);
+    await heading(title);
+    await checkScreen(page, { name: `admin ${path}`, minTarget: 44 });
+  }
+
   // The cafe owner.
+  await page.goto(`${dashboardOrigin}/forgot-password`);
+  await heading('Reset your password');
+  await checkScreen(page, { name: 'partner forgot password', minTarget: 44 });
   await page.goto(`${dashboardOrigin}/register`);
   await heading('Register your cafe');
+  await checkScreen(page, { name: 'partner register', minTarget: 44 });
   await page.getByLabel('Cafe name').fill('Smoke Cafe');
   await page.getByLabel(/^Player address/).fill('smoke-cafe');
   await page.getByLabel('Email').fill('owner@example.com');
@@ -183,6 +217,7 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   await page.getByRole('button', { name: 'Pay now (test)' }).click();
   await page.getByRole('status').filter({ hasText: 'Test payment done.' }).waitFor();
   await page.getByText(/^Paid until /).waitFor();
+  await checkScreen(page, { name: 'partner billing', minTarget: 44 });
 
   // Thirty days are left now, so a free month is refused: the page says so, and the server refuses the claim too.
   await page.getByLabel('Coupon code (optional)', { exact: true }).fill('SMOKEFREE');
@@ -205,8 +240,10 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   const game = page.getByRole('region', { name: 'Perfect Pour' });
   await game.getByLabel('Reward', { exact: true }).fill('Free chai');
   await game.getByLabel('Offer this game').check();
+  await game.getByLabel(/^Days a voucher stays valid/).fill('3');
   await game.getByRole('button', { name: 'Save game' }).click();
   await saved(game);
+  await checkScreen(page, { name: 'partner games', minTarget: 44 });
 
   // The customer signs in with Google, then agrees at the cafe.
   await page.goto(`${playerOrigin}/smoke-cafe`);
@@ -226,11 +263,18 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await heading('Ready to play?');
   await checkScreen(page, { name: 'player game picker', minTarget: 48 });
+  await checkInHindi(page, 'player game picker');
+  await heading('Ready to play?');
+
+  // Played at a phone's size, as customers will.
+  await page.setViewportSize({ width: 390, height: 844 });
 
   const started = page.waitForResponse((response) => response.url().endsWith('/v1/play/sessions/start'));
   await page.getByRole('button', { name: 'Play Perfect Pour' }).click();
   const session = await (await started).json();
   const canvas = page.getByRole('button', { name: 'Hold to pour, let go at the line' });
+  await canvas.waitFor();
+  await screenshot(page, 'player game');
   for (const cup of cupsFor(session.seed, session.config)) {
     // Timed inside the page, and by busy waiting: driver calls and timers run late enough to spoil a pour.
     await canvas.evaluate(
@@ -249,24 +293,41 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   }
   await heading('Free chai');
   await checkScreen(page, { name: 'player voucher', minTarget: 48 });
+  // Three days, counting the day it was won: the last one is two days ahead in India.
+  const lastDay = new Date(Date.now() + 5.5 * 3_600_000 + 2 * 86_400_000).getUTCDate();
+  await page.getByText(new RegExp(`^Valid until ${lastDay}\\b`)).waitFor();
+  await checkInHindi(page, 'player voucher');
   const code = await page.locator('.voucher-code').innerText();
 
   // The counter: a signed-out staff member opens a redeem link and must still have the code after signing in.
   // The test builds the link itself; the QR image and the camera are not read.
-  await page.goto(dashboardOrigin);
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await heading('Sign in to your cafe');
-  await page.goto(redeemLink(dashboardOrigin, code));
-  await page.getByLabel('Email').fill('owner@example.com');
-  await page.getByLabel('Password', { exact: true }).fill('smoke-owner-password');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await heading('Redeem a voucher');
-  await checkScreen(page, { name: 'dashboard redeem', minTarget: 44 });
-  assert.equal(await page.getByLabel('Voucher code').inputValue(), code);
-  await page.getByRole('button', { name: 'Redeem', exact: true }).click();
-  await page.getByRole('status').filter({ hasText: 'Hand over: Free chai' }).waitFor();
+  // The customer's voucher stays open in its own tab while the counter works in another.
+  const counter = await page.context().newPage();
+  const counterHeading = (name) => counter.getByRole('heading', { name, exact: true }).waitFor();
+  await counter.goto(dashboardOrigin);
+  await counter.getByRole('button', { name: 'Sign out' }).click();
+  await counterHeading('Sign in to your cafe');
+  await checkScreen(counter, { name: 'partner sign-in', minTarget: 44 });
+  await counter.goto(redeemLink(dashboardOrigin, code));
+  await counter.getByLabel('Email').fill('owner@example.com');
+  await counter.getByLabel('Password', { exact: true }).fill('smoke-owner-password');
+  await counter.getByRole('button', { name: 'Sign in' }).click();
+  await counterHeading('Redeem a voucher');
+  await checkScreen(counter, { name: 'dashboard redeem', minTarget: 44 });
+  assert.equal(await counter.getByLabel('Voucher code').inputValue(), code);
+  await counter.getByRole('button', { name: 'Redeem', exact: true }).click();
+  await counter.getByRole('status').filter({ hasText: 'Hand over: Free chai' }).waitFor();
+  await counter.close();
+
+  // The open voucher notices on its own, and Done leaves it.
+  await page.bringToFront();
+  await page.getByRole('status').filter({ hasText: 'Redeemed. Enjoy!' }).waitFor();
+  await checkScreen(page, { name: 'player redeemed voucher', minTarget: 48 });
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await heading('Ready to play?');
 
   // An offer goes through the local queue, by email, to the one player who agreed.
+  await page.goto(dashboardOrigin);
   await page.getByRole('link', { name: 'Offers' }).click();
   await page.getByRole('button', { name: 'Rainy day chai' }).click();
   await page.getByRole('button', { name: 'Check recipients' }).click();
@@ -278,9 +339,11 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
     await page.getByRole('button', { name: 'Refresh' }).click();
   }
   await offers.getByText('1 sent').waitFor();
+  await checkScreen(page, { name: 'partner offers', minTarget: 44 });
 
   await page.getByRole('link', { name: 'Analytics' }).click();
   await page.getByRole('region', { name: 'Funnel' }).getByText('Rewards redeemed').waitFor();
+  await checkScreen(page, { name: 'partner analytics', minTarget: 44 });
 
   await page.goto(`${playerOrigin}/smoke-cafe`);
   await heading('Ready to play?');
@@ -296,6 +359,7 @@ async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin })
   await page.getByLabel('New city').fill('Pune');
   await page.getByRole('button', { name: 'Add city' }).click();
   await page.getByText('0 cafes').waitFor();
+  await checkScreen(page, { name: 'admin cities', minTarget: 44 });
 
   await page.goto(dashboardOrigin);
   await heading('Your cafe');
@@ -320,6 +384,7 @@ async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin })
   assert.ok(pdf.length > 20_000, 'the poster holds the drawing');
   assert.equal((await saved('QR only (PNG)')).subarray(1, 4).toString(), 'PNG');
   assert.match((await saved('QR only (SVG)')).toString(), /<svg/);
+  await checkScreen(page, { name: 'partner posters', minTarget: 44 });
 
   // A second cafe, set up over the API. This replaces the owner's cookie, which is no longer needed.
   const post = async (path, data, method = 'post') => {
@@ -347,6 +412,8 @@ async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin })
   await heading('Cafes to play at');
   await page.getByText('Win: Free chai').waitFor();
   await checkScreen(page, { name: 'player directory', minTarget: 48 });
+  await checkInHindi(page, 'player directory');
+  await page.getByText('Win: Free chai').waitFor();
   assert.equal(await page.getByText('Show more cafes').isVisible(), false, 'one cafe has no next page');
   await page.getByLabel('Search by cafe name').fill('nothing like this');
   await page.getByText('No cafe matches yet.').waitFor();
@@ -390,9 +457,11 @@ async function privacyLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) {
   await cafe.getByRole('button', { name: 'Yes, suspend' }).click();
   await cafe.getByRole('button', { name: 'Activate' }).click();
   await cafe.getByRole('button', { name: 'Suspend' }).waitFor();
+  await checkScreen(page, { name: 'admin cafes', minTarget: 44 });
 
   await page.goto(`${dashboardOrigin}/admin/campaigns`);
   await page.getByText('Nothing is waiting.').waitFor();
+  await checkScreen(page, { name: 'admin campaigns', minTarget: 44 });
 
   await page.goto(`${dashboardOrigin}/admin`);
   await page.getByLabel(/^Grievance officer name/).fill('ByteFwd Support');
@@ -441,6 +510,7 @@ async function privacyLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) {
   // The stop is in the consent log, shown to Super-Admin without the player's details.
   await page.goto(`${dashboardOrigin}/admin/compliance`);
   await page.getByRole('region', { name: 'Consent log' }).getByText('OPT_OUT').waitFor();
+  await checkScreen(page, { name: 'admin compliance', minTarget: 44 });
 
   await page.context().clearCookies();
   await stopWith('not-ours');

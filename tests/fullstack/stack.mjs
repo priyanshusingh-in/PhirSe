@@ -150,6 +150,8 @@ try {
   console.log('full stack smoke check passed');
 } catch (error) {
   console.error(error);
+  // The log is in a folder stop() removes: print its end first.
+  if (worker) console.error(`API log:\n${readFileSync(apiLog, 'utf8').slice(-6000)}`);
   process.exitCode = 1;
 } finally {
   await stop();

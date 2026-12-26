@@ -82,6 +82,8 @@ jobs:
         if: env.SMOKE == 'true'
         env:
           BROWSER_CHANNEL: chromium
+          # A manual run also saves every screen, for a person to look at.
+          SCREENSHOTS: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
           set -euo pipefail
           for dir in apps/player apps/dashboard tests/fullstack; do
@@ -90,3 +92,11 @@ jobs:
           cd tests/fullstack
           pnpm exec playwright-core install --with-deps chromium
           pnpm test:fullstack:headless
+      - name: Keep the screenshots and any failure trace
+        if: ${{ !cancelled() && env.SMOKE == 'true' && (failure() || github.event_name == 'workflow_dispatch') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: smoke-results
+          path: tests/fullstack/test-results/
+          retention-days: 3
+          if-no-files-found: ignore

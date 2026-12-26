@@ -1,6 +1,9 @@
 // Layout checks for a stable screen at the four viewports spec 10.2 names: no sideways scroll, tap targets of the size
 // DESIGN.md sets, and a visible focus ring after a keyboard Tab. Called between steps, never during a game.
+// Findings are collected and asserted once at the end, so one run reports every screen. With SCREENSHOTS=true each
+// screen is also saved at a phone and a desktop width under test-results/screens.
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 
 export const VIEWPORTS = [
   [360, 800],
@@ -11,6 +14,20 @@ export const VIEWPORTS = [
 
 /** The viewport the smoke run leaves behind, so later steps see the desktop layout they were written for. */
 const DESKTOP = { width: 1440, height: 900 };
+
+const findings = [];
+let screens = 0;
+
+/** Save what is showing now, numbered in the order of the walk. Does nothing unless SCREENSHOTS=true. */
+export async function screenshot(page, name) {
+  if (process.env.SCREENSHOTS !== 'true') return;
+  screens += 1;
+  const file = `${String(screens).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '-')}-${page.viewportSize().width}.png`;
+  await page.screenshot({ path: fileURLToPath(new URL(`./test-results/screens/${file}`, import.meta.url)), fullPage: true });
+}
+
+export const layoutFindings = () => findings;
+export const assertLayout = () => assert.deepEqual(findings, [], 'layout checks');
 
 async function layoutProblems(page, minTarget) {
   return page.evaluate((minTarget) => {
@@ -79,17 +96,18 @@ async function focusProblems(page) {
 }
 
 /**
- * Check the screen that is showing now at all four viewports. Fails with every finding, named by screen and width.
+ * Check the screen that is showing now at all four viewports, noting every finding by screen and width.
  * `minTarget` is 48 on the player and 44 on the dashboard (DESIGN.md).
  */
 export async function checkScreen(page, { name, minTarget }) {
-  const findings = [];
+  // The heading is up; give the screen's own reads a moment to fill it.
+  await page.waitForTimeout(500);
   for (const [width, height] of VIEWPORTS) {
     await page.setViewportSize({ width, height });
+    if (width === 390 || width === 1440) await screenshot(page, name);
     for (const problem of [...(await layoutProblems(page, minTarget)), ...(await focusProblems(page))]) {
       findings.push(`${name} at ${width}px: ${problem}`);
     }
   }
   await page.setViewportSize(DESKTOP);
-  assert.deepEqual(findings, [], 'layout checks');
 }
