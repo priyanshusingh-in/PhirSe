@@ -1,5 +1,5 @@
 import { useEffect, useState, type SubmitEvent } from 'react';
-import { DIFFICULTIES, ownerGameSchema, ownerGamesResponseSchema, textOnAccent, type OwnerGame } from '@phirse/shared';
+import { DIFFICULTIES, MAX_VOUCHER_VALID_DAYS, ownerGameSchema, ownerGamesResponseSchema, textOnAccent, type OwnerGame } from '@phirse/shared';
 
 import { cardClass, errorClass, inputClass, labelClass, headingClass, pageTitleClass, primaryButtonClass, statusClass } from '../shared/ui';
 import { errorText, ownerRequest, useOwner } from './api';
@@ -14,6 +14,7 @@ function GameForm({ game }: { game: OwnerGame }) {
   const [consolation, setConsolation] = useState(game.consolationText ?? '');
   const [daily, setDaily] = useState(String(game.dailyRedemptionLimit));
   const [wins, setWins] = useState(String(game.maxWinsPerPlayerPerDay));
+  const [days, setDays] = useState(String(game.voucherValidDays));
   const [difficulty, setDifficulty] = useState(DIFFICULTIES.find((item) => item === game.config.difficulty) ?? 'normal');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -31,6 +32,7 @@ function GameForm({ game }: { game: OwnerGame }) {
       consolationText: consolation.trim() === '' ? null : consolation,
       dailyRedemptionLimit: Number(daily),
       maxWinsPerPlayerPerDay: Number(wins),
+      voucherValidDays: Number(days),
       config: { difficulty },
     };
     ownerRequest(`/games/${game.id}`, { method: 'PATCH', body }, ownerGameSchema)
@@ -54,6 +56,8 @@ function GameForm({ game }: { game: OwnerGame }) {
         {text('consolation', 'Consolation offer (optional)', consolation, setConsolation)}
         {text('daily', 'Rewards per day', daily, setDaily, 'number')}
         {text('wins', 'Wins per customer per day', wins, setWins, 'number')}
+        {text('days', `Days a voucher stays valid (1 to ${String(MAX_VOUCHER_VALID_DAYS)})`, days, setDays, 'number')}
+        <p className="mt-1 text-sm text-ink-muted">1 means only the day it is won.</p>
         <label className={`mt-4 ${labelClass}`} htmlFor={id('difficulty')}>Difficulty</label>
         <select
           className={inputClass}

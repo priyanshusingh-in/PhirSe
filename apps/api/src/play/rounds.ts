@@ -1,5 +1,6 @@
 import {
   DEFAULT_DAILY_REWARD_LIMIT,
+  DEFAULT_VOUCHER_VALID_DAYS,
   DEFAULT_WINS_PER_PLAYER,
   GAME_RULES,
   VOUCHER_CODE_ALPHABET,
@@ -177,7 +178,8 @@ export async function completeRound(
           sessionId: session.id,
           rewardTitle: game.rewardTitle,
           createdAt: now,
-          expiresAt: endOfIndiaDay(now),
+          // Fixed when won: a later change of the setting does not move it.
+          expiresAt: endOfIndiaDay(now, game.voucherValidDays ?? DEFAULT_VOUCHER_VALID_DAYS),
         });
         won = true;
       }

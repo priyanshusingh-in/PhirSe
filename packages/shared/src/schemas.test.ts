@@ -101,6 +101,8 @@ describe('owner requests', () => {
     expect(ownerCafePatchSchema.safeParse({ planTier: 'PRO' }).success).toBe(false);
     expect(ownerGamePatchSchema.safeParse({ dailyRedemptionLimit: 0 }).success).toBe(false);
     expect(ownerGamePatchSchema.safeParse({ maxWinsPerPlayerPerDay: 11 }).success).toBe(false);
+    for (const voucherValidDays of [1, 30]) expect(ownerGamePatchSchema.safeParse({ voucherValidDays }).success).toBe(true);
+    for (const voucherValidDays of [0, 31, 1.5]) expect(ownerGamePatchSchema.safeParse({ voucherValidDays }).success).toBe(false);
   });
 
   it('reads a quote request with an optional coupon and refuses unknown fields', () => {

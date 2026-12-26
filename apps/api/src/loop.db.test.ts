@@ -14,6 +14,7 @@ import {
   type DirectoryResponse,
   type RoundResult,
   type StartSessionResponse,
+  type Voucher,
 } from '@phirse/shared';
 import { and, eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -945,6 +946,32 @@ describe('security and state overlaps', () => {
     expect(both.map((r) => r.status)).toEqual([200, 200]);
     expect((await finish(honest.sessionToken, goodPours(honest.seed))).status).toBe(200);
     expect(await voucherCount()).toBe(1);
+  });
+
+  it('keeps a voucher for the days the cafe chose, fixed at the win, and shows the one that ends first', async () => {
+    const page = async () => (await send('GET', '/v1/play/tenants/safe-cafe', undefined, player)).body.voucher as Voucher;
+    /** India calendar days from today to the day the voucher ends. */
+    const daysLeft = (voucher: Voucher) => Math.round((Date.parse(indiaDay(new Date(voucher.expiresAt))) - Date.parse(indiaDay(new Date()))) / DAY_MS);
+    const set = (patch: object) => send('PATCH', '/v1/owner/games/perfect-pour', patch, owner);
+    const first = await page();
+
+    expect((await set({ voucherValidDays: 0 })).status).toBe(400);
+    expect((await set({ voucherValidDays: 31 })).status).toBe(400);
+    expect((await set({ voucherValidDays: 7, maxWinsPerPlayerPerDay: 3 })).body).toMatchObject({ voucherValidDays: 7 });
+    // The voucher won before the change still ends today.
+    expect(daysLeft((await page()))).toBe(0);
+
+    await playRound(player, 'safe-cafe');
+    expect((await page()).id).toBe(first.id);
+    // Yesterday's voucher that is still valid is found again; one that has ended is not.
+    await client.query(`update vouchers set created_at = created_at - interval '2 days' where tenant_id = (select id from tenants where slug = 'safe-cafe')`);
+    await client.query(`update vouchers set expires_at = now() - interval '1 second' where id = $1`, [first.id]);
+    const kept = (await page());
+    expect(kept.id).not.toBe(first.id);
+    expect(daysLeft(kept)).toBe(6);
+    await client.query(`update vouchers set expires_at = now() + interval '30 days', status = 'ACTIVE' where id = $1`, [first.id]);
+    expect((await page()).id).toBe(kept.id);
+    await client.query(`delete from vouchers where id = $1`, [kept.id]);
   });
 
   it('keeps an expired voucher expired', async () => {

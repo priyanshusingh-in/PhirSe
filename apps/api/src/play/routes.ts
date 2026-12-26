@@ -9,7 +9,7 @@ import {
   type CafePage,
   type ConsentInput,
 } from '@phirse/shared';
-import { and, count, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, gte, inArray, sql } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { cache } from 'hono/cache';
 import { branding, canServe, type Tenant } from '../cafe';
@@ -167,21 +167,22 @@ export function playRoutes(deps: AppDeps) {
             .from(tenantPlayers)
             .where(and(eq(tenantPlayers.tenantId, cafe.id), eq(tenantPlayers.playerId, playerId)));
           visitor = known ? 'READY' : 'NEEDS_CONSENT';
-          const [latest] = await db
+          // Vouchers can last several days, so a player may hold more than one: the one that ends first is shown.
+          const [next] = await db
             .select()
             .from(vouchers)
             .where(
               and(
                 eq(vouchers.tenantId, cafe.id),
                 eq(vouchers.playerId, playerId),
-                gte(vouchers.createdAt, startOfIndiaDay(now)),
+                gt(vouchers.expiresAt, now),
                 inArray(vouchers.status, ['ACTIVE', 'PIN_LOCKED']),
               ),
             )
-            .orderBy(desc(vouchers.createdAt))
+            .orderBy(asc(vouchers.expiresAt), asc(vouchers.createdAt))
             .limit(1);
-          const row = latest ? await settle(db, latest, now) : null;
-          if (row && (row.status === 'ACTIVE' || row.status === 'PIN_LOCKED')) voucher = toVoucher(row, cafe);
+          // The query leaves out ended vouchers; `settle` still lifts a PIN lock that has run out.
+          if (next) voucher = toVoucher(await settle(db, next, now), cafe);
         }
         return {
           slug: cafe.slug,

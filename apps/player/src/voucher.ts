@@ -1,13 +1,14 @@
 // Loaded only when there is a voucher to show, so the QR library stays out of the first download.
 import { redeemLink, voucherSchema, type Voucher } from '@phirse/shared';
 import { renderSVG } from 'uqr';
-import { button, el, messageOf, show } from './dom';
+import { button, el, longDate, messageOf, show } from './dom';
 import { chosenLanguage } from './language';
 import { call } from './request';
 
 const DASHBOARD_ORIGIN = import.meta.env.VITE_DASHBOARD_ORIGIN ?? 'http://localhost:5174';
 const LIVE_SECONDS = 300;
 const POLL_MS = 3000;
+const IST_MS = 5.5 * 60 * 60 * 1000;
 let timer: number | undefined;
 
 const EN = {
@@ -22,8 +23,9 @@ const EN = {
   share: 'Share your win',
   shareFailed: 'Could not share. Try again.',
   live: (time: string) => `Live ${time}`,
-  timerEnded: 'Timer ended. The voucher is still valid today.',
-  showAt: (cafe: string) => `Show this at the ${cafe} counter today.`,
+  timerEnded: 'Timer ended. The voucher is still valid.',
+  showAt: (cafe: string) => `Show this at the ${cafe} counter.`,
+  validUntil: (date: string) => `Valid until ${date}.`,
 };
 
 const COPY: Record<'en' | 'hi', typeof EN> = {
@@ -40,13 +42,20 @@ const COPY: Record<'en' | 'hi', typeof EN> = {
     share: 'अपनी जीत साझा करें',
     shareFailed: 'शेयर नहीं हो पाया। फिर से कोशिश करें।',
     live: (time) => `लाइव ${time}`,
-    timerEnded: 'टाइमर खत्म हुआ। वाउचर आज भी मान्य है।',
-    showAt: (cafe) => `आज ${cafe} के काउंटर पर यह दिखाएँ।`,
+    timerEnded: 'टाइमर खत्म हुआ। वाउचर अब भी मान्य है।',
+    showAt: (cafe) => `${cafe} के काउंटर पर यह दिखाएँ।`,
+    validUntil: (date) => `${date} तक मान्य।`,
   },
 };
 
-/** The reward, its QR and code, a countdown that shows the screen is live, and the staff PIN. */
-export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => Node, back: () => void): void {
+/** The India calendar day of a time, as YYYY-MM-DD. */
+const indiaDate = (iso: string): string => new Date(Date.parse(iso) + IST_MS).toISOString().slice(0, 10);
+
+/**
+ * The reward, its QR and code, a countdown that shows the screen is live, and the staff PIN.
+ * `back` leaves a voucher that can still be used; `done` leaves one that cannot.
+ */
+export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => Node, back: () => void, done = back): void {
   window.clearInterval(timer);
   const language = chosenLanguage(voucher.cafeLanguage);
   const copy = COPY[language];
@@ -58,7 +67,7 @@ export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => N
   const title = el('h1', { textContent: voucher.rewardTitle });
   if (voucher.status !== 'ACTIVE' && voucher.status !== 'PIN_LOCKED') {
     const text = voucher.status === 'REDEEMED' ? copy.redeemed : copy.expired;
-    screen(voucher.status.toLowerCase(), header(), title, el('p', { role: 'status', textContent: text }), button(copy.done, back));
+    screen(voucher.status.toLowerCase(), header(), title, el('p', { role: 'status', textContent: text }), button(copy.done, done));
     return;
   }
 
@@ -85,7 +94,7 @@ export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => N
     error.textContent = '';
     try {
       const next = await call(`/v1/play/vouchers/${voucher.id}/redeem-pin`, voucherSchema, { pin: pin.value });
-      showVoucher(root, next, header, back);
+      showVoucher(root, next, header, back, done);
     } catch (failure) {
       error.textContent = messageOf(failure);
       pin.value = '';
@@ -116,7 +125,7 @@ export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => N
     polledAt = Date.now();
     void call(`/v1/play/vouchers/${voucher.id}/status`, voucherSchema).then(
       (next) => {
-        if (next.status !== voucher.status && clock.isConnected) showVoucher(root, next, header, back);
+        if (next.status !== voucher.status && clock.isConnected) showVoucher(root, next, header, back, done);
       },
       () => undefined,
     );
@@ -134,6 +143,7 @@ export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => N
       { className: 'voucher-top' },
       title,
       el('p', { textContent: copy.showAt(voucher.cafeName) }),
+      el('p', { textContent: copy.validUntil(longDate(indiaDate(voucher.expiresAt), language === 'hi' ? 'hi-IN' : 'en-IN')) }),
       qr,
       el('p', { className: 'voucher-code', textContent: voucher.code }),
       clock,

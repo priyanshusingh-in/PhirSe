@@ -20,6 +20,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 - Offers go by email through Resend (free plan: about 100 a day, shared with owner mail).
 - One monthly plan. Super-Admin sets the price (free allowed) and manages coupon codes.
 - Account deletion has a 30-day cooldown; signing in during it offers to restore.
+- Each cafe decides its reward and how many days a voucher stays valid (owner, 2026-12-26). This replaces the same-day rule in Q7. Built: 1 to 30 days per game, default 1 (only the day it is won).
 - Privacy contact: ByteFwd Support, hello@bytefwd.tech. Hosts (2026-12-26): landing page `phirse.bytefwd.tech` (built in the ByteFwd repo, live since 2026-12-26; its waitlist is in ByteFwd's database and nobody is emailed automatically), player `play-phirse.bytefwd.tech`, cafe dashboard `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech`.
 
 | St | ID | Task | Area |
@@ -392,7 +393,7 @@ Asked when the listed task is about to start. Q2, Q8 and Q12 to Q16 come from ga
 | Q4 | Rate limit counters: Durable Objects, Postgres, or KV on a paid plan? | API-6 | Durable Objects. |
 | Q5 | OTP quota used up and wallet empty: block OTPs, or allow a debt? | API-15, API-24 | Block new OTPs (2026-12-06). Players with a valid session still play. |
 | Q6 | Which app serves the `/privacy` page, and on which domain? | PLY-13 | Player app, `play.phirse.in/privacy` (2026-12-06), in its own lazy chunk. |
-| Q7 | Voucher lifetime: is the 5 minute countdown the expiry itself, or only the on-screen anti-screenshot timer? | API-18 | A voucher is valid until 23:59:59 India time on the day it is won (2026-12-06). The 5 minute countdown only proves the screen is live; reopening restarts it. |
+| Q7 | Voucher lifetime: is the 5 minute countdown the expiry itself, or only the on-screen anti-screenshot timer? | API-18 | A voucher is valid until 23:59:59 India time on the day it is won (2026-12-06). The 5 minute countdown only proves the screen is live; reopening restarts it. Changed 2026-12-26: the cafe chooses 1 to 30 days (default 1), counted from the day it is won. |
 | Q8 | Schema gaps: no table for admin accounts; `consent_audit_logs` lacks `user_agent`; `platform_config` has one Coming Soon text but the panel edits separate player and partner texts. Confirm additions. | API-2, API-7, API-16 | Yes, add all three. |
 | Q9 | How is the first Super-Admin credential supplied? Is two-factor login needed? | API-3, API-8 | Created once by a command-line script (email and password, nothing stored in the repo). Login needs password plus authenticator-app code (TOTP) with recovery codes (2026-12-06). |
 | Q10 | Promotion between branches: pull requests only? Note branch protection on private free repos may need GitHub Pro. | FND-6 | Pull requests, merged by you, no branch protection (2026-12-06). Revisit if the team grows. |

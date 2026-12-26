@@ -96,6 +96,8 @@ export const ownerGameSchema = z.object({
   consolationText: z.string().nullable(),
   dailyRedemptionLimit: z.int(),
   maxWinsPerPlayerPerDay: z.int(),
+  /** 1 means the voucher ends the day it is won, India time. */
+  voucherValidDays: z.int(),
   config: z.record(z.string(), z.unknown()),
 });
 export type OwnerGame = z.infer<typeof ownerGameSchema>;
@@ -106,6 +108,8 @@ export type OwnerGamesResponse = z.infer<typeof ownerGamesResponseSchema>;
 
 export const DEFAULT_DAILY_REWARD_LIMIT = 50;
 export const DEFAULT_WINS_PER_PLAYER = 1;
+export const DEFAULT_VOUCHER_VALID_DAYS = 1;
+export const MAX_VOUCHER_VALID_DAYS = 30;
 
 /** `PATCH /v1/owner/games/:gameId`. `config` is checked against the game's own rules. */
 export const ownerGamePatchSchema = z
@@ -115,6 +119,7 @@ export const ownerGamePatchSchema = z
     consolationText: z.string().trim().max(120).nullable().optional(),
     dailyRedemptionLimit: z.int().min(1).max(10_000).optional(),
     maxWinsPerPlayerPerDay: z.int().min(1).max(10).optional(),
+    voucherValidDays: z.int().min(1).max(MAX_VOUCHER_VALID_DAYS).optional(),
     config: z.record(z.string(), z.unknown()).optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0);

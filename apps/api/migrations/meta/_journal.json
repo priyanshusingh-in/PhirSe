@@ -85,6 +85,13 @@
       "when": 1798218238295,
       "tag": "0011_plan_lapse_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798260129594,
+      "tag": "0012_voucher_valid_days",
+      "breakpoints": true
     }
   ]
 }

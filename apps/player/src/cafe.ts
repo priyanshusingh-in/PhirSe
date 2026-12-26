@@ -132,10 +132,12 @@ export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
 
   if (cafe.voucher) {
     const { showVoucher } = await import('./voucher');
-    showVoucher(root, cafe.voucher, header, () => {
+    // After a used or ended voucher the page is read again, so a player's next voucher shows.
+    const later = () => {
       cafe.voucher = null;
       home();
-    });
+    };
+    showVoucher(root, cafe.voucher, header, later, reload);
     return;
   }
   home();

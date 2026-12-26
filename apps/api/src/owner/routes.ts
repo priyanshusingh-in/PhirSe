@@ -1,5 +1,6 @@
 import {
   DEFAULT_DAILY_REWARD_LIMIT,
+  DEFAULT_VOUCHER_VALID_DAYS,
   DEFAULT_WINS_PER_PLAYER,
   CAFE_IMAGE_MAX_BYTES,
   GAME_RULES,
@@ -179,6 +180,7 @@ async function ownerGames(db: Conn, tenantId: string): Promise<OwnerGame[]> {
       consolationText: own?.consolationText ?? null,
       dailyRedemptionLimit: own?.dailyRedemptionLimit ?? DEFAULT_DAILY_REWARD_LIMIT,
       maxWinsPerPlayerPerDay: own?.maxWinsPerPlayerPerDay ?? DEFAULT_WINS_PER_PLAYER,
+      voucherValidDays: own?.voucherValidDays ?? DEFAULT_VOUCHER_VALID_DAYS,
       config: (own?.configJson ?? game.defaultConfigJson) as Record<string, unknown>,
     }));
 }
@@ -430,6 +432,7 @@ export function ownerRoutes(deps: AppDeps) {
         consolationText: patch.consolationText === undefined ? current.consolationText : patch.consolationText,
         dailyRedemptionLimit: patch.dailyRedemptionLimit ?? current.dailyRedemptionLimit,
         maxWinsPerPlayerPerDay: patch.maxWinsPerPlayerPerDay ?? current.maxWinsPerPlayerPerDay,
+        voucherValidDays: patch.voucherValidDays ?? current.voucherValidDays,
         configJson: config.data,
         updatedAt: sql`now()`,
       };

@@ -9,7 +9,7 @@ const voucherBase = {
   code: z.string(),
   rewardTitle: z.string(),
   cafeName: z.string(),
-  /** End of the day it was won, India time. */
+  /** End of its last valid day, India time. The cafe chooses how many days. */
   expiresAt: z.string(),
   /** False when the cafe has no staff PIN: staff then enter the code themselves, with no PIN. */
   staffPinSet: z.boolean(),
