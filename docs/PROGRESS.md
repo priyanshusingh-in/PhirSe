@@ -31,7 +31,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [x] | P1-3 | One monthly plan and coupons | api, dashboard, shared |
 | [x] | P1-4 | Email offers, Resend adapter, unsubscribe and bounce webhook | api, dashboard |
 
-Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps and the win share card shows the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04), and no screen inside the apps shows a mascot yet. The link-preview image says "Join the waitlist." and suits only the landing page: neither app has `og:` tags, so a shared cafe link shows no picture. INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
+Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps, and the win share card and both Coming Soon screens show the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04). The link-preview image says "Join the waitlist." and suits only the landing page: neither app has `og:` tags, so a shared cafe link shows no picture. INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. The full-stack smoke passed its layout checks on the main screens at four widths (2026-12-26, CI run 51945378135). It uses mock Google sign-in and mock email, plays with the Space key and does not scan with a camera. The cafe directory has English text only. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
 
 Known issues to fix later: CI no longer runs the browser smoke on `release/dev` pushes (run it by hand before a production deploy); one billing request returned 500 once in a full-stack run, cause unknown.
 
@@ -347,7 +347,7 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | [~] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook secret. Domain verified and local key accepted (2026-12-26); the webhook secret needs a deployed URL | owner mail and offers |
 | [~] | Google OAuth client (one for local and production); made, and the local redirect accepted by Google (2026-12-26). The production redirect URL is still to add | customer sign-in |
 | [ ] | Razorpay account with KYC | billing |
-| [~] | Sarvam API key. Tested live (2026-12-26): both models answered in English, Hindi and Hinglish in under 1.2 s and passed the output filter. Still to enter in the Super-Admin screen of each deployed environment | copy improver |
+| [~] | Sarvam API key. Tested live (2026-12-26): both models answered in English, Hindi and Hinglish in under 1.2 s and passed the output filter. Still to enter in the Super-Admin screen of production | copy improver |
 | [ ] | Grievance Officer name and contact | `/privacy` |
 | [ ] | Written permission and quota from Spotify (very unlikely) | F15 |
 
