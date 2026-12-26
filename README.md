@@ -40,10 +40,9 @@ One GitHub repository, independently buildable apps.
 | Branch | Environment | Database |
 | :--- | :--- | :--- |
 | `release/dev` (default) | not deployed | throwaway Postgres in Docker |
-| `release/qa` | not deployed | throwaway Postgres in Docker |
 | `release/production` | production, the only deployed one | Neon project `phirse` |
 
-Changes are promoted `release/dev` to `release/qa` to `release/production` by pull request, merged by the owner. Branch protection is not enabled.
+Changes are promoted `release/dev` to `release/production` by pull request, merged by the owner. Branch protection is not enabled.
 
 Hosting is Cloudflare (static assets for the frontends, Workers for the API) with Neon Postgres, on free tiers. Limits that affect the design are listed in [docs/PROGRESS.md](docs/PROGRESS.md#free-tier-limits-to-design-around).
 

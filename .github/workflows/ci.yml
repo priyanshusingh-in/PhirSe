@@ -1,10 +1,10 @@
 name: CI
 
 # Kept small on purpose: two jobs. Deploys are in deploy.yml (manual only).
-# The full-stack browser smoke runs on pull requests, release/qa, release/production and manual runs, not on release/dev pushes.
+# The full-stack browser smoke runs on pull requests, release/production and manual runs, not on release/dev pushes.
 on:
   push:
-    branches: [release/dev, release/qa, release/production]
+    branches: [release/dev, release/production]
     paths-ignore: ['docs/**', '**/*.md']
   pull_request:
     paths-ignore: ['docs/**', '**/*.md']

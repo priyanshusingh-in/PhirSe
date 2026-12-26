@@ -136,12 +136,11 @@ One GitHub repository (`PhirSe`, private) holding **independently buildable apps
 | Branch | Environment | Database |
 | :--- | :--- | :--- |
 | `release/dev` (default) | not deployed | throwaway Postgres in Docker |
-| `release/qa` | not deployed | throwaway Postgres in Docker |
 | `release/production` | production | one Neon project |
 
 * **One deployed environment (owner, 2026-12-26):** there is no dev or QA copy of any cloud resource. Testing runs on throwaway Docker databases and local servers. A cloud test is allowed only when really needed; what it adds or changes is deleted or undone right after.
 
-* Promotion order: `release/dev` to `release/qa` to `release/production`. There is no `main` branch.
+* Promotion order: `release/dev` to `release/production`. There is no `main` branch.
 * Hosting is **all Cloudflare**: `apps/player` and `apps/dashboard` on Workers static assets, `apps/api` on Workers.
 * Infrastructure stays on free tiers and must not shut servers down automatically. Neon Free suspends compute after 5 idle minutes and wakes on the next query; do not add keep-alive pings.
 * Free-tier limits that affect the design are listed in `docs/PROGRESS.md`.
