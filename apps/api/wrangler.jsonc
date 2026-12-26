@@ -63,7 +63,6 @@
       // DEV_MOCK_MODE is deliberately absent: mock providers and /v1/dev/outbox stay off.
       "vars": {
         "PLAYER_ORIGIN": "https://play-phirse.bytefwd.tech",
-        // TODO: owner to choose the production dashboard host
         "DASHBOARD_ORIGIN": "https://dashboard-phirse.bytefwd.tech",
         "ADMIN_ORIGIN": "https://admin-phirse.bytefwd.tech"
       }

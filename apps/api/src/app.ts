@@ -7,6 +7,7 @@ import { campaignRoutes } from './campaigns/routes';
 import { AppError } from './errors';
 import type { AppDeps, Env } from './env';
 import { loadPlatformStatus } from './platform';
+import { loadPublicPrice } from './pricing';
 import { devOutbox, isMockMode } from './providers';
 import { adminRoutes } from './admin/routes.ts';
 import { ownerRoutes } from './owner/routes.ts';
@@ -24,7 +25,7 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env; Variables: { adm
   app.use('/v1/*', originGuard);
 
   // Launch Gate (spec 8.1): operational routes stop while the platform is not live.
-  // Always open: /health, /v1/platform/status, /v1/admin/*, /v1/privacy/*, /v1/auth/*, webhooks.
+  // Always open: /health, /v1/platform/*, /v1/admin/*, /v1/privacy/*, /v1/auth/*, webhooks.
   app.use('/v1/play/*', async (c, next) => {
     const status = await deps.openDb(c.env)(loadPlatformStatus);
     if (!status.isLive) throw new AppError('PLATFORM_NOT_LIVE', 'PhirSe is launching soon');
@@ -61,6 +62,7 @@ export function createApp(deps: AppDeps): Hono<{ Bindings: Env; Variables: { adm
   });
 
   app.get('/v1/platform/status', async (c) => c.json(await deps.openDb(c.env)(loadPlatformStatus)));
+  app.get('/v1/platform/price', async (c) => c.json(await deps.openDb(c.env)(loadPublicPrice)));
 
   // Only exists in mock mode; in any other mode it is a plain 404.
   app.get('/v1/dev/outbox', (c) => {

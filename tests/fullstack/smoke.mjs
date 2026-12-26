@@ -46,6 +46,21 @@ export async function smoke({ apiOrigin, playerOrigin, dashboardOrigin, admin })
     await heading(status.comingSoon.partner.headline);
     await check('partner coming soon');
 
+    // The policy pages open while the platform is closed. No price has been set yet.
+    for (const [path, title] of [
+      ['about', 'About PhirSe'],
+      ['contact', 'Contact us'],
+      ['pricing', 'Pricing'],
+      ['terms', 'Terms and conditions'],
+      ['refunds', 'Refunds and cancellation'],
+      ['privacy', 'Privacy for cafes'],
+    ]) {
+      await page.goto(`${dashboardOrigin}/${path}`);
+      await heading(title);
+      if (path === 'pricing') await page.getByText('The price is not set yet.').waitFor();
+      await check(`public ${path}`);
+    }
+
     await page.goto(`${dashboardOrigin}/admin`);
     await heading('Sign in to Super-Admin');
     await check('admin sign-in');
@@ -186,6 +201,9 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
     await heading(title);
     await checkScreen(page, { name: `admin ${path}`, minTarget: 44 });
   }
+
+  await page.goto(`${dashboardOrigin}/pricing`);
+  await page.getByText('₹999.00 a month for each cafe.').waitFor();
 
   // The cafe owner.
   await page.goto(`${dashboardOrigin}/forgot-password`);

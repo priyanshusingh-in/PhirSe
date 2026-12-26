@@ -22,7 +22,12 @@
         "not_found_handling": "single-page-application",
         "run_worker_first": ["/v1/*"]
       },
-      "services": [{ "binding": "API", "service": "phirse-api" }]
+      "services": [{ "binding": "API", "service": "phirse-api" }],
+      // Needs the bytefwd.tech zone active on Cloudflare. With routes, there is no workers.dev address.
+      "routes": [
+        { "pattern": "dashboard-phirse.bytefwd.tech", "custom_domain": true },
+        { "pattern": "admin-phirse.bytefwd.tech", "custom_domain": true }
+      ]
     }
   }
 }

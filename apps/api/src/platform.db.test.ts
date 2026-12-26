@@ -51,6 +51,17 @@ describe('Launch Gate', () => {
       }
     });
 
+    it('answers the public price while closed: none yet, then the newest one', async () => {
+      expect(await (await get('/v1/platform/price')).json()).toEqual({ monthlyPaise: null });
+      const { rows } = await client.query<{ id: string }>("insert into admins (email, password_hash) values ('price@test.in', 'x') returning id");
+      for (const [paise, seconds] of [[99900, 0], [49900, 1]]) {
+        await client.query('insert into platform_pricing (plan_paise, configured_by_admin_id, created_at) values ($1, $2, now() + make_interval(secs => $3))', [paise, rows[0]?.id, seconds]);
+      }
+      expect(await (await get('/v1/platform/price')).json()).toEqual({ monthlyPaise: 49900 });
+      await client.query('delete from platform_pricing');
+      await client.query("delete from admins where email = 'price@test.in'");
+    });
+
     it('keeps health, status, admin and privacy routes outside the gate', async () => {
       expect((await get('/health')).status).toBe(200);
       expect((await get('/v1/platform/status')).status).toBe(200);

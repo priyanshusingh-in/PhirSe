@@ -6,7 +6,7 @@ One deployed environment: `production`, deployed from `release/production` (see 
 
 ## 0. Owner decisions
 
-1. **DNS for `bytefwd.tech`**: move the whole zone to Cloudflare (recommended, section 6, option A), or keep DNS where it is (option B, no Worker custom domains).
+1. **DNS for `bytefwd.tech`**: decided on 2026-12-26: move the whole zone to Cloudflare (section 6, option A).
 2. **Player hostname**: `play-phirse.bytefwd.tech`. `phirse.bytefwd.tech` is the landing page, built and hosted from the ByteFwd repo.
 3. **Dashboard hostnames**: cafe owners `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech` (section 5). All three are set in the production block of `apps/api/wrangler.jsonc`.
 4. **Resend sending subdomain**: `send.bytefwd.tech`, verified in Resend on 2026-12-26 (section 7). It matches the code default `EMAIL_FROM`.
@@ -57,8 +57,8 @@ To make them again, from `apps/api`, after `pnpm install` and `pnpm exec wrangle
    `--caching-disabled` is required here: Hyperdrive does not clear cached reads when the app writes, so cached reads can be stale (Cloudflare Hyperdrive docs, query caching). Copy the id Wrangler prints.
 3. Put that id in the `production` block of `apps/api/wrangler.jsonc`. The top-level `hyperdrive` block (used by `pnpm dev`) keeps the `phirse-dev-placeholder` id and uses `localConnectionString`. Whether `wrangler dev` needs a real id when `localConnectionString` is set is **not verified**.
 4. Durable Objects (`RATE_LIMITER`) and their `v1` migration are created by the first deploy from the config. Nothing to create by hand.
-5. Workers are created by the first `wrangler deploy --env production` (section 12). The config has no routes, so each Worker gets a `workers.dev` URL by default (Cloudflare Workers docs: `workers_dev` defaults to true when there are no routes).
-6. **Custom domains.** The repo has no `routes` in any of the three Wrangler configs. Before the first deploy, add to the `production` block of `apps/player/wrangler.jsonc`: `"routes": [{ "pattern": "play-phirse.bytefwd.tech", "custom_domain": true }]`, and to that of `apps/dashboard/wrangler.jsonc` the same form for both `dashboard-phirse.bytefwd.tech` and `admin-phirse.bytefwd.tech`. This needs an active zone (section 6). Adding `routes` turns off the `workers.dev` URL unless `"workers_dev": true` is also set (Cloudflare: `workers_dev` defaults to false when routes exist). Without the custom domain the app is served from `workers.dev`, while the origin guard expects the custom host, and every write gets a 403. This is a config change for the lead.
+5. Workers are created by the first `wrangler deploy --env production` (section 12). The player and dashboard get their custom domains (step 6) and no `workers.dev` URL. The API has no route, so it keeps its `workers.dev` URL; the apps reach it through a service binding.
+6. **Custom domains.** The `production` blocks of `apps/player/wrangler.jsonc` and `apps/dashboard/wrangler.jsonc` hold `routes` with `custom_domain: true` for the three app hosts. The `bytefwd.tech` zone must be active, in the same Cloudflare account, before the first deploy (section 6). Without the custom domain the origin guard rejects every write with a 403.
 7. `PLAYER_ORIGIN` and `DASHBOARD_ORIGIN` in the `production` block of `apps/api/wrangler.jsonc` must be the exact origins the apps are served from (scheme, host and port). The API's origin guard answers 403 to every write from any other origin, so a wrong value blocks admin, owner and player writes, including sign-in.
    - If DNS stays where it is (section 6, option B), change them to the `workers.dev` URLs: `https://<worker name>.<your workers.dev subdomain>.workers.dev`.
    - The same origins go into the GitHub variables `PLAYER_ORIGIN` and `DASHBOARD_ORIGIN` (section 12). The workflow does not compare them with `wrangler.jsonc`, so keep them equal.
@@ -85,7 +85,7 @@ Universal SSL (Cloudflare) covers the apex and first-level subdomains on a full-
 
 - **Production hosts:** player `play-phirse.bytefwd.tech`, cafe dashboard `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech`. Each is one level under `bytefwd.tech`, so Universal SSL covers it. The last two serve the same dashboard Worker; `ADMIN_ORIGIN` makes the API accept Super-Admin writes only from the admin host. `phirse.bytefwd.tech` is the landing page, hosted outside this repo.
   - A host one level below `phirse`, such as `dashboard.phirse.bytefwd.tech`, is two levels below `bytefwd.tech`. **It is not covered by Universal SSL.** Covering it needs Total TLS or an advanced certificate (Cloudflare's Advanced Certificate Manager, a paid add-on).
-- To attach a custom host to a Worker, Cloudflare needs an active zone (section 6). The Wrangler form is `routes = [{ pattern = "<host>", custom_domain = true }]`, which the repo does not have yet. Adding it is a config change for the lead.
+- To attach a custom host to a Worker, Cloudflare needs an active zone (section 6). The player and dashboard configs already have the `routes` entries.
 
 ## 6. Domain `bytefwd.tech` and DNS (Cloudflare)
 
@@ -112,7 +112,7 @@ Facts, from the earlier REL-1 check against Cloudflare docs (context7 `/cloudfla
 
 *Option B: DNS stays at the current provider.* No Worker custom domains on Free. The player and dashboard run on their `workers.dev` URLs, and the `-phirse.bytefwd.tech` app hosts are not served. Resend's records go at the current provider. This choice needs a decision on the site name first.
 
-Not verified: the full list of current records, and the DNSSEC state.
+Records seen in public DNS on 2026-12-26, to compare with the panel and with Cloudflare's import: three Zoho `MX`, an SPF `TXT`, a Zoho verification `TXT`, `zmail._domainkey` `TXT` (Zoho signing), `_dmarc` `TXT`, the apex `A`, `www` and `phirse` `CNAME` (Vercel), and the Resend records in section 7. DNSSEC was off (no `DS` record). Not verified: that the panel holds nothing else; only its own list shows that. Keep the current four name servers noted: setting them back undoes the move.
 
 ## 7. Resend (email)
 
@@ -217,6 +217,14 @@ CI (`.github/workflows/ci.yml`, on pushes to a release branch and on pull reques
 - `api`: typecheck, lint, unit tests, audit and `pnpm test:db` for `apps/api`. The full-stack headless smoke (Chromium) also runs on pull requests and `release/production`, but not on pushes to `release/dev`; run it locally before pushing risky changes. There is no staging site, so these tests are the check before production.
 
 ## 12. Deploy (GitHub Actions)
+
+Order for the first deploy:
+1. The Cloudflare zone is Active and mail still arrives (section 6).
+2. The owner has approved the wording of the policy pages (`apps/dashboard/src/legal/LegalPages.tsx`).
+3. Secrets are generated, saved in a password manager (section 14), then added to GitHub. Create the Resend webhook first (section 7), so its secret can go in with the API key.
+4. Deploy with the platform closed. Run section 10 once.
+5. In Super-Admin set the price to ₹499.
+6. Only now give Razorpay the website address: its checks need the Pricing and policy pages to load.
 
 1. In the GitHub repo, create the environment `production`.
 2. In it, add these **secrets**: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL_DIRECT`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PASSWORD_PEPPER`, `ENCRYPTION_KEYS`, `PLAYER_HMAC_PEPPER`, `STAFF_PIN_PEPPER`.

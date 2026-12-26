@@ -392,3 +392,36 @@ describe('admin area', () => {
     expect(urls[0]).toContain('/v1/admin/auth/me');
   });
 });
+
+describe('public pages', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it.each([
+    ['/about', 'About PhirSe'],
+    ['/contact', 'Contact us'],
+    ['/terms', 'Terms and conditions'],
+    ['/refunds', 'Refunds and cancellation'],
+    ['/privacy', 'Privacy for cafes'],
+  ])('opens %s without asking the API anything', (path, title) => {
+    const fetchMock = stubFetch();
+
+    renderAt(path);
+
+    expect(screen.getByRole('heading', { level: 1, name: title })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'About PhirSe' }).querySelectorAll('a')).toHaveLength(6);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ monthlyPaise: 49900 }, '₹499.00 a month for each cafe.'],
+    [{ monthlyPaise: 0 }, 'The plan is free.'],
+    [{ monthlyPaise: null }, 'The price is not set yet.'],
+    [{ price: 'wrong shape' }, 'We could not load the price. Refresh the page to try again.'],
+  ])('shows the price the API answers: %o', async (body, text) => {
+    stubFetch().mockResolvedValue(jsonResponse(body));
+
+    renderAt('/pricing');
+
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+});

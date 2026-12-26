@@ -19,6 +19,10 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 - Customers sign in only with "Continue with Google". No phone number, no codes. Owners and admins keep their login.
 - Offers go by email through Resend (free plan: 100 a day, shared with owner mail). Brevo was considered for its bigger free limit and dropped (owner, 2026-12-26): its sign-up asks for a postal address that goes into emails.
 - One monthly plan. Super-Admin sets the price (free allowed) and manages coupon codes.
+- Launch price ₹499 a month, set in Super-Admin (owner, 2026-12-26). Cafes pay by hand until the Razorpay account is approved; UPI AutoPay comes after that. Razorpay lists the UPI AutoPay fee as "on request".
+- Refunds (owner, 2026-12-26): a paid month is not refunded; double or wrong charges are refunded in full, by hand in the Razorpay dashboard.
+- Public contact is email only, `hello@bytefwd.tech`, with no postal address or phone (owner, 2026-12-26). Razorpay's blog advises both; decide again if it rejects the site.
+- The `bytefwd.tech` DNS zone moves to Cloudflare for the app hosts (owner, 2026-12-26).
 - Account deletion has a 30-day cooldown; signing in during it offers to restore.
 - One deployed environment, production, with one set of cloud resources, one Resend domain and key, and one Google client (owner, 2026-12-26). Testing runs on throwaway Docker databases and local servers; a cloud test is allowed only when really needed, and is deleted or undone right after. This replaces the dev, QA and production setup in older rows.
 - Each cafe decides its reward and how many days a voucher stays valid (owner, 2026-12-26). This replaces the same-day rule in Q7. Built: 1 to 30 days per game, default 1 (only the day it is won).
@@ -30,8 +34,11 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [x] | P1-2 | Account deletion cooldown and purge | api, player |
 | [x] | P1-3 | One monthly plan and coupons | api, dashboard, shared |
 | [x] | P1-4 | Email offers, Resend adapter, unsubscribe and bounce webhook | api, dashboard |
+| [~] | P1-5 | Policy pages for cafes (About, Contact, Pricing, Terms, Refunds, Privacy). Built; the owner approves the wording before any deploy | dashboard, api |
+| [x] | P1-6 | Link preview picture for both apps (one picture for every cafe link) | player, dashboard |
+| [ ] | P1-7 | UPI AutoPay for the monthly plan, with cancel. Starts after Razorpay approves the account and enables it | api, dashboard |
 
-Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps, and the win share card and both Coming Soon screens show the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04). The link-preview image says "Join the waitlist." and suits only the landing page: neither app has `og:` tags, so a shared cafe link shows no picture. INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. The full-stack smoke passed its layout checks on the main screens at four widths (2026-12-26, CI run 51945378135). It uses mock Google sign-in and mock email, plays with the Space key and does not scan with a camera. The cafe directory has English text only. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
+Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps, and the win share card and both Coming Soon screens show the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04). Shared app links show a preview picture without the waitlist button (2026-12-26); it is not yet checked in a real chat app. INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. The full-stack smoke passed its layout checks on the main screens at four widths (2026-12-26, CI run 51945378135). It uses mock Google sign-in and mock email, plays with the Space key and does not scan with a camera. The cafe directory has English text only. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
 
 Known issues to fix later: CI no longer runs the browser smoke on `release/dev` pushes (run it by hand before a production deploy); one billing request returned 500 once in a full-stack run, cause unknown.
 
@@ -341,14 +348,14 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 
 | St | Item | Blocks live use of |
 | :-- | :-- | :-- |
-| [ ] | DNS records for the `-phirse.bytefwd.tech` app hosts | INF-5 |
+| [~] | Move the `bytefwd.tech` zone to Cloudflare (chosen 2026-12-26), keeping the Zoho, Vercel and Resend records; then the app hosts are made by the first deploy | INF-5 |
 | [x] | Cloudflare and Neon accounts | INF-1, INF-2 |
 | [x] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
 | [~] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook secret. Domain verified and local key accepted (2026-12-26); the webhook secret needs a deployed URL | owner mail and offers |
 | [~] | Google OAuth client (one for local and production); made, and the local redirect accepted by Google (2026-12-26). The production redirect URL is still to add | customer sign-in |
 | [ ] | Razorpay account with KYC | billing |
 | [~] | Sarvam API key. Tested live (2026-12-26): both models answered in English, Hindi and Hinglish in under 1.2 s and passed the output filter. Still to enter in the Super-Admin screen of production | copy improver |
-| [ ] | Grievance Officer name and contact | `/privacy` |
+| [x] | Grievance Officer: ByteFwd Support, hello@bytefwd.tech (2026-12-25). Check that the mailbox receives mail | `/privacy` |
 | [ ] | Written permission and quota from Spotify (very unlikely) | F15 |
 
 WhatsApp messages, Razorpay payments and Sarvam usage are paid services. The free-tier goal covers hosting and database only.

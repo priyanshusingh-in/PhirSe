@@ -18,3 +18,7 @@ export const platformStatusSchema = z.discriminatedUnion('isLive', [
   }),
 ]);
 export type PlatformStatus = z.infer<typeof platformStatusSchema>;
+
+/** Body of `GET /v1/platform/price`, open like the status. Null until Super-Admin sets a price. */
+export const publicPriceSchema = z.object({ monthlyPaise: z.number().int().nonnegative().nullable() });
+export type PublicPrice = z.infer<typeof publicPriceSchema>;

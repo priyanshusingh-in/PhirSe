@@ -13,6 +13,7 @@ import { LaunchGate } from './admin/LaunchGate';
 import { Pricing } from './admin/Pricing';
 import { SignIn } from './admin/SignIn';
 import { AdminSessionProvider, useAdminSession } from './admin/session';
+import { About, Contact, PlanPrice, Privacy, Refunds, Terms } from './legal/LegalPages';
 import { PartnerArea } from './partner/PartnerArea';
 import { primaryButtonClass } from './shared/ui';
 
@@ -85,6 +86,12 @@ export function App() {
           <Route element={<LaunchGate />} path="*" />
         </Route>
       </Route>
+      <Route element={<About />} path="/about" />
+      <Route element={<Contact />} path="/contact" />
+      <Route element={<PlanPrice />} path="/pricing" />
+      <Route element={<Terms />} path="/terms" />
+      <Route element={<Refunds />} path="/refunds" />
+      <Route element={<Privacy />} path="/privacy" />
       <Route element={adminHost ? <Navigate replace to="/admin" /> : <PartnerArea />} path="*" />
     </Routes>
   );
