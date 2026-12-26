@@ -221,7 +221,7 @@ CI (`.github/workflows/ci.yml`, on pushes to a release branch and on pull reques
 Order for the first deploy:
 1. The Cloudflare zone is Active and mail still arrives (section 6).
 2. The wording of the policy pages (`apps/dashboard/src/legal/LegalPages.tsx`) was approved on 2026-12-26.
-3. The GitHub environment `production` exists (2026-12-26), limited to `release/production`, with both variables and the secrets for the peppers, encryption keys, Google and Resend. Still to add: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL_DIRECT` and `RESEND_WEBHOOK_SECRET` (create the Resend webhook first, section 7).
+3. The GitHub environment `production` exists (2026-12-26), limited to `release/production`, with both variables and the secrets for the peppers, encryption keys, Google, Resend, the database and the Cloudflare account id. Still to add: `CLOUDFLARE_API_TOKEN` and `RESEND_WEBHOOK_SECRET` (create the Resend webhook first, section 7).
 4. Deploy with the platform closed. Run section 10 once.
 5. In Super-Admin set the price to ₹499.
 6. Only now give Razorpay the website address: its checks need the Pricing and policy pages to load.
