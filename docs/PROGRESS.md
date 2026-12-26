@@ -343,7 +343,7 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | [ ] | DNS records for the `-phirse.bytefwd.tech` app hosts | INF-5 |
 | [x] | Cloudflare and Neon accounts | INF-1, INF-2 |
 | [x] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
-| [ ] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook secret | owner mail and offers |
+| [~] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook secret. Domain verified and local key accepted (2026-12-26); the webhook secret needs a deployed URL | owner mail and offers |
 | [~] | Google OAuth client (one per environment); the local one is made and accepted by Google (2026-12-26) | customer sign-in |
 | [ ] | Razorpay account with KYC | billing |
 | [ ] | Sarvam API key | copy improver |

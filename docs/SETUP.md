@@ -9,7 +9,7 @@ Environments: `dev`, `qa`, `production`. Branches: `release/dev`, `release/qa`, 
 1. **DNS for `bytefwd.tech`**: move the whole zone to Cloudflare (recommended, section 6, option A), or keep DNS where it is (option B, no Worker custom domains).
 2. **Player hostname**: `play-phirse.bytefwd.tech`. `phirse.bytefwd.tech` is the landing page, built and hosted from the ByteFwd repo.
 3. **Dashboard hostnames**: cafe owners `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech` (section 5). All three are set in the production block of `apps/api/wrangler.jsonc`.
-4. **Resend sending subdomain**: proposed `send.bytefwd.tech` (section 7). It must match the code default `EMAIL_FROM`.
+4. **Resend sending subdomain**: `send.bytefwd.tech`, verified in Resend on 2026-12-26 (section 7). It matches the code default `EMAIL_FROM`.
 5. **Dev and QA addresses**: the predictable `workers.dev` URLs (proposed, section 5) or custom hosts.
 6. **Google**: one OAuth client per environment (proposed) or one client for all (section 4).
 
@@ -106,27 +106,35 @@ Facts, from the earlier REL-1 check against Cloudflare docs (context7 `/cloudfla
 
 *Option A: whole zone to Cloudflare.*
 1. Before anything changes, copy every current record from the current DNS provider (the .TECH registrar panel). Include MX, SPF (TXT), DKIM, DMARC and any site records.
-   - **The landing page and email are live on this zone.** Carry over the `phirse` CNAME to Vercel (set it to DNS only) and the Zoho MX records, or `phirse.bytefwd.tech` and email stop working.
+   - **The landing page and email are live on this zone.** Carry over the `phirse` CNAME to Vercel (set it to DNS only) and the Zoho MX records, or `phirse.bytefwd.tech` and email stop working. Carry over the four Resend records in section 7 too, or app email stops.
 2. In Cloudflare: Onboard a domain, enter `bytefwd.tech`, choose the Free plan. Review the imported records against the copy from step 1 and add anything missing.
-3. Add the Resend records from section 7 in the same zone. They are DNS only, not proxied.
+3. Check that the Resend records from section 7 are in the zone. They are DNS only, not proxied.
 4. Turn off DNSSEC at the current registrar if it is on.
 5. Replace the name servers at the registrar with the Cloudflare pair.
 6. When the zone is Active, send a test email to yourself to check mail still arrives. Then re-enable DNSSEC through Cloudflare if wanted.
 
 *Option B: DNS stays at the current provider.* No Worker custom domains on Free. The player and dashboard run on their `workers.dev` URLs, and the `-phirse.bytefwd.tech` app hosts are not served. Resend's records go at the current provider. This choice needs a decision on the site name first.
 
-Not verified: the current DNS provider and its records, and its DNSSEC state.
+Not verified: the full list of current records, and the DNSSEC state.
 
 ## 7. Resend (email)
 
 Email is for owner email verification, password reset and campaign mail (offers and marketing go to email only). Customers sign in with Google and do not get login codes by email or phone.
 
-1. In Resend (free plan), add the sending domain `send.bytefwd.tech` (proposed, section 0, item 4). Resend lists the records to add. For a sending subdomain they are: an MX record on `send` (feedback), a TXT SPF record on `send`, and a TXT DKIM record on `resend._domainkey`, with the subdomain in the name. An open and click tracking CNAME is optional; leave it off unless you want it.
-2. Add those records in the Cloudflare zone (section 6), DNS only. Resend warns that proxying a CNAME blocks verification.
-3. Records on a subdomain do not conflict with the apex MX records. Resend documents this.
-4. Click Verify in Resend once the records are in place.
+1. **Done on 2026-12-26.** The sending domain `send.bytefwd.tech` is in Resend (free plan, region Tokyo) and verified. Open and click tracking are off.
+2. These records are in the `.TECH` registrar panel. Names are relative to `bytefwd.tech`. Keep them, DNS only if the zone moves to Cloudflare (Resend warns that proxying a CNAME blocks verification).
+
+   | Type | Name | Value |
+   | :-- | :-- | :-- |
+   | TXT | `resend._domainkey.send` | the DKIM key shown in Resend, Domains |
+   | CNAME | `rsend.send` | `rsend-apne1.forge.rmta.net` |
+   | CNAME | `send.send` | `send.forge.rmta.net` |
+   | TXT | `_dmarc` | `v=DMARC1; p=none;` |
+
+3. `_dmarc` covers all of `bytefwd.tech`, including the Zoho mail. `p=none` only monitors and rejects nothing.
+4. A different account or region gets different values. Copy what Resend lists.
 5. **`EMAIL_FROM` must use the verified domain.** The code default is `PhirSe <noreply@send.bytefwd.tech>` (`apps/api/src/providers/resend.ts`, `DEFAULT_EMAIL_FROM`). If the sending subdomain is `send.bytefwd.tech`, you do not need to set `EMAIL_FROM`; `deploy.yml` does not set it. Set it per environment only for a different subdomain, for example `PhirSe <noreply@<subdomain>.bytefwd.tech>`.
-6. Create an API key in Resend. Its scope and the free-plan limits are **not verified**. Put it in the GitHub environment secret `RESEND_API_KEY` and, for a live local run, in `apps/api/.dev.vars`.
+6. Create an API key in Resend with **Sending access**, limited to `send.bytefwd.tech`; the app only calls `POST /emails`. Put it in the GitHub environment secret `RESEND_API_KEY` and, for a live local run, in `apps/api/.dev.vars`. The local key is made, and Resend accepted a test send to `delivered@resend.dev` with it (2026-12-26). The free-plan limits are **not verified**.
 7. Webhook: in Resend, Webhooks, add an endpoint `https://<player origin>/v1/webhooks/resend`. Use the player origin: the player Worker forwards `/v1/*` to the API (`apps/player/worker/index.ts`), and that is the public path this plan uses. The API Worker also has its own `workers.dev` URL by default, which this doc does not use. Events: `email.complained` and `email.bounced`. The code acts only on complaints and permanent bounces (`apps/api/src/webhooks/resend.ts`). Copy the signing secret (starts with `whsec_`) into the GitHub environment secret `RESEND_WEBHOOK_SECRET`.
    Sources: Resend docs (context7 `/websites/resend`): webhook create endpoint, `email.complained`, `email.bounced`, signing secret `whsec_`, and the domain records.
 
@@ -329,7 +337,7 @@ Steps (PowerShell, from any folder **outside** the repo, because the dump holds 
 
 ## 16. Not verified
 
-- Resend free-plan limits, API key scopes, and whether its From rules accept a subdomain of a verified domain.
+- Resend free-plan limits.
 - Cloudflare API token scopes.
 - Whether `wrangler dev` needs a real Hyperdrive id when `localConnectionString` is set.
 - Google: whether the consent screen asks for authorised domains, whether `openid email` needs verification, and whether `workers.dev` hosts pass Google's rules.
