@@ -34,7 +34,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [x] | P1-2 | Account deletion cooldown and purge | api, player |
 | [x] | P1-3 | One monthly plan and coupons | api, dashboard, shared |
 | [x] | P1-4 | Email offers, Resend adapter, unsubscribe and bounce webhook | api, dashboard |
-| [~] | P1-5 | Policy pages for cafes (About, Contact, Pricing, Terms, Refunds, Privacy). Built; the owner approves the wording before any deploy | dashboard, api |
+| [x] | P1-5 | Policy pages for cafes (About, Contact, Pricing, Terms, Refunds, Privacy). Wording approved by the owner (2026-12-26) | dashboard, api |
 | [x] | P1-6 | Link preview picture for both apps (one picture for every cafe link) | player, dashboard |
 | [ ] | P1-7 | UPI AutoPay for the monthly plan, with cancel. Starts after Razorpay approves the account and enables it | api, dashboard |
 

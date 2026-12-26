@@ -1,5 +1,5 @@
 // The public pages a payment provider and a cafe owner need. They open without sign-in and while the platform is closed.
-// The wording is a draft that the owner approves before any deploy.
+// The owner approved the wording (2026-12-26). Ask them before changing what it promises.
 import { publicPriceSchema } from '@phirse/shared';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
