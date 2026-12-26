@@ -348,11 +348,11 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 
 | St | Item | Blocks live use of |
 | :-- | :-- | :-- |
-| [~] | Move the `bytefwd.tech` zone to Cloudflare (chosen 2026-12-26), keeping the Zoho, Vercel and Resend records; then the app hosts are made by the first deploy | INF-5 |
+| [x] | `bytefwd.tech` zone moved to Cloudflare and Active (2026-12-26), keeping the Zoho, Vercel and Resend records; the app hosts are made by the first deploy | INF-5 |
 | [x] | Cloudflare and Neon accounts | INF-1, INF-2 |
 | [x] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
-| [~] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook secret. Domain verified and local key accepted (2026-12-26); the webhook secret needs a deployed URL | owner mail and offers |
-| [~] | Google OAuth client (one for local and production); made, and the local redirect accepted by Google (2026-12-26). The production redirect URL is still to add | customer sign-in |
+| [x] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook created and its secret stored in GitHub (2026-12-26); no event delivered until the first deploy | owner mail and offers |
+| [x] | Google OAuth client (one for local and production), both redirect URIs added, app published (2026-12-26). After the first deploy, point the consent screen's privacy link at the app's `/privacy` | customer sign-in |
 | [ ] | Razorpay account with KYC | billing |
 | [~] | Sarvam API key. Tested live (2026-12-26): both models answered in English, Hindi and Hinglish in under 1.2 s and passed the output filter. Still to enter in the Super-Admin screen of production | copy improver |
 | [x] | Grievance Officer: ByteFwd Support, hello@bytefwd.tech (2026-12-25). Check that the mailbox receives mail | `/privacy` |

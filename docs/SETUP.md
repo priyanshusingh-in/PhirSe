@@ -69,15 +69,15 @@ Sources: Cloudflare Hyperdrive docs (`--caching-disabled`), Workers `workers.dev
 
 The app signs customers in with Google only. The code (`apps/api/src/auth/google.ts`) requests scope `openid email` and sends the browser to `https://accounts.google.com/o/oauth2/v2/auth`.
 
-1. In Google Cloud, create a project and set the OAuth consent screen: user type External, app name PhirSe, support email hello@bytefwd.tech, scopes `openid` and `email`.
-2. While the publishing status is **Testing**, only the accounts you list as test users can sign in, and refresh tokens expire sooner. Add the accounts you test with. Opening to customers needs the app published; whether Google asks for verification for `openid email` is **not verified**.
+1. In Google Cloud, create a project and set the OAuth consent screen: user type External, app name PhirSe, a support email (users see it on the consent screen), scopes `openid` and `email`.
+2. **Done on 2026-12-26:** the app is published (**In production**), so any Google account can sign in. Google's publish dialog asks for verification only with a logo, more than 10 domains, or sensitive or restricted scopes; the app has none of these, so upload no logo unless you want to go through verification. Branding: home page `https://phirse.bytefwd.tech`, privacy link `https://phirse.bytefwd.tech/privacy`, authorised domain `bytefwd.tech`. That privacy page covers only the waitlist: change the link after the first deploy (section 12).
 3. Create one OAuth client ID, application type **Web application**, with two authorised redirect URIs:
    - Production: `https://play-phirse.bytefwd.tech/v1/auth/google/callback`.
    - Local runs: `http://localhost:5173/v1/auth/google/callback`. Google exempts localhost from HTTPS.
    The URI must match exactly, including scheme and any trailing slash (Google's OAuth docs, "Redirect URI validation rules" and the `redirect_uri` parameter).
 4. Put the client ID and secret into the GitHub environment secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. For a local run with real Google, also put them in `apps/api/.dev.vars`. Mock mode does not call Google.
 
-Not verified: whether the consent screen asks for authorised domains for `play-phirse.bytefwd.tech` or `workers.dev`; whether Google accepts `workers.dev` hosts (its rules require the host's TLD to be on the public suffix list).
+Both redirect URIs were added to the one client (it is named `PhirSe local` in Google Cloud). Not verified: a real sign-in on the production host, which needs the first deploy.
 
 ## 5. Hostnames
 
@@ -99,7 +99,15 @@ Facts, from the earlier REL-1 check against Cloudflare docs (context7 `/cloudfla
 - **DNSSEC.** If DNSSEC is on at the current registrar, turn it off (remove the DS records) before changing name servers, or the domain can become unreachable. Re-enable it through Cloudflare afterwards.
 - **Universal SSL** is issued after the zone is Active.
 
-**Owner decision (section 0, item 1).** Option A is recommended.
+**Done on 2026-12-26: option A.** The zone is Active on Cloudflare (Free) with name servers `maya.ns.cloudflare.com` and `peter.ns.cloudflare.com`. New DNS records for `bytefwd.tech`, including ones for other ByteFwd sites, are now added in Cloudflare, not in the .TECH panel.
+
+- 15 records: apex `A`; six `CNAME` (`www`, `phirse`, the other ByteFwd sites, `rsend.send`, `send.send`); three Zoho `MX`; `TXT` for SPF, Zoho verification, `_dmarc`, `zmail._domainkey`, `resend._domainkey.send`. All are DNS only.
+- The import scan found 10 of the 15. Compare with the old panel's own list, record type by record type.
+- Checked after the switch: the records resolve, the five Vercel sites answer, and mail arrives in Zoho.
+- To undo: at .TECH choose **Default Namify nameservers** (`get-tech.earth`, `.mars`, `.mercury`, `.venus`, each `.orderbox-dns.com`). The old records are still in that panel.
+- DNSSEC stays off. Turning it on through Cloudflare is optional and not done.
+
+The options as they were weighed:
 
 *Option A: whole zone to Cloudflare.*
 1. Before anything changes, copy every current record from the current DNS provider (the .TECH registrar panel). Include MX, SPF (TXT), DKIM, DMARC and any site records.
@@ -112,14 +120,12 @@ Facts, from the earlier REL-1 check against Cloudflare docs (context7 `/cloudfla
 
 *Option B: DNS stays at the current provider.* No Worker custom domains on Free. The player and dashboard run on their `workers.dev` URLs, and the `-phirse.bytefwd.tech` app hosts are not served. Resend's records go at the current provider. This choice needs a decision on the site name first.
 
-Records seen in public DNS on 2026-12-26, to compare with the panel and with Cloudflare's import: three Zoho `MX`, an SPF `TXT`, a Zoho verification `TXT`, `zmail._domainkey` `TXT` (Zoho signing), `_dmarc` `TXT`, the apex `A`, `www` and `phirse` `CNAME` (Vercel), and the Resend records in section 7. DNSSEC was off (no `DS` record). Not verified: that the panel holds nothing else; only its own list shows that. Keep the current four name servers noted: setting them back undoes the move.
-
 ## 7. Resend (email)
 
 Email is for owner email verification, password reset and campaign mail (offers and marketing go to email only). Customers sign in with Google and do not get login codes by email or phone.
 
 1. **Done on 2026-12-26.** The sending domain `send.bytefwd.tech` is in Resend (free plan, region Tokyo) and verified. Open and click tracking are off.
-2. These records are in the `.TECH` registrar panel. Names are relative to `bytefwd.tech`. Keep them, DNS only if the zone moves to Cloudflare (Resend warns that proxying a CNAME blocks verification).
+2. These records are in the Cloudflare zone (section 6). Names are relative to `bytefwd.tech`. Keep them DNS only (Resend warns that proxying a CNAME blocks verification).
 
    | Type | Name | Value |
    | :-- | :-- | :-- |
@@ -132,7 +138,7 @@ Email is for owner email verification, password reset and campaign mail (offers 
 4. A different account or region gets different values. Copy what Resend lists.
 5. **`EMAIL_FROM` must use the verified domain.** The code default is `PhirSe <hello@send.bytefwd.tech>` (`apps/api/src/providers/resend.ts`, `DEFAULT_EMAIL_FROM`). Every email also sets `Reply-To: hello@bytefwd.tech`, because `send.bytefwd.tech` receives no mail. If the sending subdomain is `send.bytefwd.tech`, you do not need to set `EMAIL_FROM`; `deploy.yml` does not set it. Set it only for a different subdomain, for example `PhirSe <noreply@<subdomain>.bytefwd.tech>`.
 6. Create an API key in Resend with **Sending access**, limited to `send.bytefwd.tech`; the app only calls `POST /emails`. Put it in the GitHub environment secret `RESEND_API_KEY` and, for a live local run, in `apps/api/.dev.vars`. One key serves both; local runs in mock mode send nothing. The local key is made, and Resend accepted a test send to `delivered@resend.dev` with it (2026-12-26). The free-plan limits are **not verified**.
-7. Webhook: in Resend, Webhooks, add an endpoint `https://<player origin>/v1/webhooks/resend`. Use the player origin: the player Worker forwards `/v1/*` to the API (`apps/player/worker/index.ts`), and that is the public path this plan uses. The API Worker also has its own `workers.dev` URL by default, which this doc does not use. Events: `email.complained` and `email.bounced`. The code acts only on complaints and permanent bounces (`apps/api/src/webhooks/resend.ts`). Copy the signing secret (starts with `whsec_`) into the GitHub environment secret `RESEND_WEBHOOK_SECRET`.
+7. Webhook (**created on 2026-12-26**, secret in GitHub; it delivers nothing until the first deploy): in Resend, Webhooks, add an endpoint `https://<player origin>/v1/webhooks/resend`. Use the player origin: the player Worker forwards `/v1/*` to the API (`apps/player/worker/index.ts`), and that is the public path this plan uses. The API Worker also has its own `workers.dev` URL by default, which this doc does not use. Events: `email.complained` and `email.bounced`. The code acts only on complaints and permanent bounces (`apps/api/src/webhooks/resend.ts`). Copy the signing secret (starts with `whsec_`) into the GitHub environment secret `RESEND_WEBHOOK_SECRET`.
    Sources: Resend docs (context7 `/websites/resend`): webhook create endpoint, `email.complained`, `email.bounced`, signing secret `whsec_`, and the domain records.
 
 ## 8. Razorpay and Sarvam (not env vars)
@@ -219,12 +225,15 @@ CI (`.github/workflows/ci.yml`, on pushes to a release branch and on pull reques
 ## 12. Deploy (GitHub Actions)
 
 Order for the first deploy:
-1. The Cloudflare zone is Active and mail still arrives (section 6).
+1. The Cloudflare zone is Active and mail still arrives (section 6). Done on 2026-12-26.
 2. The wording of the policy pages (`apps/dashboard/src/legal/LegalPages.tsx`) was approved on 2026-12-26.
-3. The GitHub environment `production` exists (2026-12-26), limited to `release/production`, with both variables and the secrets for the peppers, encryption keys, Google, Resend, the database and the Cloudflare account id. Still to add: `CLOUDFLARE_API_TOKEN` and `RESEND_WEBHOOK_SECRET` (create the Resend webhook first, section 7).
+3. The GitHub environment `production` exists (2026-12-26), limited to `release/production`, with both variables and all the secrets listed below, including `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET`.
 4. Deploy with the platform closed. Run section 10 once.
 5. In Super-Admin set the price to ₹499.
-6. Only now give Razorpay the website address: its checks need the Pricing and policy pages to load.
+6. In Google Cloud, Branding, change the privacy link to `https://play-phirse.bytefwd.tech/privacy`, then sign in once with Google.
+7. Only now give Razorpay the website address: its checks need the Pricing and policy pages to load.
+
+`CLOUDFLARE_API_TOKEN` is the account token `phirse-github-deploy`, with no expiry (owner, 2026-12-26): the **Edit Cloudflare Workers** template plus Workers `Admin` (creating a new Worker needs it), Queues Edit and Hyperdrive Read, on the one account; Workers Routes Write on `bytefwd.tech` only. Whether this is enough is **not verified** until the first deploy. Revoke it in Cloudflare, Account API tokens, if it may have leaked.
 
 1. In the GitHub repo, create the environment `production`.
 2. In it, add these **secrets**: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL_DIRECT`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PASSWORD_PEPPER`, `ENCRYPTION_KEYS`, `PLAYER_HMAC_PEPPER`, `STAFF_PIN_PEPPER`.
@@ -343,10 +352,9 @@ Steps (PowerShell, from any folder **outside** the repo, because the dump holds 
 ## 16. Not verified
 
 - Resend free-plan limits.
-- Cloudflare API token scopes.
+- Whether the deploy token's permissions are enough (section 12).
 - Whether `wrangler dev` needs a real Hyperdrive id when `localConnectionString` is set.
-- Google: whether the consent screen asks for authorised domains, whether `openid email` needs verification, and whether `workers.dev` hosts pass Google's rules.
-- The current DNS provider for `bytefwd.tech`, its records, and its DNSSEC state.
+- Google: a real sign-in on the production host.
 - Razorpay: dashboard labels for the webhook steps, and the Automatic Capture setting, which is described by Razorpay's docs found through search but not fetched directly (confirm on a test order, section 8).
 - Neon: whether instant restore is on your plan.
 - Cloudflare R2 pricing and the card requirement (taken from `docs/PROGRESS.md`, not re-checked).
