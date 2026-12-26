@@ -86,7 +86,7 @@ Migration `0004_features.sql` (2026-12-25) adds owner and player sessions, payme
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [ ] | INF-1 | Cloudflare account; dev, QA, production Workers, Hyperdrive (caching disabled), Durable Objects, Queues | infra | | 4.1 |
-| [ ] | INF-2 | Three Neon projects (dev, QA, production) | infra | | 4.1 |
+| [~] | INF-2 | Three Neon projects (dev, QA, production). Dev is `phirse-dev` (Singapore, Postgres 16), migrated and seeded 2026-12-26 | infra | | 4.1 |
 | [ ] | INF-3 | Secrets per environment (phone, password, PIN and OTP peppers, encryption keys, DB URL) | infra | INF-1, INF-2 | 5.2 |
 | [ ] | INF-4 | Deploy pipeline per app per branch | infra | INF-1, FND-5 | 4.1 |
 | [ ] | INF-5 | Domains and hostnames per environment | infra | INF-1, Q1 | 3 |
@@ -342,8 +342,8 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | St | Item | Blocks live use of |
 | :-- | :-- | :-- |
 | [ ] | DNS records for the `-phirse.bytefwd.tech` app hosts | INF-5 |
-| [ ] | Cloudflare and Neon accounts | INF-1, INF-2 |
-| [ ] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
+| [x] | Cloudflare and Neon accounts | INF-1, INF-2 |
+| [x] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
 | [ ] | Brevo account (free plan), `bytefwd.tech` sending subdomain verified, API key | owner mail and offers |
 | [ ] | Google OAuth client (one per environment) | customer sign-in |
 | [ ] | Razorpay account with KYC | billing |
