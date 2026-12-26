@@ -105,7 +105,8 @@ Facts, from the earlier REL-1 check against Cloudflare docs (context7 `/cloudfla
 **Owner decision (section 0, item 1).** Option A is recommended.
 
 *Option A: whole zone to Cloudflare.*
-1. Before anything changes, copy every current record from the current DNS provider (not yet named in the repo). Include MX, SPF (TXT), DKIM, DMARC and any site records.
+1. Before anything changes, copy every current record from the current DNS provider (the .TECH registrar panel). Include MX, SPF (TXT), DKIM, DMARC and any site records.
+   - **The landing page and email are live on this zone.** Carry over the `phirse` CNAME to Vercel (set it to DNS only) and the Zoho MX records, or `phirse.bytefwd.tech` and email stop working.
 2. In Cloudflare: Onboard a domain, enter `bytefwd.tech`, choose the Free plan. Review the imported records against the copy from step 1 and add anything missing.
 3. Add the Resend records from section 7 in the same zone. They are DNS only, not proxied.
 4. Turn off DNSSEC at the current registrar if it is on.

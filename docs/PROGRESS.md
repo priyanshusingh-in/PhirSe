@@ -20,7 +20,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 - Offers go by email through Resend (free plan: about 100 a day, shared with owner mail).
 - One monthly plan. Super-Admin sets the price (free allowed) and manages coupon codes.
 - Account deletion has a 30-day cooldown; signing in during it offers to restore.
-- Privacy contact: ByteFwd Support, hello@bytefwd.tech. Hosts (2026-12-26): landing page `phirse.bytefwd.tech` (built in the ByteFwd repo), player `play-phirse.bytefwd.tech`, cafe dashboard `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech`.
+- Privacy contact: ByteFwd Support, hello@bytefwd.tech. Hosts (2026-12-26): landing page `phirse.bytefwd.tech` (built in the ByteFwd repo, live since 2026-12-26; its waitlist is in ByteFwd's database and nobody is emailed automatically), player `play-phirse.bytefwd.tech`, cafe dashboard `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech`.
 
 | St | ID | Task | Area |
 | :-- | :-- | :-- | :-- |
