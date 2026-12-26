@@ -22,7 +22,7 @@ export interface Env {
   GOOGLE_CLIENT_SECRET: string;
   /** Resend's API key. Needed before any email is sent outside mock mode. */
   RESEND_API_KEY?: string;
-  /** The From line of every email. Defaults to PhirSe <noreply@send.bytefwd.tech>. */
+  /** The From line of every email. Defaults to PhirSe <hello@send.bytefwd.tech>. */
   EMAIL_FROM?: string;
   /** Svix signing secret of the Resend webhook (starts with whsec_). */
   RESEND_WEBHOOK_SECRET?: string;

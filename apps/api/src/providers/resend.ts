@@ -3,7 +3,9 @@ import type { Env } from '../env';
 import { SendError, type EmailProvider, type SendErrorKind } from './types';
 
 export const RESEND_URL = 'https://api.resend.com/emails';
-export const DEFAULT_EMAIL_FROM = 'PhirSe <noreply@send.bytefwd.tech>';
+export const DEFAULT_EMAIL_FROM = 'PhirSe <hello@send.bytefwd.tech>';
+/** `send.bytefwd.tech` receives no mail, so replies go to the support inbox. */
+const REPLY_TO = 'hello@bytefwd.tech';
 
 /** A 429 whose error name says the account's quota is spent, not that requests come too fast. */
 const QUOTA_NAMES = ['daily_quota_exceeded', 'monthly_quota_exceeded'];
@@ -44,6 +46,7 @@ export function liveEmail(env: Env): EmailProvider {
           },
           body: JSON.stringify({
             from: env.EMAIL_FROM || DEFAULT_EMAIL_FROM,
+            reply_to: REPLY_TO,
             to: [to],
             subject,
             text,

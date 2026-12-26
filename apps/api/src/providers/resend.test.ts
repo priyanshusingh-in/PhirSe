@@ -38,7 +38,8 @@ describe('Resend email provider', () => {
       'idempotency-key': 'recipient-1',
     });
     expect(sentBody(fetchMock)).toEqual({
-      from: 'PhirSe <noreply@send.bytefwd.tech>',
+      from: 'PhirSe <hello@send.bytefwd.tech>',
+      reply_to: 'hello@bytefwd.tech',
       to: ['a@test.in'],
       subject: 'Offer',
       text: 'Hello',
