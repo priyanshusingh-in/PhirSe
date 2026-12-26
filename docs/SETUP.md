@@ -28,7 +28,7 @@ Deploy checks: the first step of `deploy.yml` refuses a placeholder `PLAYER_ORIG
 
 1. Create three Neon projects: dev, QA, production.
 2. For each project, take the **direct** (non-pooled) connection string. It is `DATABASE_URL_DIRECT` in GitHub, and `DATABASE_URL` in your shell for the CLI steps. Neon's Connect dialog shows it when **Connection pooling** is deselected.
-3. For Hyperdrive, create a dedicated role in each project (for example `hyperdrive-user`). In the Neon connection details, pick that role and **uncheck connection pooling**, as Cloudflare's Neon guide says. Use that string for Hyperdrive (section 3). This differs from the wording in the REL-1 brief ("Hyperdrive uses the URL"): the Cloudflare guide asks for the non-pooled string.
+3. For Hyperdrive, create a dedicated role in each project that can read and write rows but not change the schema: `neon roles create --name hyperdrive-user --access read_write --database phirse --project-id <id>`. Without `--access`, the role joins `neon_superuser`. The scoped role covers the tables the database owner owns, now and later, so run migrations as the owner. In the Neon connection details, pick the role and **uncheck connection pooling**, as Cloudflare's Neon guide says. Use that string for Hyperdrive (section 3). The CLI prints the password when it creates the role; with a second role in the project, `neon connection-string` needs `--role-name`. This differs from the wording in the REL-1 brief ("Hyperdrive uses the URL"): the Cloudflare guide asks for the non-pooled string.
 4. Keep connection strings in GitHub environment secrets and your shell only. Do not write them to a file.
 
 Source: Cloudflare, "Connect Hyperdrive to a database" (Neon partial), https://developers.cloudflare.com/hyperdrive/ (context7 `/cloudflare/cloudflare-docs`). Direct string for `pg_dump`: Neon "Creating a backup with pg_dump" (context7 `/websites/neon`).
@@ -43,6 +43,8 @@ Names from `apps/api/wrangler.jsonc`, `apps/player/wrangler.jsonc` and `apps/das
 | qa | `phirse-api-qa` | `phirse-player-qa` | `phirse-dashboard-qa` | `phirse-campaigns-qa`, `phirse-campaigns-dlq-qa` | `phirse-images-qa` |
 | production | `phirse-api` | `phirse-player` | `phirse-dashboard` | `phirse-campaigns-production`, `phirse-campaigns-dlq-production` | `phirse-images-production` |
 
+**Dev is done (2026-12-26):** both queues, the bucket and the Hyperdrive config `phirse-dev` (caching disabled, role `hyperdrive-user`) exist, and the `dev` block of `apps/api/wrangler.jsonc` has its id. Nothing is deployed. QA and production still need steps 1 to 3.
+
 Steps, from `apps/api`, after `pnpm install` and `pnpm exec wrangler login`:
 
 1. Create the queues and buckets with the names above, for example:
@@ -56,7 +58,7 @@ Steps, from `apps/api`, after `pnpm install` and `pnpm exec wrangler login`:
    pnpm exec wrangler hyperdrive create phirse-dev --connection-string="<dev non-pooled URL>" --caching-disabled
    ```
    `--caching-disabled` is required here: Hyperdrive does not clear cached reads when the app writes, so cached reads can be stale (Cloudflare Hyperdrive docs, query caching). Copy the id Wrangler prints.
-3. Replace the `phirse-dev-placeholder` id (four places, each marked `TODO(INF-1)`) in `apps/api/wrangler.jsonc`: the top-level `hyperdrive` block (used by `pnpm dev`), and the `dev`, `qa` and `production` blocks. Use the matching environment's id in each. The deploy workflow does **not** check this id, so a placeholder reaches `wrangler deploy`. Whether `wrangler dev` needs a real id when `localConnectionString` is set is **not verified**.
+3. Replace the `phirse-dev-placeholder` id (each marked `TODO(INF-1)`) in `apps/api/wrangler.jsonc`: the `qa` and `production` blocks, each with its own environment's id. The top-level `hyperdrive` block (used by `pnpm dev`) still has the placeholder. The deploy workflow does **not** check this id, so a placeholder reaches `wrangler deploy`. Whether `wrangler dev` needs a real id when `localConnectionString` is set is **not verified**.
 4. Durable Objects (`RATE_LIMITER`) and their `v1` migration are created by the first deploy from the config. Nothing to create by hand.
 5. Workers are created by the first `wrangler deploy --env <env>` (section 12). The config has no routes, so each Worker gets a `workers.dev` URL by default (Cloudflare Workers docs: `workers_dev` defaults to true when there are no routes).
 6. **Custom domains (production, when you use a custom host).** The repo has no `routes` in any of the three Wrangler configs. Before the first production deploy, add to the `production` block of `apps/player/wrangler.jsonc`: `"routes": [{ "pattern": "play-phirse.bytefwd.tech", "custom_domain": true }]`, and to that of `apps/dashboard/wrangler.jsonc` the same form for both `dashboard-phirse.bytefwd.tech` and `admin-phirse.bytefwd.tech`. This needs an active zone (section 6). Adding `routes` turns off the `workers.dev` URL unless `"workers_dev": true` is also set (Cloudflare: `workers_dev` defaults to false when routes exist). Without the custom domain the app is served from `workers.dev`, while the origin guard expects the custom host, and every write gets a 403. This is a config change for the lead.

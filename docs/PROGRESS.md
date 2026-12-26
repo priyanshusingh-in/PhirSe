@@ -84,7 +84,7 @@ Migration `0004_features.sql` (2026-12-25) adds owner and player sessions, payme
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [ ] | INF-1 | Cloudflare account; dev, QA, production Workers, Hyperdrive (caching disabled), Durable Objects, Queues | infra | | 4.1 |
+| [~] | INF-1 | Cloudflare account; dev, QA, production Workers, Hyperdrive (caching disabled), Durable Objects, Queues. Dev queues, image bucket and Hyperdrive made 2026-12-26; Workers and Durable Objects come with the first deploy | infra | | 4.1 |
 | [~] | INF-2 | Three Neon projects (dev, QA, production). Dev is `phirse-dev` (Singapore, Postgres 16), migrated and seeded 2026-12-26 | infra | | 4.1 |
 | [ ] | INF-3 | Secrets per environment (phone, password, PIN and OTP peppers, encryption keys, DB URL) | infra | INF-1, INF-2 | 5.2 |
 | [ ] | INF-4 | Deploy pipeline per app per branch | infra | INF-1, FND-5 | 4.1 |

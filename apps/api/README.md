@@ -38,7 +38,7 @@ Needs Docker and pnpm 12. Run every command below from `apps/api`, except step 1
    node -e "require('node:fs').copyFileSync('.dev.vars.example', '.dev.vars')"
    ```
 
-5. Start the Worker: `pnpm dev`. It serves `http://localhost:8787` (Wrangler prints the port if it differs). `pnpm dev` reads the database through the `localConnectionString` on the `HYPERDRIVE` binding in `wrangler.jsonc`; its `id` is a placeholder until INF-1 creates the real Hyperdrive config.
+5. Start the Worker: `pnpm dev`. It serves `http://localhost:8787` (Wrangler prints the port if it differs). `pnpm dev` reads the database through the `localConnectionString` on the `HYPERDRIVE` binding in `wrangler.jsonc`; the top-level `id` is a placeholder (the `dev` environment has its real Hyperdrive id).
 
 The example file also holds development values for `PLAYER_HMAC_PEPPER`, `STAFF_PIN_PEPPER`, `DASHBOARD_ORIGIN`, `PLAYER_ORIGIN` and the Google client values. If your `.dev.vars` predates them, copy those lines over.
 
