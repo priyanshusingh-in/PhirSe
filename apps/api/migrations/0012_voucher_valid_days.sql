@@ -1,0 +1,2 @@
+ALTER TABLE "tenant_games" ADD COLUMN "voucher_valid_days" integer;--> statement-breakpoint
+ALTER TABLE "tenant_games" ADD CONSTRAINT "tenant_games_voucher_valid_days" CHECK ("tenant_games"."voucher_valid_days" between 1 and 30);

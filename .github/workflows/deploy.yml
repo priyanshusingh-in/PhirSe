@@ -1,0 +1,190 @@
+name: Deploy
+
+# Manual only. Start it from the Actions tab on release/production. It is the only deployed environment;
+# everything else is tested on throwaway Docker databases and local servers.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  target:
+    name: Check the branch
+    runs-on: ubuntu-latest
+    outputs:
+      env: ${{ steps.map.outputs.env }}
+    steps:
+      - id: map
+        env:
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          case "$REF" in
+            release/production) target=production ;;
+            *)
+              echo "::error::Deploy runs only from release/production (this run is on '$REF')."
+              exit 1
+              ;;
+          esac
+          echo "env=$target" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy ${{ needs.target.outputs.env }}
+    needs: target
+    runs-on: ubuntu-latest
+    # Secrets below are read from this GitHub environment only.
+    environment: ${{ needs.target.outputs.env }}
+    env:
+      TARGET: ${{ needs.target.outputs.env }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          # The version the repo's lockfiles were written with.
+          version: 12.8.1
+          run_install: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      - name: Refuse to start without the site addresses
+        env:
+          DASHBOARD_ORIGIN: ${{ vars.DASHBOARD_ORIGIN }}
+          PLAYER_ORIGIN: ${{ vars.PLAYER_ORIGIN }}
+        run: |
+          set -euo pipefail
+          for name in DASHBOARD_ORIGIN PLAYER_ORIGIN; do
+            if [[ -z "${!name}" || "${!name}" == *example.* ]]; then
+              echo "::error::GitHub variable $name is missing or a placeholder for $TARGET"
+              exit 1
+            fi
+          done
+
+      - name: Install dependencies (frozen lockfiles)
+        run: |
+          set -euo pipefail
+          for dir in packages/shared apps/api apps/player apps/dashboard; do
+            (cd "$dir" && pnpm install --frozen-lockfile)
+          done
+
+      - name: Refuse to deploy with mock mode on
+        working-directory: apps/api
+        run: |
+          set -euo pipefail
+          # A dry run lists every var and binding; DEV_MOCK_MODE must not be one of them.
+          report="$(pnpm exec wrangler deploy --dry-run --env "$TARGET" --outdir "$RUNNER_TEMP/api-check")"
+          if grep -q 'DEV_MOCK_MODE' <<<"$report"; then
+            echo "::error::DEV_MOCK_MODE is set for $TARGET. Mock providers must never reach a deployed environment."
+            exit 1
+          fi
+          # A placeholder origin makes the API refuse every write from the real site.
+          if grep -qE 'ORIGIN \(.*example\.' <<<"$report"; then
+            echo "::error::PLAYER_ORIGIN or DASHBOARD_ORIGIN for $TARGET is still a placeholder in wrangler.jsonc."
+            exit 1
+          fi
+
+      - name: Apply database migrations (direct Neon URL, not Hyperdrive)
+        working-directory: apps/api
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DIRECT }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::DATABASE_URL_DIRECT is not set for $TARGET"
+            exit 1
+          fi
+          pnpm run db:migrate
+
+      - name: Deploy the API Worker
+        working-directory: apps/api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy --env "$TARGET"
+
+      - name: Set API Worker secrets
+        working-directory: apps/api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          PASSWORD_PEPPER: ${{ secrets.PASSWORD_PEPPER }}
+          ENCRYPTION_KEYS: ${{ secrets.ENCRYPTION_KEYS }}
+          PLAYER_HMAC_PEPPER: ${{ secrets.PLAYER_HMAC_PEPPER }}
+          STAFF_PIN_PEPPER: ${{ secrets.STAFF_PIN_PEPPER }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          # Values go in through stdin; nothing is echoed. Optional secrets are skipped when empty.
+          put_secret() {
+            local name="$1" required="$2" value="${!1:-}"
+            if [ -z "$value" ]; then
+              if [ "$required" = required ]; then
+                echo "::error::Secret $name is not set for $TARGET"
+                exit 1
+              fi
+              return 0
+            fi
+            printf '%s' "$value" | pnpm exec wrangler secret put "$name" --env "$TARGET" >/dev/null
+          }
+          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET PASSWORD_PEPPER ENCRYPTION_KEYS PLAYER_HMAC_PEPPER STAFF_PIN_PEPPER; do
+            put_secret "$name" required
+          done
+          # The webhook secret verifies Resend's events, so a Resend key is never stored without it: the webhook secret is checked first.
+          if [ -n "${RESEND_API_KEY:-}" ]; then
+            put_secret RESEND_WEBHOOK_SECRET required
+            put_secret RESEND_API_KEY required
+          else
+            put_secret RESEND_WEBHOOK_SECRET optional
+          fi
+
+      - name: Build the player
+        working-directory: apps/player
+        env:
+          VITE_DASHBOARD_ORIGIN: ${{ vars.DASHBOARD_ORIGIN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$VITE_DASHBOARD_ORIGIN" || "$VITE_DASHBOARD_ORIGIN" == *example.* ]]; then
+            echo "::error::GitHub variable DASHBOARD_ORIGIN is missing or a placeholder for $TARGET"
+            exit 1
+          fi
+          pnpm build
+
+      - name: Deploy the player Worker
+        working-directory: apps/api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy -c ../player/wrangler.jsonc --env "$TARGET"
+
+      - name: Build the dashboard
+        working-directory: apps/dashboard
+        env:
+          VITE_PLAYER_ORIGIN: ${{ vars.PLAYER_ORIGIN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$VITE_PLAYER_ORIGIN" || "$VITE_PLAYER_ORIGIN" == *example.* ]]; then
+            echo "::error::GitHub variable PLAYER_ORIGIN is missing or a placeholder for $TARGET"
+            exit 1
+          fi
+          pnpm build
+
+      - name: Deploy the dashboard Worker
+        working-directory: apps/api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler deploy -c ../dashboard/wrangler.jsonc --env "$TARGET"

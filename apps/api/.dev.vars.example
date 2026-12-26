@@ -1,0 +1,27 @@
+# Copy this file to `.dev.vars` (gitignored) before `pnpm dev`.
+# DEV_MOCK_MODE=true swaps every provider for a mock and enables `GET /v1/dev/outbox`.
+DEV_MOCK_MODE=true
+
+# Development-only pepper for password hashing. Production uses a Worker secret; never commit a real value here.
+PASSWORD_PEPPER=dev-only-pepper-change-nothing-here
+
+# Development-only encryption key; public on purpose. Never use it outside local development.
+ENCRYPTION_KEYS={"current":1,"keys":{"1":"sYQvmtnGce6fPQ2nN6wseForZYs9/H+bBWo/HQVbhb8="}}
+
+# Development-only values for players and cafe owners. Production uses Worker secrets.
+PLAYER_HMAC_PEPPER=dev-only-player-pepper
+STAFF_PIN_PEPPER=dev-only-pin-pepper
+DASHBOARD_ORIGIN=http://localhost:5174
+PLAYER_ORIGIN=http://localhost:5173
+
+# Google sign-in. Mock mode does not call Google, but the callback still checks the client id.
+GOOGLE_CLIENT_ID=local-mock-client-id
+GOOGLE_CLIENT_SECRET=local-mock-client-secret
+
+# Email (Resend). Mock mode sends nothing, so these are only needed for a live run. Placeholders, never real keys.
+RESEND_API_KEY=re_placeholder_use_your_own_key
+# Must be an address on the domain verified in Resend (docs/SETUP.md, section 7). Code default: PhirSe <hello@send.bytefwd.tech>.
+EMAIL_FROM="PhirSe <hello@send.bytefwd.tech>"
+RESEND_WEBHOOK_SECRET=whsec_placeholder_use_your_own_secret
+
+# Not env vars: Sarvam and Razorpay keys are entered by the Super-Admin in the integrations screen (stored encrypted).

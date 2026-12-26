@@ -1,0 +1,501 @@
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../../../packages/shared/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("../../../packages/shared/assets/fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  --canvas: #f7f7f6;
+  --surface: #ffffff;
+  --ink: #18181b;
+  --ink-muted: #5b5a55;
+  --brand: #155e4b;
+  --brand-hover: #0f4a3b;
+  --border: #e4e2dc;
+  --control: #8a877e;
+  --danger: #b3261e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* A class that sets `display` would otherwise show a hidden element. */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 450 16px/1.5 "Plus Jakarta Sans", sans-serif;
+}
+
+.screen {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.wordmark {
+  color: var(--brand);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+main {
+  width: 100%;
+  max-width: 430px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 32px;
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: break-word;
+}
+
+p {
+  margin: 0 0 12px;
+  max-width: 65ch;
+  overflow-wrap: break-word;
+}
+
+.mascot {
+  display: block;
+  width: auto;
+  height: 260px;
+  margin: 0 auto 24px;
+}
+
+.loading {
+  color: var(--ink-muted);
+}
+
+a {
+  color: var(--brand);
+  text-underline-offset: 3px;
+}
+
+.button-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-bottom: 3px solid var(--ink);
+  border-radius: 6px;
+  background: var(--brand);
+  color: var(--surface);
+  font: 650 16px/1.2 "Plus Jakarta Sans", sans-serif;
+  cursor: pointer;
+  transition:
+    transform 120ms ease-out,
+    border-bottom-width 120ms ease-out;
+}
+
+.button-primary:hover {
+  background: var(--brand-hover);
+}
+
+.button-primary:active {
+  transform: translateY(2px);
+  border-bottom-width: 1px;
+}
+
+.button-primary:disabled {
+  background: var(--border);
+  border-bottom-color: var(--control);
+  color: var(--ink-muted);
+  cursor: not-allowed;
+  transform: none;
+}
+
+/* Destructive actions only (DESIGN.md: danger). Listed after the primary rules so it wins. */
+.button-danger,
+.button-danger:hover {
+  background: var(--danger);
+}
+
+/* A second action on a screen: a white key with a control-coloured boundary (DESIGN.md: secondary). */
+.button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 650 16px/1.2 "Plus Jakarta Sans", sans-serif;
+  cursor: pointer;
+}
+
+.button-secondary:disabled {
+  color: var(--ink-muted);
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button-primary {
+    transition: none;
+  }
+}
+
+h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.cafe-bar {
+  border-bottom: 0;
+}
+
+.top-bar .account {
+  margin: 0 0 0 auto;
+}
+
+select {
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 16px;
+  padding: 0 12px;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.cafe-head {
+  margin: -16px -16px 12px;
+  padding: 12px 16px;
+  border-radius: 9px 9px 0 0;
+  overflow-wrap: anywhere;
+}
+
+a.button-primary {
+  color: var(--surface);
+  text-decoration: none;
+}
+
+.cafe-name {
+  font-size: 18px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 650;
+}
+
+input:not([type="checkbox"]) {
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 12px;
+  padding: 0 12px;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.consent {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+  font-weight: 450;
+}
+
+.consent input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  accent-color: var(--brand);
+}
+
+input.code-input {
+  font-size: 32px;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+  margin-right: 16px;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.error {
+  color: #b3261e;
+}
+
+.cafe-photo {
+  display: block;
+  width: 100%;
+  max-height: 160px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.cafe-logo {
+  width: 40px;
+  height: 40px;
+  margin-right: 8px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.pill {
+  display: inline-block;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.card,
+.sheet {
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.sheet {
+  position: relative;
+}
+
+.backdrop {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 24px;
+  height: 96px;
+}
+
+.backdrop span {
+  width: 8px;
+  height: 64px;
+  border-radius: 6px;
+  background: var(--control);
+  opacity: 0;
+  animation: steam 2.4s ease-in-out infinite;
+}
+
+.backdrop span:nth-child(2) {
+  animation-delay: 0.8s;
+}
+
+.backdrop span:nth-child(3) {
+  animation-delay: 1.6s;
+}
+
+@keyframes steam {
+  0% {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  50% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+
+.game-canvas {
+  display: block;
+  width: 320px;
+  max-width: 100%;
+  margin: 0 auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hint {
+  text-align: center;
+  font-weight: 650;
+}
+
+.qr {
+  max-width: 240px;
+  margin: 0 auto 12px;
+  background: #ffffff;
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.voucher-code {
+  text-align: center;
+  font-family: ui-monospace, monospace;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+
+.countdown {
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+/* The voucher: a stub with the code and a redeem half, joined by a dashed tear line with a notch at each end (DESIGN.md). */
+.voucher-top,
+.voucher-bottom {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  background: var(--surface);
+}
+
+.voucher-top {
+  border-radius: 10px 10px 0 0;
+}
+
+.voucher-bottom {
+  border-top: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0 0 10px 10px;
+}
+
+.tear {
+  position: relative;
+  overflow: visible; /* browsers clip an hr by default, which would cut the notches */
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 2px dashed var(--control);
+}
+
+/* Each notch is the inner half of a circle centred on the panel edge: canvas fill with a control outline. */
+.tear::before,
+.tear::after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--control);
+  border-radius: 50%;
+  background: var(--canvas);
+}
+
+.tear::before {
+  left: -11px;
+  clip-path: inset(0 0 0 50%);
+}
+
+.tear::after {
+  right: -11px;
+  clip-path: inset(0 50% 0 0);
+}
+
+/* Hindi: 1.7 line height, and headings take their size, not a faked bold (DESIGN.md). */
+:lang(hi) {
+  line-height: 1.7;
+}
+
+:lang(hi) :is(h1, h2, h3) {
+  font-weight: 400;
+}
+
+.watermark {
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  opacity: 0.45;
+}
+
+/* Static: DESIGN.md allows only the game and the steaming-chai backdrop as ambient motion. */
+.watermark span {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop span {
+    animation: none;
+    opacity: 0.3;
+  }
+}
+
+/* Continue with Google: the button colours, 40 px height and spacing from Google's sign-in branding (light theme). */
+.google-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid #747775;
+  border-radius: 4px;
+  background: #fff;
+  color: #1f1f1f;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-decoration: none;
+}
+.google-button img {
+  width: 18px;
+  height: 18px;
+}

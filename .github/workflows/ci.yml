@@ -1,0 +1,102 @@
+name: CI
+
+# Kept small on purpose: two jobs. Deploys are in deploy.yml (manual only).
+# The full-stack browser smoke runs on pull requests, release/production and manual runs, not on release/dev pushes.
+on:
+  push:
+    branches: [release/dev, release/production]
+    paths-ignore: ['docs/**', '**/*.md']
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  web:
+    name: Shared, player, dashboard, gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 12.8.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: Anti-slop gate
+        run: node tooling/anti-slop/gate.mjs
+      # Every app links packages/shared (`link:`), so its dependencies are installed too.
+      - name: Typecheck, lint, test, audit
+        run: |
+          set -euo pipefail
+          for dir in packages/shared apps/player apps/dashboard; do
+            echo "::group::$dir"
+            (cd "$dir" && pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test && pnpm audit)
+            echo "::endgroup::"
+          done
+      - name: Player bundle budget (150 KB gzipped)
+        working-directory: apps/player
+        run: pnpm build && pnpm check:budget
+
+  api:
+    name: API, database tests, smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SMOKE: ${{ github.event_name != 'push' || github.ref_name != 'release/dev' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 12.8.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: Typecheck, lint, test, audit
+        run: |
+          set -euo pipefail
+          (cd packages/shared && pnpm install --frozen-lockfile)
+          cd apps/api
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+          pnpm audit
+      # Starts a throwaway postgres:16 container with Docker (preinstalled on the runner).
+      - name: Database tests
+        working-directory: apps/api
+        run: pnpm test:db
+      # The smoke run builds the player and the dashboard and starts the API.
+      - name: Full-stack headless smoke
+        if: env.SMOKE == 'true'
+        env:
+          BROWSER_CHANNEL: chromium
+          # A manual run also saves every screen, for a person to look at.
+          SCREENSHOTS: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          set -euo pipefail
+          for dir in apps/player apps/dashboard tests/fullstack; do
+            (cd "$dir" && pnpm install --frozen-lockfile)
+          done
+          cd tests/fullstack
+          pnpm exec playwright-core install --with-deps chromium
+          pnpm test:fullstack:headless
+      - name: Keep the screenshots and any failure trace
+        if: ${{ !cancelled() && env.SMOKE == 'true' && (failure() || github.event_name == 'workflow_dispatch') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: smoke-results
+          path: tests/fullstack/test-results/
+          retention-days: 3
+          if-no-files-found: ignore

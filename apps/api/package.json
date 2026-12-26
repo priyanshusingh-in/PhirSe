@@ -1,0 +1,41 @@
+{
+  "name": "@phirse/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run --exclude \"**/*.db.test.ts\"",
+    "test:db": "node ../../tests/fullstack/with-db.mjs vitest run db.test --testTimeout=20000",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node src/db/migrate.ts",
+    "db:seed": "node src/db/seed-cli.ts",
+    "dev:db:up": "node ../../tests/fullstack/dev-db.mjs up",
+    "dev:db:down": "node ../../tests/fullstack/dev-db.mjs down",
+    "dev:db:reset": "node ../../tests/fullstack/dev-db.mjs reset",
+    "dev:db:migrate": "node ../../tests/fullstack/dev-db.mjs migrate",
+    "dev:db:seed": "node ../../tests/fullstack/dev-db.mjs seed",
+    "dev:db:admin": "node ../../tests/fullstack/dev-db.mjs admin",
+    "admin:create": "node src/admin/create-admin-cli.ts"
+  },
+  "dependencies": {
+    "@phirse/shared": "link:../../packages/shared",
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.26",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261203.1",
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11",
+    "eslint": "10.16.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.0"
+  }
+}

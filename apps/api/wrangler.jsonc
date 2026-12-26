@@ -1,0 +1,71 @@
+{
+  // Top-level config is local development only (`pnpm dev`, tests/fullstack/stack.mjs).
+  // The one deployed environment is `production` below; always deploy with --env production.
+  // Wrangler does not inherit bindings or vars into named environments, so every
+  // binding is repeated in each one.
+  "name": "phirse-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiter"] }],
+  "queues": {
+    "producers": [{ "binding": "CAMPAIGN_QUEUE", "queue": "phirse-campaigns" }],
+    "consumers": [
+      {
+        "queue": "phirse-campaigns",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_retries": 5,
+        "retry_delay": 60,
+        "max_concurrency": 2,
+        "dead_letter_queue": "phirse-campaigns-dlq"
+      },
+      { "queue": "phirse-campaigns-dlq", "max_batch_size": 1, "max_batch_timeout": 1 }
+    ]
+  },
+  "triggers": { "crons": ["17 * * * *"] },
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "phirse-images" }],
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      // TODO(INF-1): replace with the real Hyperdrive id
+      "id": "phirse-dev-placeholder",
+      "localConnectionString": "postgres://postgres:dev@127.0.0.1:54329/phirse"
+    }
+  ],
+
+  "env": {
+    "production": {
+      "name": "phirse-api",
+      "observability": { "enabled": true },
+      "durable_objects": { "bindings": [{ "name": "RATE_LIMITER", "class_name": "RateLimiter" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RateLimiter"] }],
+      "queues": {
+        "producers": [{ "binding": "CAMPAIGN_QUEUE", "queue": "phirse-campaigns-production" }],
+        "consumers": [
+          {
+            "queue": "phirse-campaigns-production",
+            "max_batch_size": 1,
+            "max_batch_timeout": 1,
+            "max_retries": 5,
+            "retry_delay": 60,
+            "max_concurrency": 2,
+            "dead_letter_queue": "phirse-campaigns-dlq-production"
+          },
+          { "queue": "phirse-campaigns-dlq-production", "max_batch_size": 1, "max_batch_timeout": 1 }
+        ]
+      },
+      "triggers": { "crons": ["17 * * * *"] },
+      "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "phirse-images-production" }],
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "9efd621c9de14f919f09fc4dcf4c620a" }],
+      // DEV_MOCK_MODE is deliberately absent: mock providers and /v1/dev/outbox stay off.
+      "vars": {
+        "PLAYER_ORIGIN": "https://play-phirse.bytefwd.tech",
+        "DASHBOARD_ORIGIN": "https://dashboard-phirse.bytefwd.tech",
+        "ADMIN_ORIGIN": "https://admin-phirse.bytefwd.tech"
+      }
+    }
+  }
+}

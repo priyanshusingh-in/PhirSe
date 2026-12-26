@@ -1,0 +1,33 @@
+{
+  // Top-level config is the shared base. Deploy with --env production (see .github/workflows/deploy.yml).
+  // Wrangler does not inherit bindings into named environments, so it repeats the API service binding.
+  "name": "phirse-dashboard",
+  "observability": { "enabled": true },
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // /v1/* goes to the Worker first (then to the API), so the SPA fallback never answers an API route.
+    "run_worker_first": ["/v1/*"]
+  },
+  "env": {
+    "production": {
+      "name": "phirse-dashboard",
+      "observability": { "enabled": true },
+      "assets": {
+        "directory": "./dist",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/v1/*"]
+      },
+      "services": [{ "binding": "API", "service": "phirse-api" }],
+      // Needs the bytefwd.tech zone active on Cloudflare. With routes, there is no workers.dev address.
+      "routes": [
+        { "pattern": "dashboard-phirse.bytefwd.tech", "custom_domain": true },
+        { "pattern": "admin-phirse.bytefwd.tech", "custom_domain": true }
+      ]
+    }
+  }
+}
