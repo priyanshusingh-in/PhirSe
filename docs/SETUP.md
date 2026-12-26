@@ -228,7 +228,7 @@ The first deploy ran on 2026-12-26. Its order, and what is left (steps 4 to 7):
 1. The Cloudflare zone is Active and mail still arrives (section 6). Done on 2026-12-26.
 2. The wording of the policy pages (`apps/dashboard/src/legal/LegalPages.tsx`) was approved on 2026-12-26.
 3. The GitHub environment `production` exists (2026-12-26), limited to `release/production`, with both variables and all the secrets listed below, including `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET`.
-4. Deployed with the platform closed. The database was already migrated and seeded, so only `pnpm admin:create` from section 10 is left.
+4. Deployed with the platform closed. The admin account was created and signed in with an authenticator app on 2026-12-26.
 5. In Super-Admin set the price to ₹499.
 6. In Google Cloud, Branding, change the privacy link to `https://play-phirse.bytefwd.tech/privacy`, then sign in once with Google.
 7. Only now give Razorpay the website address: its checks need the Pricing and policy pages to load.
@@ -250,7 +250,7 @@ The first deploy ran on 2026-12-26. Its order, and what is left (steps 4 to 7):
    - deploys the API, sets the API secrets,
    - builds and deploys the player, then builds and deploys the dashboard.
    **Order matters.** The GitHub variable checks run in the build steps, which come after the migrations and the API deploy. A missing `PLAYER_ORIGIN` or `DASHBOARD_ORIGIN` variable therefore leaves a half-finished deploy: the database is migrated and the API is live, but the front ends are not. Set both variables before you run the workflow.
-6. Seed and admin creation are not in the workflow. Run section 10 once, after the first deploy.
+6. Seed and admin creation are not in the workflow. Run section 10 once, after the first deploy (done for this production on 2026-12-26).
 7. Take a backup (section 15) before a run that will migrate. A new migration runs on real data the first time it leaves your machine.
 
 Gaps in the pipeline, for the lead to decide (changes to `deploy.yml` are outside this doc):
