@@ -346,7 +346,7 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | [~] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook secret. Domain verified and local key accepted (2026-12-26); the webhook secret needs a deployed URL | owner mail and offers |
 | [~] | Google OAuth client (one per environment); the local one is made and accepted by Google (2026-12-26) | customer sign-in |
 | [ ] | Razorpay account with KYC | billing |
-| [ ] | Sarvam API key | copy improver |
+| [~] | Sarvam API key. Tested live (2026-12-26): both models answered in English, Hindi and Hinglish in under 1.2 s and passed the output filter. Still to enter in the Super-Admin screen of each deployed environment | copy improver |
 | [ ] | Grievance Officer name and contact | `/privacy` |
 | [ ] | Written permission and quota from Spotify (very unlikely) | F15 |
 
