@@ -17,7 +17,7 @@ Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementat
 These replace what the spec and the older rows below say about phone OTP, WhatsApp, Turnstile, the wallet and the Pro tier.
 
 - Customers sign in only with "Continue with Google". No phone number, no codes. Owners and admins keep their login.
-- All mail (offers and owner account mail) moves from Resend to Brevo, whose free plan is reported as 300 a day instead of 100 (owner, 2026-12-26). Not built yet: the code still uses Resend (P1-5).
+- Offers go by email through Resend (free plan: 100 a day, shared with owner mail). Brevo was considered for its bigger free limit and dropped (owner, 2026-12-26): its sign-up asks for a postal address that goes into emails.
 - One monthly plan. Super-Admin sets the price (free allowed) and manages coupon codes.
 - Account deletion has a 30-day cooldown; signing in during it offers to restore.
 - Each cafe decides its reward and how many days a voucher stays valid (owner, 2026-12-26). This replaces the same-day rule in Q7. Built: 1 to 30 days per game, default 1 (only the day it is won).
@@ -29,7 +29,6 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [x] | P1-2 | Account deletion cooldown and purge | api, player |
 | [x] | P1-3 | One monthly plan and coupons | api, dashboard, shared |
 | [x] | P1-4 | Email offers, Resend adapter, unsubscribe and bounce webhook | api, dashboard |
-| [ ] | P1-5 | Email through Brevo instead of Resend: send adapter, bounce webhook, secrets, daily caps, and one test send to check the Brevo logo and the one-click unsubscribe header | api, dashboard |
 
 Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps and the win share card shows the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04), and no screen inside the apps shows a mascot yet. The link-preview image says "Join the waitlist." and suits only the landing page: neither app has `og:` tags, so a shared cafe link shows no picture. INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
 
@@ -344,7 +343,7 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | [ ] | DNS records for the `-phirse.bytefwd.tech` app hosts | INF-5 |
 | [x] | Cloudflare and Neon accounts | INF-1, INF-2 |
 | [x] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
-| [ ] | Brevo account (free plan), `bytefwd.tech` sending subdomain verified, API key | owner mail and offers |
+| [ ] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook secret | owner mail and offers |
 | [~] | Google OAuth client (one per environment); the local one is made and accepted by Google (2026-12-26) | customer sign-in |
 | [ ] | Razorpay account with KYC | billing |
 | [ ] | Sarvam API key | copy improver |
@@ -402,7 +401,7 @@ Asked when the listed task is about to start. Q2, Q8 and Q12 to Q16 come from ga
 | Q12 | A `NETWORK_ALL` blast has no relationship with the sending cafe for most recipients. How does the 14 day per-cafe cooldown apply, and where is it stored? | API-28 | Network blasts: the existing 7 day global cap plus one 14 day pause per player across all cafes (`players.last_network_blast_at`). Own-cafe blasts keep the per-cafe 14 days (2026-12-06). |
 | Q13 | Section 8.4 has the player read `platform_live` from `/v1/play/tenants/:slug`, but section 8.1 returns 503 for every `/v1/play/*` route while not live. Should the player call `/v1/platform/status` first? | API-7, API-14, PLY-2 | Yes: status first, cafe endpoint only when live (2026-12-06). |
 | Q14 | The analytics funnel starts at "Scans" (section 8.3), but no table in section 9.1 stores scans. How are scans recorded and counted? | API-2, API-14, API-25 | Count cafe page opens per cafe per day in `tenant_daily_scans`, no personal data (2026-12-06). |
-| Q15 | Cafe owners can register and log in, but the spec has no password reset or email verification. Add them, and with which email provider? | API-12, DSH-3 | Yes: email verification and reset link, sent through Resend free plan (2026-12-06). Needs the domain first. Until then owners are reset by hand. Plan limits (reported 3,000 a month, 100 a day) to be re-checked on resend.com. Provider changed to Brevo 2026-12-26. |
+| Q15 | Cafe owners can register and log in, but the spec has no password reset or email verification. Add them, and with which email provider? | API-12, DSH-3 | Yes: email verification and reset link, sent through Resend free plan (2026-12-06). Needs the domain first. Until then owners are reset by hand. Plan limits (reported 3,000 a month, 100 a day) to be re-checked on resend.com. |
 | Q16 | `tenants` has a plan tier but no paid-until date, so an unpaid plan never lapses. What is the billing period and what happens on non-payment? | API-2, API-23 | Monthly. `plan_paid_until`, 7 day grace, then lapsed: no new sessions, OTPs or blasts, listed as unavailable; won vouchers still redeemable (2026-12-06). |
 | Q17 | Where are cafe images stored (for example Cloudflare R2), with what size limit? Check whether enabling it needs a payment method. | API-35 | Cloudflare R2, one bucket per environment, 300 KB limit after resize (2026-12-06). Sources say a card on file is needed; you accepted that. Re-check limits on Cloudflare's pricing page before enabling. |
 | Q18 | Song requests: how close must a customer be, and how does the cafe set its location? | API-37 | |
