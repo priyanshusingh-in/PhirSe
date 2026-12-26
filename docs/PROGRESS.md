@@ -30,7 +30,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [x] | P1-3 | One monthly plan and coupons | api, dashboard, shared |
 | [x] | P1-4 | Email offers, Resend adapter, unsubscribe and bounce webhook | api, dashboard |
 
-Open after this batch: PLY-10, PLY-12 and DSH-7 are built without art and wait for DES-5 to DES-7 (no install prompt without icons). INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
+Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps and the win share card shows the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04), and no screen inside the apps shows a mascot yet. INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
 
 Known issues to fix later: CI no longer runs the browser smoke on `release/dev` pushes (run it by hand before a dev deploy); one billing request returned 500 once in a full-stack run, cause unknown.
 
@@ -53,9 +53,9 @@ Known issues to fix later: CI no longer runs the browser smoke on `release/dev` 
 | [x] | DES-2 | `DESIGN.md` with tokens and type | design | | 6.2, 6.4 |
 | [x] | DES-3 | `docs/styleguide.html` including Coming Soon state | design | DES-2 | 6.2 |
 | [x] | DES-4 | **User sign-off** on design system | design | DES-3 | 6.2 |
-| [ ] | DES-5 | AST-01 brand mark (user generates, review in chat) | assets | DES-4 | 7 |
-| [ ] | DES-6 | AST-02 to AST-04 mascot states | assets | DES-5 | 7 |
-| [ ] | DES-7 | AST-05 PWA icons and AST-06 OpenGraph card | assets | DES-5 | 7 |
+| [x] | DES-5 | AST-01 brand mark (user generates, review in chat) | assets | DES-4 | 7 |
+| [~] | DES-6 | AST-02 to AST-04 mascot states | assets | DES-5 | 7 |
+| [x] | DES-7 | AST-05 PWA icons and AST-06 OpenGraph card | assets | DES-5 | 7 |
 
 DES-1: the `avoid-ai-design` scanner is vendored in [tooling/anti-slop](../tooling/anti-slop/); `frontend-design` was used as written guidance; `impeccable` is not installed (spec 6.1 allows either). The edit-time hook is set up in `.claude/settings.json` (it runs `tooling/anti-slop/hook.mjs` after edits to UI files under `apps/` and to the styleguide; exit 2 shows findings). The CI gate is QA-4.
 
@@ -248,11 +248,11 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [~] | PLY-10 | Story share card via Web Share | player | PLY-9, DES-6 | 8.4 |
+| [x] | PLY-10 | Story share card via Web Share | player | PLY-9, DES-6 | 8.4 |
 | [x] | API-20 | Anonymous daily cafe high score | api | API-17 | 8.4 |
 | [x] | PLY-11 | High score pill | player | PLY-3, API-20 | 8.4 |
-| [~] | PLY-12 | Manifest and service worker | player | PLY-1, DES-7 | 4 |
-| [~] | DSH-7 | Dashboard PWA manifest | dashboard | DSH-1, DES-7 | 4 |
+| [x] | PLY-12 | Manifest and service worker | player | PLY-1, DES-7 | 4 |
+| [x] | DSH-7 | Dashboard PWA manifest | dashboard | DSH-1, DES-7 | 4 |
 
 ### F9. Privacy rights (always on)
 

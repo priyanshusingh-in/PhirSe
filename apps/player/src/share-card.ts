@@ -9,6 +9,7 @@ const GROUND = '#155E4B';
 const TEXT = '#FFFFFF';
 const FONT = '"Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif';
 const FILE_NAME = 'phirse-win.png';
+const ART_URL = '/art/chotu-celebrate.webp';
 
 const COPY: Record<ConsentLanguage, { lead: string; footer: string; shareText: (cafe: string) => string }> = {
   en: {
@@ -46,6 +47,25 @@ function wrap(context: CanvasRenderingContext2D, text: string, maxWidth: number)
   return lines;
 }
 
+/** The mascot on a light disc: its dark lines would be lost on the green ground. A card without it is still worth sharing. */
+async function drawMascot(context: CanvasRenderingContext2D): Promise<void> {
+  const art = new Image();
+  art.src = ART_URL;
+  try {
+    await art.decode();
+  } catch {
+    return;
+  }
+  context.fillStyle = TEXT;
+  context.beginPath();
+  context.arc(WIDTH / 2, 430, 250, 0, Math.PI * 2);
+  context.fill();
+  const scale = 400 / Math.max(art.naturalWidth, art.naturalHeight);
+  const width = art.naturalWidth * scale;
+  const height = art.naturalHeight * scale;
+  context.drawImage(art, (WIDTH - width) / 2, 430 - height / 2, width, height);
+}
+
 /** The largest size, from 120 down, at which the cafe name fits in at most three lines. */
 function fitName(context: CanvasRenderingContext2D, name: string): { size: number; lines: string[] } {
   let fitted = { size: 72, lines: [name] };
@@ -68,17 +88,18 @@ async function renderCard(cafeName: string, language: ConsentLanguage): Promise<
 
   context.fillStyle = GROUND;
   context.fillRect(0, 0, WIDTH, HEIGHT);
+  await drawMascot(context);
   context.fillStyle = TEXT;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   context.font = `700 48px ${FONT}`;
-  context.fillText('PhirSe', WIDTH / 2, 240);
+  context.fillText('PhirSe', WIDTH / 2, 120);
   context.font = `400 56px ${FONT}`;
-  context.fillText(copy.lead, WIDTH / 2, 700);
+  context.fillText(copy.lead, WIDTH / 2, 780);
 
   const name = fitName(context, cafeName);
   name.lines.forEach((line, index) => {
-    context.fillText(line, WIDTH / 2, 840 + index * name.size * 1.2);
+    context.fillText(line, WIDTH / 2, 920 + index * name.size * 1.2);
   });
 
   context.font = `400 48px ${FONT}`;
