@@ -529,6 +529,9 @@ describe('guards and accessibility', () => {
     expect(document.querySelectorAll('h1')).toHaveLength(1);
     expect(document.querySelectorAll('main')).toHaveLength(1);
     expect(screen.getByLabelText('Code')).toBeTruthy();
-    expect(document.activeElement).toBe(codeHeading);
+    // The heading is focused in an effect, which can run just after it appears.
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(codeHeading);
+    });
   });
 });
