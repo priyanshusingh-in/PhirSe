@@ -38,9 +38,9 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [x] | P1-6 | Link preview picture for both apps (one picture for every cafe link) | player, dashboard |
 | [ ] | P1-7 | UPI AutoPay for the monthly plan, with cancel. Starts after Razorpay approves the account and enables it | api, dashboard |
 
-Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps, and the win share card and both Coming Soon screens show the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04). Shared app links show a preview picture without the waitlist button (2026-12-26); it is not yet checked in a real chat app. INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. The full-stack smoke passed its layout checks on the main screens at four widths (2026-12-26, CI run 51945378135). It uses mock Google sign-in and mock email, plays with the Space key and does not scan with a camera. The cafe directory has English text only. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
+Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps, and the win share card and both Coming Soon screens show the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04). Shared app links show a preview picture without the waitlist button (2026-12-26); it is not yet checked in a real chat app. The deploy workflow first ran on 2026-12-26; production is live with the platform closed. QA-3 lacks the multi-game flow, because only one game exists. The full-stack smoke passed its layout checks on the main screens at four widths (2026-12-26, CI run 51945378135). It uses mock Google sign-in and mock email, plays with the Space key and does not scan with a camera. The cafe directory has English text only. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
 
-Known issues to fix later: CI no longer runs the browser smoke on `release/dev` pushes (run it by hand before a production deploy); one billing request returned 500 once in a full-stack run, cause unknown.
+Known issues to fix later: CI no longer runs the browser smoke on `release/dev` pushes (it runs on the pull request to `release/production`); one billing request returned 500 once in a full-stack run, cause unknown.
 
 ## 0. Foundation
 
@@ -50,7 +50,7 @@ Known issues to fix later: CI no longer runs the browser smoke on `release/dev` 
 | [x] | FND-2 | Folder layout, root README, `.gitignore` | repo | FND-1 | 4 |
 | [x] | FND-3 | Progress tracker and lessons-learned file | docs | | 2.4, 11 |
 | [x] | FND-4 | Spec updated for independent apps, Cloudflare, environments | docs | | 4 |
-| [x] | FND-5 | First commit; push `release/dev`, `release/qa`, `release/production`; set default branch | repo | FND-2..4 | |
+| [x] | FND-5 | First commit; push `release/dev`, `release/qa`, `release/production`; set default branch (`release/qa` was never used and was deleted on 2026-12-26) | repo | FND-2..4 | |
 | [x] | FND-6 | Branch rules and promotion flow | repo | FND-5, Q10 | |
 
 ## 1. Design system and brand (sign-off gate before any screen)
@@ -92,11 +92,11 @@ Migration `0004_features.sql` (2026-12-25) adds owner and player sessions, payme
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [~] | INF-1 | Cloudflare account; production Workers, Hyperdrive (caching disabled), Durable Objects, Queues. Queues, image bucket and Hyperdrive made 2026-12-26; Workers and Durable Objects come with the first deploy | infra | | 4.1 |
+| [x] | INF-1 | Cloudflare account; production Workers, Hyperdrive (caching disabled), Durable Objects, Queues. Queues, image bucket and Hyperdrive made 2026-12-26; Workers and Durable Objects made by the first deploy the same day | infra | | 4.1 |
 | [x] | INF-2 | One Neon project, `phirse` (Singapore, Postgres 16), migrated and seeded 2026-12-26 | infra | | 4.1 |
-| [ ] | INF-3 | Production secrets (password, PIN and player peppers, encryption keys, DB URL) | infra | INF-1, INF-2 | 5.2 |
-| [ ] | INF-4 | Deploy pipeline per app, from `release/production` | infra | INF-1, FND-5 | 4.1 |
-| [ ] | INF-5 | Production domains and hostnames | infra | INF-1, Q1 | 3 |
+| [x] | INF-3 | Production secrets (password, PIN and player peppers, encryption keys, DB URL) | infra | INF-1, INF-2 | 5.2 |
+| [x] | INF-4 | Deploy pipeline per app, from `release/production` | infra | INF-1, FND-5 | 4.1 |
+| [x] | INF-5 | Production domains and hostnames | infra | INF-1, Q1 | 3 |
 | [ ] | INF-6 | Free-tier usage monitoring | infra | INF-1, INF-2 | |
 
 ## 4. Features
@@ -340,7 +340,7 @@ Do not start. See spec 8.6 for the reason, unblock conditions and agreed design.
 | [ ] | QA-7 | Full-stack QA and UI/UX loop (score at least 9.0, max 4 rounds) | all | QA-3 | 2.3 |
 | [ ] | QA-8 | Real-device check: Google sign-in in phone browsers and the in-app browser message, QR scan on iPhone and Android, voucher screen, first tap of "Share your win" on mobile data | tests | PLY-4, PLY-9, DSH-6 | 5.4 |
 | [x] | REL-1 | Setup docs and `.env.example` | docs | QA-7 | 11 |
-| [ ] | REL-2 | Promote to production | infra | QA-7, INF-4 | 4.1 |
+| [~] | REL-2 | Promote to production. First promotion and deploy on 2026-12-26 with the platform closed; QA-7 is still open | infra | QA-7, INF-4 | 4.1 |
 
 ## External prerequisites (owner: you)
 
@@ -348,14 +348,14 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 
 | St | Item | Blocks live use of |
 | :-- | :-- | :-- |
-| [x] | `bytefwd.tech` zone moved to Cloudflare and Active (2026-12-26), keeping the Zoho, Vercel and Resend records; the app hosts are made by the first deploy | INF-5 |
+| [x] | `bytefwd.tech` zone moved to Cloudflare and Active (2026-12-26), keeping the Zoho, Vercel and Resend records; the app hosts were made by the first deploy (2026-12-26) | INF-5 |
 | [x] | Cloudflare and Neon accounts | INF-1, INF-2 |
 | [x] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
-| [x] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook created and its secret stored in GitHub (2026-12-26); no event delivered until the first deploy | owner mail and offers |
-| [x] | Google OAuth client (one for local and production), both redirect URIs added, app published (2026-12-26). After the first deploy, point the consent screen's privacy link at the app's `/privacy` | customer sign-in |
+| [x] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook created and its secret stored in GitHub (2026-12-26); the live route rejects unsigned posts, and no real event has been seen yet | owner mail and offers |
+| [x] | Google OAuth client (one for local and production), both redirect URIs added, app published (2026-12-26). Still to do: point the consent screen's privacy link at `https://play-phirse.bytefwd.tech/privacy` and try one real sign-in | customer sign-in |
 | [ ] | Razorpay account with KYC | billing |
 | [~] | Sarvam API key. Tested live (2026-12-26): both models answered in English, Hindi and Hinglish in under 1.2 s and passed the output filter. Still to enter in the Super-Admin screen of production | copy improver |
-| [x] | Grievance Officer: ByteFwd Support, hello@bytefwd.tech (2026-12-25). Check that the mailbox receives mail | `/privacy` |
+| [x] | Grievance Officer: ByteFwd Support, hello@bytefwd.tech (2026-12-25). The owner confirmed the mailbox receives mail (2026-12-26) | `/privacy` |
 | [ ] | Written permission and quota from Spotify (very unlikely) | F15 |
 
 WhatsApp messages, Razorpay payments and Sarvam usage are paid services. The free-tier goal covers hosting and database only.
