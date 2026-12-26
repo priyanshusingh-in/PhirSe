@@ -22,7 +22,7 @@ import {
   type TemplateVars,
 } from './store';
 
-/** A sample dead-letter queue name for tests. Deployed names carry an environment suffix (`phirse-campaigns-dlq-dev`), so use `isDeadLetterQueue`. */
+/** A sample dead-letter queue name for tests. Deployed names carry an environment suffix (`phirse-campaigns-dlq-production`), so use `isDeadLetterQueue`. */
 export const DEAD_LETTER_QUEUE = 'phirse-campaigns-dlq';
 export const isDeadLetterQueue = (queue: string): boolean => queue.includes('-dlq');
 /** A claim older than this was interrupted: it may or may not have been sent, so it is not resent. */

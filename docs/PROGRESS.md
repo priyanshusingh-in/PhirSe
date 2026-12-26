@@ -20,6 +20,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 - Offers go by email through Resend (free plan: 100 a day, shared with owner mail). Brevo was considered for its bigger free limit and dropped (owner, 2026-12-26): its sign-up asks for a postal address that goes into emails.
 - One monthly plan. Super-Admin sets the price (free allowed) and manages coupon codes.
 - Account deletion has a 30-day cooldown; signing in during it offers to restore.
+- One deployed environment, production, with one set of cloud resources, one Resend domain and key, and one Google client (owner, 2026-12-26). Testing runs on throwaway Docker databases and local servers; a cloud test is allowed only when really needed, and is deleted or undone right after. This replaces the dev, QA and production setup in older rows.
 - Each cafe decides its reward and how many days a voucher stays valid (owner, 2026-12-26). This replaces the same-day rule in Q7. Built: 1 to 30 days per game, default 1 (only the day it is won).
 - Privacy contact: ByteFwd Support, hello@bytefwd.tech. Hosts (2026-12-26): landing page `phirse.bytefwd.tech` (built in the ByteFwd repo, live since 2026-12-26; its waitlist is in ByteFwd's database and nobody is emailed automatically), player `play-phirse.bytefwd.tech`, cafe dashboard `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech`.
 
@@ -32,7 +33,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 
 Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps and the win share card shows the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04), and no screen inside the apps shows a mascot yet. The link-preview image says "Join the waitlist." and suits only the landing page: neither app has `og:` tags, so a shared cafe link shows no picture. INF-4 workflow written and dry-run but never run. QA-3 lacks the multi-game flow, because only one game exists. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
 
-Known issues to fix later: CI no longer runs the browser smoke on `release/dev` pushes (run it by hand before a dev deploy); one billing request returned 500 once in a full-stack run, cause unknown.
+Known issues to fix later: CI no longer runs the browser smoke on `release/dev` pushes (run it by hand before a production deploy); one billing request returned 500 once in a full-stack run, cause unknown.
 
 ## 0. Foundation
 
@@ -84,11 +85,11 @@ Migration `0004_features.sql` (2026-12-25) adds owner and player sessions, payme
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| [~] | INF-1 | Cloudflare account; dev, QA, production Workers, Hyperdrive (caching disabled), Durable Objects, Queues. Dev queues, image bucket and Hyperdrive made 2026-12-26; Workers and Durable Objects come with the first deploy | infra | | 4.1 |
-| [~] | INF-2 | Three Neon projects (dev, QA, production). Dev is `phirse-dev` (Singapore, Postgres 16), migrated and seeded 2026-12-26 | infra | | 4.1 |
-| [ ] | INF-3 | Secrets per environment (phone, password, PIN and OTP peppers, encryption keys, DB URL) | infra | INF-1, INF-2 | 5.2 |
-| [ ] | INF-4 | Deploy pipeline per app per branch | infra | INF-1, FND-5 | 4.1 |
-| [ ] | INF-5 | Domains and hostnames per environment | infra | INF-1, Q1 | 3 |
+| [~] | INF-1 | Cloudflare account; production Workers, Hyperdrive (caching disabled), Durable Objects, Queues. Queues, image bucket and Hyperdrive made 2026-12-26; Workers and Durable Objects come with the first deploy | infra | | 4.1 |
+| [x] | INF-2 | One Neon project, `phirse` (Singapore, Postgres 16), migrated and seeded 2026-12-26 | infra | | 4.1 |
+| [ ] | INF-3 | Production secrets (password, PIN and player peppers, encryption keys, DB URL) | infra | INF-1, INF-2 | 5.2 |
+| [ ] | INF-4 | Deploy pipeline per app, from `release/production` | infra | INF-1, FND-5 | 4.1 |
+| [ ] | INF-5 | Production domains and hostnames | infra | INF-1, Q1 | 3 |
 | [ ] | INF-6 | Free-tier usage monitoring | infra | INF-1, INF-2 | |
 
 ## 4. Features
@@ -332,7 +333,7 @@ Do not start. See spec 8.6 for the reason, unblock conditions and agreed design.
 | [ ] | QA-7 | Full-stack QA and UI/UX loop (score at least 9.0, max 4 rounds) | all | QA-3 | 2.3 |
 | [ ] | QA-8 | Real-device check: Google sign-in in phone browsers and the in-app browser message, QR scan on iPhone and Android, voucher screen, first tap of "Share your win" on mobile data | tests | PLY-4, PLY-9, DSH-6 | 5.4 |
 | [x] | REL-1 | Setup docs and `.env.example` | docs | QA-7 | 11 |
-| [ ] | REL-2 | Promote to QA, then production | infra | QA-7, INF-4 | 4.1 |
+| [ ] | REL-2 | Promote to production | infra | QA-7, INF-4 | 4.1 |
 
 ## External prerequisites (owner: you)
 
@@ -344,7 +345,7 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | [x] | Cloudflare and Neon accounts | INF-1, INF-2 |
 | [x] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
 | [~] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook secret. Domain verified and local key accepted (2026-12-26); the webhook secret needs a deployed URL | owner mail and offers |
-| [~] | Google OAuth client (one per environment); the local one is made and accepted by Google (2026-12-26) | customer sign-in |
+| [~] | Google OAuth client (one for local and production); made, and the local redirect accepted by Google (2026-12-26). The production redirect URL is still to add | customer sign-in |
 | [ ] | Razorpay account with KYC | billing |
 | [~] | Sarvam API key. Tested live (2026-12-26): both models answered in English, Hindi and Hinglish in under 1.2 s and passed the output filter. Still to enter in the Super-Admin screen of each deployed environment | copy improver |
 | [ ] | Grievance Officer name and contact | `/privacy` |
@@ -354,7 +355,7 @@ WhatsApp messages, Razorpay payments and Sarvam usage are paid services. The fre
 
 ## Free-tier limits to design around
 
-Checked on 2026-12-05 against the [Cloudflare pricing page](https://developers.cloudflare.com/workers/platform/pricing/) and [Neon pricing page](https://neon.com/pricing). Cloudflare daily limits are expected to be shared by all three environments in one account (confirm in INF-1).
+Checked on 2026-12-05 against the [Cloudflare pricing page](https://developers.cloudflare.com/workers/platform/pricing/) and [Neon pricing page](https://neon.com/pricing). Cloudflare daily limits are per account.
 
 | Limit | Effect on PhirSe |
 | :--- | :--- |

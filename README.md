@@ -39,9 +39,9 @@ One GitHub repository, independently buildable apps.
 
 | Branch | Environment | Database |
 | :--- | :--- | :--- |
-| `release/dev` (default) | dev | own Neon project |
-| `release/qa` | QA | own Neon project |
-| `release/production` | production | own Neon project |
+| `release/dev` (default) | not deployed | throwaway Postgres in Docker |
+| `release/qa` | not deployed | throwaway Postgres in Docker |
+| `release/production` | production, the only deployed one | Neon project `phirse` |
 
 Changes are promoted `release/dev` to `release/qa` to `release/production` by pull request, merged by the owner. Branch protection is not enabled.
 

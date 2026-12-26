@@ -1,7 +1,7 @@
 name: Deploy
 
-# Manual only. Start it from the Actions tab on the release branch to deploy:
-#   release/dev -> dev, release/qa -> qa, release/production -> production.
+# Manual only. Start it from the Actions tab on release/production. It is the only deployed environment;
+# everything else is tested on throwaway Docker databases and local servers.
 on:
   workflow_dispatch:
 
@@ -18,7 +18,7 @@ defaults:
 
 jobs:
   target:
-    name: Pick the environment
+    name: Check the branch
     runs-on: ubuntu-latest
     outputs:
       env: ${{ steps.map.outputs.env }}
@@ -29,11 +29,9 @@ jobs:
         run: |
           set -euo pipefail
           case "$REF" in
-            release/dev) target=dev ;;
-            release/qa) target=qa ;;
             release/production) target=production ;;
             *)
-              echo "::error::Deploy runs only from release/dev, release/qa or release/production (this run is on '$REF')."
+              echo "::error::Deploy runs only from release/production (this run is on '$REF')."
               exit 1
               ;;
           esac

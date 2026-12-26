@@ -135,9 +135,11 @@ One GitHub repository (`PhirSe`, private) holding **independently buildable apps
 
 | Branch | Environment | Database |
 | :--- | :--- | :--- |
-| `release/dev` (default) | dev | own Neon project |
-| `release/qa` | QA | own Neon project |
-| `release/production` | production | own Neon project |
+| `release/dev` (default) | not deployed | throwaway Postgres in Docker |
+| `release/qa` | not deployed | throwaway Postgres in Docker |
+| `release/production` | production | one Neon project |
+
+* **One deployed environment (owner, 2026-12-26):** there is no dev or QA copy of any cloud resource. Testing runs on throwaway Docker databases and local servers. A cloud test is allowed only when really needed; what it adds or changes is deleted or undone right after.
 
 * Promotion order: `release/dev` to `release/qa` to `release/production`. There is no `main` branch.
 * Hosting is **all Cloudflare**: `apps/player` and `apps/dashboard` on Workers static assets, `apps/api` on Workers.
@@ -334,7 +336,7 @@ Build a crisp, fintech-grade sidebar navigation where **every operational featur
 * **Launch Gate:** while the platform is not live, the home page shows the Coming Soon screen.
 * **Performance:** the directory is a separate lazy chunk. It must not add to the game's 150 KB budget (initial shell plus `perfect-pour`).
 * **Reserved slugs:** a cafe cannot take a slug that collides with an app route (for example `privacy`).
-* **Partner Portal:** onboarding and settings collect city, area, full address, logo or photo, and the list-my-cafe toggle. The dashboard re-encodes the image on a canvas before upload (re-encoding does not fit the Worker CPU limit); the API checks the real file type from its leading bytes and enforces a 300 KB limit. Images are stored in Cloudflare R2 (one bucket per environment) and served through the API; `image_key` is the object key. SVG is refused.
+* **Partner Portal:** onboarding and settings collect city, area, full address, logo or photo, and the list-my-cafe toggle. The dashboard re-encodes the image on a canvas before upload (re-encoding does not fit the Worker CPU limit); the API checks the real file type from its leading bytes and enforces a 300 KB limit. Images are stored in Cloudflare R2 (one production bucket) and served through the API; `image_key` is the object key. SVG is refused.
 
 ### 8.6 Customer Song Requests via Spotify: `BLOCKED`, do not build
 > **Status (2026-12-05): requested by the product owner, blocked by Spotify's terms. No code, tables, credentials or UI until the unblock conditions are met.**

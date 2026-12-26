@@ -1,8 +1,8 @@
 # Setup: accounts, environments, deploy
 
-Updated 2026-12-25 against the code and workflows in this repo. Each step names where its facts come from. Items under **Owner decision** need a choice before the step. Items under **Not verified** are not checked here. Wrangler config and deploy are in the repo; this file does not edit them.
+Updated 2026-12-26 against the code and workflows in this repo. Each step names where its facts come from. Items under **Owner decision** need a choice before the step. Items under **Not verified** are not checked here. Wrangler config and deploy are in the repo; this file does not edit them.
 
-Environments: `dev`, `qa`, `production`. Branches: `release/dev`, `release/qa`, `release/production` (see `.github/workflows/deploy.yml`).
+One deployed environment: `production`, deployed from `release/production` (see `.github/workflows/deploy.yml`). There is no dev or QA copy in the cloud (owner, 2026-12-26, to stay inside the free tiers with one set of resources). Development and testing use throwaway Postgres in Docker and local servers (section 11). If something can only be tested in the cloud and it really matters, agree it with the owner, make the temporary resource or change, and delete or undo it right after the test. Take a backup (section 15) before any test that writes to the production database.
 
 ## 0. Owner decisions
 
@@ -10,10 +10,9 @@ Environments: `dev`, `qa`, `production`. Branches: `release/dev`, `release/qa`, 
 2. **Player hostname**: `play-phirse.bytefwd.tech`. `phirse.bytefwd.tech` is the landing page, built and hosted from the ByteFwd repo.
 3. **Dashboard hostnames**: cafe owners `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech` (section 5). All three are set in the production block of `apps/api/wrangler.jsonc`.
 4. **Resend sending subdomain**: `send.bytefwd.tech`, verified in Resend on 2026-12-26 (section 7). It matches the code default `EMAIL_FROM`.
-5. **Dev and QA addresses**: the predictable `workers.dev` URLs (proposed, section 5) or custom hosts.
-6. **Google**: one OAuth client per environment (proposed) or one client for all (section 4).
+5. **Google**: one OAuth client, used locally and in production (section 4).
 
-Deploy checks: the first step of `deploy.yml` refuses a placeholder `PLAYER_ORIGIN` or `DASHBOARD_ORIGIN` in `apps/api/wrangler.jsonc` (checked by a dry run). The build steps refuse empty or placeholder GitHub variables, but only after migrations and the API deploy have run (section 12). Items 1, 4 and 6 are not checked by the workflow. Items 2, 3 and 5 must be decided and written into the config before the first deploy.
+Deploy checks: the first step of `deploy.yml` refuses a placeholder `PLAYER_ORIGIN` or `DASHBOARD_ORIGIN` in `apps/api/wrangler.jsonc` (checked by a dry run). The build steps refuse empty or placeholder GitHub variables, but only after migrations and the API deploy have run (section 12). Items 1, 4 and 5 are not checked by the workflow. Items 2 and 3 are in the config.
 
 ## 1. Prerequisites
 
@@ -24,11 +23,11 @@ Deploy checks: the first step of `deploy.yml` refuses a placeholder `PLAYER_ORIG
 - Accounts: Cloudflare (with R2 enabled, card on file, per `docs/PROGRESS.md`), Neon, Google Cloud, Resend, Razorpay, GitHub.
 - Sarvam and Razorpay keys are entered in the Super-Admin screen, not in the environment (section 8).
 
-## 2. Neon databases (INF-2)
+## 2. Neon database (INF-2)
 
-1. Create three Neon projects: dev, QA, production.
-2. For each project, take the **direct** (non-pooled) connection string. It is `DATABASE_URL_DIRECT` in GitHub, and `DATABASE_URL` in your shell for the CLI steps. Neon's Connect dialog shows it when **Connection pooling** is deselected.
-3. For Hyperdrive, create a dedicated role in each project that can read and write rows but not change the schema: `neon roles create --name hyperdrive-user --access read_write --database phirse --project-id <id>`. Without `--access`, the role joins `neon_superuser`. The scoped role covers the tables the database owner owns, now and later, so run migrations as the owner. In the Neon connection details, pick the role and **uncheck connection pooling**, as Cloudflare's Neon guide says. Use that string for Hyperdrive (section 3). The CLI prints the password when it creates the role; with a second role in the project, `neon connection-string` needs `--role-name`. This differs from the wording in the REL-1 brief ("Hyperdrive uses the URL"): the Cloudflare guide asks for the non-pooled string.
+1. One Neon project, `phirse` (Singapore, Postgres 16), is production. It was migrated and seeded on 2026-12-26 and holds only the seed rows. Do not point tests at it.
+2. Take its **direct** (non-pooled) connection string. It is `DATABASE_URL_DIRECT` in GitHub, and `DATABASE_URL` in your shell for the CLI steps. Neon's Connect dialog shows it when **Connection pooling** is deselected.
+3. Hyperdrive uses a dedicated role that can read and write rows but not change the schema (`hyperdrive-user`, made on 2026-12-26). To make it again: `neon roles create --name hyperdrive-user --access read_write --database phirse --project-id <id>`. Without `--access`, the role joins `neon_superuser`. The scoped role covers the tables the database owner owns, now and later, so run migrations as the owner. In the Neon connection details, pick the role and **uncheck connection pooling**, as Cloudflare's Neon guide says. Use that string for Hyperdrive (section 3). The CLI prints the password when it creates the role; with a second role in the project, `neon connection-string` needs `--role-name`. This differs from the wording in the REL-1 brief ("Hyperdrive uses the URL"): the Cloudflare guide asks for the non-pooled string.
 4. Keep connection strings in GitHub environment secrets and your shell only. Do not write them to a file.
 
 Source: Cloudflare, "Connect Hyperdrive to a database" (Neon partial), https://developers.cloudflare.com/hyperdrive/ (context7 `/cloudflare/cloudflare-docs`). Direct string for `pg_dump`: Neon "Creating a backup with pg_dump" (context7 `/websites/neon`).
@@ -39,32 +38,30 @@ Names from `apps/api/wrangler.jsonc`, `apps/player/wrangler.jsonc` and `apps/das
 
 | Env | API Worker | Player Worker | Dashboard Worker | Queues (campaigns, DLQ) | R2 bucket |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| dev | `phirse-api-dev` | `phirse-player-dev` | `phirse-dashboard-dev` | `phirse-campaigns-dev`, `phirse-campaigns-dlq-dev` | `phirse-images-dev` |
-| qa | `phirse-api-qa` | `phirse-player-qa` | `phirse-dashboard-qa` | `phirse-campaigns-qa`, `phirse-campaigns-dlq-qa` | `phirse-images-qa` |
 | production | `phirse-api` | `phirse-player` | `phirse-dashboard` | `phirse-campaigns-production`, `phirse-campaigns-dlq-production` | `phirse-images-production` |
 
-**Dev is done (2026-12-26):** both queues, the bucket and the Hyperdrive config `phirse-dev` (caching disabled, role `hyperdrive-user`) exist, and the `dev` block of `apps/api/wrangler.jsonc` has its id. Nothing is deployed. QA and production still need steps 1 to 3.
+**Done on 2026-12-26:** both queues, the bucket and the Hyperdrive config `phirse` (caching disabled, role `hyperdrive-user`) exist, and the `production` block of `apps/api/wrangler.jsonc` has its id. Nothing is deployed.
 
-Steps, from `apps/api`, after `pnpm install` and `pnpm exec wrangler login`:
+To make them again, from `apps/api`, after `pnpm install` and `pnpm exec wrangler login`:
 
-1. Create the queues and buckets with the names above, for example:
+1. Create the queues and the bucket:
    ```
-   pnpm exec wrangler queues create phirse-campaigns-dev
-   pnpm exec wrangler queues create phirse-campaigns-dlq-dev
-   pnpm exec wrangler r2 bucket create phirse-images-dev
+   pnpm exec wrangler queues create phirse-campaigns-production
+   pnpm exec wrangler queues create phirse-campaigns-dlq-production
+   pnpm exec wrangler r2 bucket create phirse-images-production
    ```
-2. Create one Hyperdrive config per environment, with caching disabled and the Neon non-pooled string from section 2:
+2. Create the Hyperdrive config, with caching disabled and the Neon non-pooled string from section 2:
    ```
-   pnpm exec wrangler hyperdrive create phirse-dev --connection-string="<dev non-pooled URL>" --caching-disabled
+   pnpm exec wrangler hyperdrive create phirse --connection-string="<non-pooled URL>" --caching-disabled
    ```
    `--caching-disabled` is required here: Hyperdrive does not clear cached reads when the app writes, so cached reads can be stale (Cloudflare Hyperdrive docs, query caching). Copy the id Wrangler prints.
-3. Replace the `phirse-dev-placeholder` id (each marked `TODO(INF-1)`) in `apps/api/wrangler.jsonc`: the `qa` and `production` blocks, each with its own environment's id. The top-level `hyperdrive` block (used by `pnpm dev`) still has the placeholder. The deploy workflow does **not** check this id, so a placeholder reaches `wrangler deploy`. Whether `wrangler dev` needs a real id when `localConnectionString` is set is **not verified**.
+3. Put that id in the `production` block of `apps/api/wrangler.jsonc`. The top-level `hyperdrive` block (used by `pnpm dev`) keeps the `phirse-dev-placeholder` id and uses `localConnectionString`. Whether `wrangler dev` needs a real id when `localConnectionString` is set is **not verified**.
 4. Durable Objects (`RATE_LIMITER`) and their `v1` migration are created by the first deploy from the config. Nothing to create by hand.
-5. Workers are created by the first `wrangler deploy --env <env>` (section 12). The config has no routes, so each Worker gets a `workers.dev` URL by default (Cloudflare Workers docs: `workers_dev` defaults to true when there are no routes).
-6. **Custom domains (production, when you use a custom host).** The repo has no `routes` in any of the three Wrangler configs. Before the first production deploy, add to the `production` block of `apps/player/wrangler.jsonc`: `"routes": [{ "pattern": "play-phirse.bytefwd.tech", "custom_domain": true }]`, and to that of `apps/dashboard/wrangler.jsonc` the same form for both `dashboard-phirse.bytefwd.tech` and `admin-phirse.bytefwd.tech`. This needs an active zone (section 6). Adding `routes` turns off the `workers.dev` URL unless `"workers_dev": true` is also set (Cloudflare: `workers_dev` defaults to false when routes exist). Without the custom domain the app is served from `workers.dev`, while the origin guard expects the custom host, and every write gets a 403. This is a config change for the lead.
-7. Set `PLAYER_ORIGIN` and `DASHBOARD_ORIGIN` in each environment block of `apps/api/wrangler.jsonc` **before the first deploy**. They must be the exact origins the apps are served from (scheme, host and port). The API's origin guard answers 403 to every write from any other origin, so a wrong value blocks admin, owner and player writes, including sign-in. The dev and QA values are still placeholders (`example.invalid`) in the repo; the deploy refuses them (section 12).
-   - Dev and QA on `workers.dev`: the URL is `https://<worker name>.<your workers.dev subdomain>.workers.dev` (Cloudflare: `<YOUR_WORKER_NAME>.<YOUR_SUBDOMAIN>.workers.dev`). The worker name is fixed by the config, so the URL is known before the first deploy. Your subdomain is shown in the Cloudflare dashboard (Workers and Pages). For example `https://phirse-player-dev.<your-subdomain>.workers.dev`.
-   - The same origins go into the GitHub variables `PLAYER_ORIGIN` and `DASHBOARD_ORIGIN` for each environment (section 12). The workflow does not compare them with `wrangler.jsonc`, so keep them equal.
+5. Workers are created by the first `wrangler deploy --env production` (section 12). The config has no routes, so each Worker gets a `workers.dev` URL by default (Cloudflare Workers docs: `workers_dev` defaults to true when there are no routes).
+6. **Custom domains.** The repo has no `routes` in any of the three Wrangler configs. Before the first deploy, add to the `production` block of `apps/player/wrangler.jsonc`: `"routes": [{ "pattern": "play-phirse.bytefwd.tech", "custom_domain": true }]`, and to that of `apps/dashboard/wrangler.jsonc` the same form for both `dashboard-phirse.bytefwd.tech` and `admin-phirse.bytefwd.tech`. This needs an active zone (section 6). Adding `routes` turns off the `workers.dev` URL unless `"workers_dev": true` is also set (Cloudflare: `workers_dev` defaults to false when routes exist). Without the custom domain the app is served from `workers.dev`, while the origin guard expects the custom host, and every write gets a 403. This is a config change for the lead.
+7. `PLAYER_ORIGIN` and `DASHBOARD_ORIGIN` in the `production` block of `apps/api/wrangler.jsonc` must be the exact origins the apps are served from (scheme, host and port). The API's origin guard answers 403 to every write from any other origin, so a wrong value blocks admin, owner and player writes, including sign-in.
+   - If DNS stays where it is (section 6, option B), change them to the `workers.dev` URLs: `https://<worker name>.<your workers.dev subdomain>.workers.dev`.
+   - The same origins go into the GitHub variables `PLAYER_ORIGIN` and `DASHBOARD_ORIGIN` (section 12). The workflow does not compare them with `wrangler.jsonc`, so keep them equal.
 
 Sources: Cloudflare Hyperdrive docs (`--caching-disabled`), Workers `workers.dev` and `workers_dev` docs (context7 `/cloudflare/cloudflare-docs`, `/llmstxt/developers_cloudflare_workers_llms_txt`).
 
@@ -72,11 +69,10 @@ Sources: Cloudflare Hyperdrive docs (`--caching-disabled`), Workers `workers.dev
 
 The app signs customers in with Google only. The code (`apps/api/src/auth/google.ts`) requests scope `openid email` and sends the browser to `https://accounts.google.com/o/oauth2/v2/auth`.
 
-1. In Google Cloud, create a project (or use one for all environments) and set the OAuth consent screen: user type External, app name PhirSe, support email hello@bytefwd.tech, scopes `openid` and `email`.
-2. While the publishing status is **Testing**, only the accounts you list as test users can sign in, and refresh tokens expire sooner. Add test accounts for dev and QA. Moving to production needs the app published; whether Google asks for verification for `openid email` is **not verified**.
-3. Create an OAuth client ID, application type **Web application**, one per environment (proposed). Authorised redirect URI, per environment: `${PLAYER_ORIGIN}/v1/auth/google/callback`.
+1. In Google Cloud, create a project and set the OAuth consent screen: user type External, app name PhirSe, support email hello@bytefwd.tech, scopes `openid` and `email`.
+2. While the publishing status is **Testing**, only the accounts you list as test users can sign in, and refresh tokens expire sooner. Add the accounts you test with. Opening to customers needs the app published; whether Google asks for verification for `openid email` is **not verified**.
+3. Create one OAuth client ID, application type **Web application**, with two authorised redirect URIs:
    - Production: `https://play-phirse.bytefwd.tech/v1/auth/google/callback`.
-   - Dev and QA: the player origin of that environment (section 3, step 6).
    - Local runs: `http://localhost:5173/v1/auth/google/callback`. Google exempts localhost from HTTPS.
    The URI must match exactly, including scheme and any trailing slash (Google's OAuth docs, "Redirect URI validation rules" and the `redirect_uri` parameter).
 4. Put the client ID and secret into the GitHub environment secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. For a local run with real Google, also put them in `apps/api/.dev.vars`. Mock mode does not call Google.
@@ -90,7 +86,6 @@ Universal SSL (Cloudflare) covers the apex and first-level subdomains on a full-
 - **Production hosts:** player `play-phirse.bytefwd.tech`, cafe dashboard `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech`. Each is one level under `bytefwd.tech`, so Universal SSL covers it. The last two serve the same dashboard Worker; `ADMIN_ORIGIN` makes the API accept Super-Admin writes only from the admin host. `phirse.bytefwd.tech` is the landing page, hosted outside this repo.
   - A host one level below `phirse`, such as `dashboard.phirse.bytefwd.tech`, is two levels below `bytefwd.tech`. **It is not covered by Universal SSL.** Covering it needs Total TLS or an advanced certificate (Cloudflare's Advanced Certificate Manager, a paid add-on).
 - To attach a custom host to a Worker, Cloudflare needs an active zone (section 6). The Wrangler form is `routes = [{ pattern = "<host>", custom_domain = true }]`, which the repo does not have yet. Adding it is a config change for the lead.
-- **Dev and QA:** the `workers.dev` URLs in section 3, step 6 (proposed), or custom hosts (owner decision).
 
 ## 6. Domain `bytefwd.tech` and DNS (Cloudflare)
 
@@ -135,8 +130,8 @@ Email is for owner email verification, password reset and campaign mail (offers 
 
 3. `_dmarc` covers all of `bytefwd.tech`, including the Zoho mail. `p=none` only monitors and rejects nothing.
 4. A different account or region gets different values. Copy what Resend lists.
-5. **`EMAIL_FROM` must use the verified domain.** The code default is `PhirSe <hello@send.bytefwd.tech>` (`apps/api/src/providers/resend.ts`, `DEFAULT_EMAIL_FROM`). Every email also sets `Reply-To: hello@bytefwd.tech`, because `send.bytefwd.tech` receives no mail. If the sending subdomain is `send.bytefwd.tech`, you do not need to set `EMAIL_FROM`; `deploy.yml` does not set it. Set it per environment only for a different subdomain, for example `PhirSe <noreply@<subdomain>.bytefwd.tech>`.
-6. Create an API key in Resend with **Sending access**, limited to `send.bytefwd.tech`; the app only calls `POST /emails`. Put it in the GitHub environment secret `RESEND_API_KEY` and, for a live local run, in `apps/api/.dev.vars`. The local key is made, and Resend accepted a test send to `delivered@resend.dev` with it (2026-12-26). The free-plan limits are **not verified**.
+5. **`EMAIL_FROM` must use the verified domain.** The code default is `PhirSe <hello@send.bytefwd.tech>` (`apps/api/src/providers/resend.ts`, `DEFAULT_EMAIL_FROM`). Every email also sets `Reply-To: hello@bytefwd.tech`, because `send.bytefwd.tech` receives no mail. If the sending subdomain is `send.bytefwd.tech`, you do not need to set `EMAIL_FROM`; `deploy.yml` does not set it. Set it only for a different subdomain, for example `PhirSe <noreply@<subdomain>.bytefwd.tech>`.
+6. Create an API key in Resend with **Sending access**, limited to `send.bytefwd.tech`; the app only calls `POST /emails`. Put it in the GitHub environment secret `RESEND_API_KEY` and, for a live local run, in `apps/api/.dev.vars`. One key serves both; local runs in mock mode send nothing. The local key is made, and Resend accepted a test send to `delivered@resend.dev` with it (2026-12-26). The free-plan limits are **not verified**.
 7. Webhook: in Resend, Webhooks, add an endpoint `https://<player origin>/v1/webhooks/resend`. Use the player origin: the player Worker forwards `/v1/*` to the API (`apps/player/worker/index.ts`), and that is the public path this plan uses. The API Worker also has its own `workers.dev` URL by default, which this doc does not use. Events: `email.complained` and `email.bounced`. The code acts only on complaints and permanent bounces (`apps/api/src/webhooks/resend.ts`). Copy the signing secret (starts with `whsec_`) into the GitHub environment secret `RESEND_WEBHOOK_SECRET`.
    Sources: Resend docs (context7 `/websites/resend`): webhook create endpoint, `email.complained`, `email.bounced`, signing secret `whsec_`, and the domain records.
 
@@ -152,7 +147,7 @@ Neither key is read from the environment. The Super-Admin enters them in the **A
 
 ## 9. Secrets
 
-Generate each value locally, use a different value per environment, and store it only in the GitHub environment secret (and in `apps/api/.dev.vars` for local use). From any terminal with Node 24:
+Generate fresh values for production and store them only in the GitHub environment secrets. Never reuse the values in `apps/api/.dev.vars.example`: they are public in this repo. From any terminal with Node 24:
 
 ```
 node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
@@ -169,9 +164,9 @@ Consequences (from how the code uses each value):
 
 Keep a copy of every value outside GitHub. Section 14 explains why.
 
-## 10. Database steps per environment
+## 10. Database steps for production
 
-Run from `apps/api`, against that environment's direct URL. PowerShell form:
+Run from `apps/api`, against the production direct URL. PowerShell form:
 
 ```
 $env:DATABASE_URL = '<direct URL>'
@@ -186,7 +181,7 @@ pnpm db:seed
 - **Admin account** (`src/admin/create-admin-cli.ts`):
   ```
   $env:DATABASE_URL = '<direct URL>'
-  $env:PASSWORD_PEPPER = '<the same PASSWORD_PEPPER as this environment's Worker secret>'
+  $env:PASSWORD_PEPPER = '<the same PASSWORD_PEPPER as the production Worker secret>'
   pnpm admin:create
   ```
   Type the email, password and repeat in the terminal; the input is hidden. Do not put the password on the command line. A different pepper makes the admin login fail, because the API checks passwords with its own pepper.
@@ -219,27 +214,27 @@ Tests:
 
 CI (`.github/workflows/ci.yml`, on pushes to a release branch and on pull requests; skipped when only Markdown or `docs/` changed). Two jobs, to keep billed minutes low:
 - `web`: anti-slop gate; typecheck, lint, unit tests and audit for `packages/shared`, `apps/player` and `apps/dashboard`; player build and bundle budget.
-- `api`: typecheck, lint, unit tests, audit and `pnpm test:db` for `apps/api`. The full-stack headless smoke (Chromium) also runs on pull requests, `release/qa` and `release/production`, but not on pushes to `release/dev`; run it locally before pushing risky changes.
+- `api`: typecheck, lint, unit tests, audit and `pnpm test:db` for `apps/api`. The full-stack headless smoke (Chromium) also runs on pull requests and `release/production`, but not on pushes to `release/dev`; run it locally before pushing risky changes. There is no staging site, so these tests are the check before production.
 
 ## 12. Deploy (GitHub Actions)
 
-1. In the GitHub repo, create environments `dev`, `qa` and `production`.
-2. In each environment, add these **secrets**: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL_DIRECT`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PASSWORD_PEPPER`, `ENCRYPTION_KEYS`, `PLAYER_HMAC_PEPPER`, `STAFF_PIN_PEPPER`.
+1. In the GitHub repo, create the environment `production`.
+2. In it, add these **secrets**: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL_DIRECT`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PASSWORD_PEPPER`, `ENCRYPTION_KEYS`, `PLAYER_HMAC_PEPPER`, `STAFF_PIN_PEPPER`.
    Optional: `RESEND_API_KEY`. If you set it, `RESEND_WEBHOOK_SECRET` is required too: the deploy stops without it.
    Not in GitHub: Sarvam and Razorpay keys (section 8).
-3. In each environment, add these **variables** (Settings, Environments, the environment, Environment variables; not secrets):
-   - `PLAYER_ORIGIN`: the player's public origin for that environment, for example `https://play-phirse.bytefwd.tech`.
-   - `DASHBOARD_ORIGIN`: the dashboard's public origin for that environment.
-   The deploy's build steps read them: `DASHBOARD_ORIGIN` becomes `VITE_DASHBOARD_ORIGIN` for the player build, and `PLAYER_ORIGIN` becomes `VITE_PLAYER_ORIGIN` for the dashboard build. The build stops if either is empty or contains `example.`. They must equal the same names in `apps/api/wrangler.jsonc` for that environment (section 3, step 6). The workflow does not compare them.
-4. Run **Actions, Deploy, Run workflow** on the matching branch (`release/dev`, `release/qa` or `release/production`). It is manual only.
+3. In it, add these **variables** (Settings, Environments, `production`, Environment variables; not secrets):
+   - `PLAYER_ORIGIN`: the player's public origin, for example `https://play-phirse.bytefwd.tech`.
+   - `DASHBOARD_ORIGIN`: the dashboard's public origin.
+   The deploy's build steps read them: `DASHBOARD_ORIGIN` becomes `VITE_DASHBOARD_ORIGIN` for the player build, and `PLAYER_ORIGIN` becomes `VITE_PLAYER_ORIGIN` for the dashboard build. The build stops if either is empty or contains `example.`. They must equal the same names in `apps/api/wrangler.jsonc` (section 3, step 7). The workflow does not compare them.
+4. Run **Actions, Deploy, Run workflow** on `release/production`. It is manual only.
 5. The workflow installs with frozen lockfiles, then:
-   - refuses a deploy if `DEV_MOCK_MODE` appears in the API Wrangler dry run, or if the dry run shows `ORIGIN (...example.`. The dry-run line format was checked: a local `wrangler deploy --dry-run --env dev` prints `env.PLAYER_ORIGIN ("https://player-dev.example.invalid")`, which the grep matches. Hyperdrive ids are not checked.
+   - refuses a deploy if `DEV_MOCK_MODE` appears in the API Wrangler dry run, or if the dry run shows `ORIGIN (...example.`. The dry run prints each var as `env.PLAYER_ORIGIN ("<value>")`, which the grep reads. Hyperdrive ids are not checked.
    - runs migrations on `DATABASE_URL_DIRECT`,
    - deploys the API, sets the API secrets,
    - builds and deploys the player, then builds and deploys the dashboard.
-   **Order matters.** The GitHub variable checks run in the build steps, which come after the migrations and the API deploy. A missing `PLAYER_ORIGIN` or `DASHBOARD_ORIGIN` variable therefore leaves a half-finished deploy: the database is migrated and the API is live, but the front ends are not. Set both variables in each environment before you run the workflow.
-6. Seed and admin creation are not in the workflow. Run section 10 once per environment, after the first deploy.
-7. For production, take a backup (section 15) before the run that will migrate.
+   **Order matters.** The GitHub variable checks run in the build steps, which come after the migrations and the API deploy. A missing `PLAYER_ORIGIN` or `DASHBOARD_ORIGIN` variable therefore leaves a half-finished deploy: the database is migrated and the API is live, but the front ends are not. Set both variables before you run the workflow.
+6. Seed and admin creation are not in the workflow. Run section 10 once, after the first deploy.
+7. Take a backup (section 15) before a run that will migrate. A new migration runs on real data the first time it leaves your machine.
 
 Gaps in the pipeline, for the lead to decide (changes to `deploy.yml` are outside this doc):
 - `deploy.yml` does not check that the GitHub variables match `wrangler.jsonc`.
@@ -248,34 +243,34 @@ Gaps in the pipeline, for the lead to decide (changes to `deploy.yml` are outsid
 
 ## 13. Variables and secrets reference
 
-Source for each row: the code path shown. Local means `apps/api/.dev.vars`, `.env.local` or the shell. Dev, QA and Prod are the deployed values; `release/dev` deploys to the `dev` GitHub environment, so it needs the same secrets and variables as QA and production.
+Source for each row: the code path shown. Local means `apps/api/.dev.vars`, `.env.local` or the shell. Prod is the deployed value.
 
-| Name | Read in | Local | Dev | QA | Prod | Secret |
-| :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| `PASSWORD_PEPPER` | `admin/routes.ts`, `owner/routes.ts`, `create-admin-cli.ts` | `.dev.vars` | GitHub secret | GitHub secret | GitHub secret | yes |
-| `ENCRYPTION_KEYS` | `auth/routes.ts`, `campaigns/send.ts`, `billing.ts`, `admin/integrations-routes.ts` | `.dev.vars` | GitHub secret | GitHub secret | GitHub secret | yes |
-| `PLAYER_HMAC_PEPPER` | `auth/routes.ts`, `play/routes.ts`, `privacy/routes.ts`, `campaigns/send.ts` | `.dev.vars` | GitHub secret | GitHub secret | GitHub secret | yes |
-| `STAFF_PIN_PEPPER` | `owner/routes.ts`, `play/routes.ts` | `.dev.vars` | GitHub secret | GitHub secret | GitHub secret | yes |
-| `GOOGLE_CLIENT_ID` | `auth/google.ts`, `auth/routes.ts`, `providers/google.ts` | `.dev.vars` (real Google only) | GitHub secret | GitHub secret | GitHub secret | yes |
-| `GOOGLE_CLIENT_SECRET` | `providers/google.ts` | `.dev.vars` (real Google only) | GitHub secret | GitHub secret | GitHub secret | yes |
-| `PLAYER_ORIGIN` | `auth/google.ts`, `campaigns/send.ts`, `privacy/routes.ts`, `origin-guard.ts` | `.dev.vars` | `wrangler.jsonc` var | `wrangler.jsonc` var | `wrangler.jsonc` var | no |
-| `DASHBOARD_ORIGIN` | `owner/routes.ts`, `origin-guard.ts` | `.dev.vars` | `wrangler.jsonc` var | `wrangler.jsonc` var | `wrangler.jsonc` var | no |
-| `ADMIN_ORIGIN` (optional) | `origin-guard.ts` | unset | unset | unset | `wrangler.jsonc` var | no |
-| `PLAYER_ORIGIN` (GitHub variable) | `deploy.yml`, dashboard build step (passed as `VITE_PLAYER_ORIGIN`) | n/a | GitHub variable (same value as `wrangler.jsonc`) | GitHub variable | GitHub variable | no |
-| `DASHBOARD_ORIGIN` (GitHub variable) | `deploy.yml`, player build step (passed as `VITE_DASHBOARD_ORIGIN`) | n/a | GitHub variable (same value as `wrangler.jsonc`) | GitHub variable | GitHub variable | no |
-| `RESEND_API_KEY` | `providers/index.ts`, `providers/resend.ts` | `.dev.vars` (live only) | optional | optional | optional | yes |
-| `RESEND_WEBHOOK_SECRET` | `webhooks/resend.ts` | `.dev.vars` (live only) | with the key | with the key | with the key | yes |
-| `EMAIL_FROM` | `providers/resend.ts` | `.dev.vars` or unset (default) | unset (default) | unset (default) | unset (default) | no |
-| `DEV_MOCK_MODE` | `providers/index.ts`, `app.ts` (`/v1/dev/outbox`) | `true` | must be absent | must be absent | must be absent | no |
-| `DATABASE_URL` | `db/migrate.ts`, `db/seed-cli.ts`, `create-admin-cli.ts`, `db/test-db.ts` | shell (Neon direct URL) | n/a | shell | shell | yes |
-| `DATABASE_URL_DIRECT` | `deploy.yml` (sets `DATABASE_URL` for migrations) | n/a | GitHub secret | GitHub secret | GitHub secret | yes |
-| `SUPPORT_EMAIL` | `db/seed-cli.ts` (through `seed.ts`) | shell (default `dev@example.com`) | shell (`hello@bytefwd.tech`) | shell | shell | no |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | `deploy.yml` | n/a | GitHub secret | GitHub secret | GitHub secret | yes |
-| `VITE_API_URL` | `apps/player/src/api.ts`, `request.ts`; `apps/dashboard/src/shared/*`, `partner/CafePhoto.tsx` | `.env.local` (empty = same origin) | not set by deploy.yml (same origin) | not set (same origin) | not set (same origin) | no |
-| `VITE_DASHBOARD_ORIGIN` | `apps/player/src/voucher.ts` | `.env.local` (default `http://localhost:5174`) | from GitHub variable `DASHBOARD_ORIGIN` | from variable | from variable | no |
-| `VITE_PLAYER_ORIGIN` | `apps/dashboard/src/partner/api.ts` | `.env.local` (default `http://localhost:5173`) | from GitHub variable `PLAYER_ORIGIN` | from variable | from variable | no |
-| `BROWSER_CHANNEL` | `tests/fullstack/smoke.mjs` | optional, default `msedge` | n/a | n/a | n/a | no (CI sets `chromium`) |
-| `DOCKER_HOST` | `tests/fullstack/with-db.mjs` | optional | n/a | n/a | n/a | no |
+| Name | Read in | Local | Prod | Secret |
+| :-- | :-- | :-- | :-- | :-- |
+| `PASSWORD_PEPPER` | `admin/routes.ts`, `owner/routes.ts`, `create-admin-cli.ts` | `.dev.vars` | GitHub secret | yes |
+| `ENCRYPTION_KEYS` | `auth/routes.ts`, `campaigns/send.ts`, `billing.ts`, `admin/integrations-routes.ts` | `.dev.vars` | GitHub secret | yes |
+| `PLAYER_HMAC_PEPPER` | `auth/routes.ts`, `play/routes.ts`, `privacy/routes.ts`, `campaigns/send.ts` | `.dev.vars` | GitHub secret | yes |
+| `STAFF_PIN_PEPPER` | `owner/routes.ts`, `play/routes.ts` | `.dev.vars` | GitHub secret | yes |
+| `GOOGLE_CLIENT_ID` | `auth/google.ts`, `auth/routes.ts`, `providers/google.ts` | `.dev.vars` (real Google only) | GitHub secret | yes |
+| `GOOGLE_CLIENT_SECRET` | `providers/google.ts` | `.dev.vars` (real Google only) | GitHub secret | yes |
+| `PLAYER_ORIGIN` | `auth/google.ts`, `campaigns/send.ts`, `privacy/routes.ts`, `origin-guard.ts` | `.dev.vars` | `wrangler.jsonc` var | no |
+| `DASHBOARD_ORIGIN` | `owner/routes.ts`, `origin-guard.ts` | `.dev.vars` | `wrangler.jsonc` var | no |
+| `ADMIN_ORIGIN` (optional) | `origin-guard.ts` | unset | `wrangler.jsonc` var | no |
+| `PLAYER_ORIGIN` (GitHub variable) | `deploy.yml`, dashboard build step (passed as `VITE_PLAYER_ORIGIN`) | n/a | GitHub variable (same value as `wrangler.jsonc`) | no |
+| `DASHBOARD_ORIGIN` (GitHub variable) | `deploy.yml`, player build step (passed as `VITE_DASHBOARD_ORIGIN`) | n/a | GitHub variable (same value as `wrangler.jsonc`) | no |
+| `RESEND_API_KEY` | `providers/index.ts`, `providers/resend.ts` | `.dev.vars` (live only) | optional | yes |
+| `RESEND_WEBHOOK_SECRET` | `webhooks/resend.ts` | `.dev.vars` (live only) | with the key | yes |
+| `EMAIL_FROM` | `providers/resend.ts` | `.dev.vars` or unset (default) | unset (default) | no |
+| `DEV_MOCK_MODE` | `providers/index.ts`, `app.ts` (`/v1/dev/outbox`) | `true` | must be absent | no |
+| `DATABASE_URL` | `db/migrate.ts`, `db/seed-cli.ts`, `create-admin-cli.ts`, `db/test-db.ts` | shell (Neon direct URL) | shell | yes |
+| `DATABASE_URL_DIRECT` | `deploy.yml` (sets `DATABASE_URL` for migrations) | n/a | GitHub secret | yes |
+| `SUPPORT_EMAIL` | `db/seed-cli.ts` (through `seed.ts`) | shell (default `dev@example.com`) | shell (`hello@bytefwd.tech`) | no |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | `deploy.yml` | n/a | GitHub secret | yes |
+| `VITE_API_URL` | `apps/player/src/api.ts`, `request.ts`; `apps/dashboard/src/shared/*`, `partner/CafePhoto.tsx` | `.env.local` (empty = same origin) | not set (same origin) | no |
+| `VITE_DASHBOARD_ORIGIN` | `apps/player/src/voucher.ts` | `.env.local` (default `http://localhost:5174`) | from variable | no |
+| `VITE_PLAYER_ORIGIN` | `apps/dashboard/src/partner/api.ts` | `.env.local` (default `http://localhost:5173`) | from variable | no |
+| `BROWSER_CHANNEL` | `tests/fullstack/smoke.mjs` | optional, default `msedge` | n/a | no (CI sets `chromium`) |
+| `DOCKER_HOST` | `tests/fullstack/with-db.mjs` | optional | n/a | no |
 
 Bindings, not env vars (in Wrangler config): `HYPERDRIVE` (`index.ts`), `RATE_LIMITER` (Durable Object), `CAMPAIGN_QUEUE` (queue), `IMAGES` (R2), and the `API` service binding in the player and dashboard Workers.
 
@@ -285,7 +280,7 @@ Removed features with no remaining env names: phone, OTP, WhatsApp (Meta) and Tu
 
 ## 14. Keeping a copy of the secrets (password manager)
 
-GitHub secrets cannot be read back. After you save one, you can only overwrite it. Keep a copy in a password manager, one vault entry per environment (dev, qa, production), holding:
+GitHub secrets cannot be read back. After you save one, you can only overwrite it. Keep a copy in a password manager, one vault entry for production, holding:
 
 - `PASSWORD_PEPPER`, `PLAYER_HMAC_PEPPER`, `STAFF_PIN_PEPPER`, `ENCRYPTION_KEYS` (the whole JSON ring, with its `current` value),
 - the Neon direct connection strings (`DATABASE_URL_DIRECT`), the Cloudflare API token and account id,
@@ -327,7 +322,7 @@ Steps (PowerShell, from any folder **outside** the repo, because the dump holds 
    Then verify it: run `pnpm db:migrate` against it (it must report nothing new), and compare a few row counts with production (`select count(*)` on tables you choose).
 5. **Switch the app to the restored copy** only after step 4 passes:
    - Create the Hyperdrive role on the new project (the `hyperdrive-user` role from section 2). `--no-acl` leaves out grants, so grant the role access again and confirm it can read.
-   - Put the new direct string into the environment's `DATABASE_URL_DIRECT` GitHub secret (and back up the change, section 14).
+   - Put the new direct string into the `DATABASE_URL_DIRECT` GitHub secret (and back up the change, section 14).
    - Point Hyperdrive at it: `pnpm exec wrangler hyperdrive update <id> --connection-string="<new non-pooled URL>"` from `apps/api`. The `hyperdrive update` subcommand is inferred from the `create`/`update` flags in the Wrangler source (context7 `/cloudflare/workers-sdk`), not run here, so **not verified** as typed.
    - Check that the API responds with a read before reopening writes.
 6. **Last resort, over production:** `pg_restore --clean --if-exists` drops and recreates only the objects in the dump. Objects a failed migration added after the dump survive, and they can block the drops or make a re-run migration fail. Use this only when step 5 is not possible, and only after a second backup of the broken state:
@@ -345,5 +340,5 @@ Steps (PowerShell, from any folder **outside** the repo, because the dump holds 
 - Google: whether the consent screen asks for authorised domains, whether `openid email` needs verification, and whether `workers.dev` hosts pass Google's rules.
 - The current DNS provider for `bytefwd.tech`, its records, and its DNSSEC state.
 - Razorpay: dashboard labels for the webhook steps, and the Automatic Capture setting, which is described by Razorpay's docs found through search but not fetched directly (confirm on a test order, section 8).
-- Neon: the Postgres major version of each project, and whether instant restore is on your plan.
+- Neon: whether instant restore is on your plan.
 - Cloudflare R2 pricing and the card requirement (taken from `docs/PROGRESS.md`, not re-checked).
