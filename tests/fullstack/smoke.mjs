@@ -238,7 +238,9 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   await page.getByText(/^Paid until /).waitFor();
   await checkScreen(page, { name: 'partner billing', minTarget: 44 });
 
-  // Thirty days are left now, so a free month is refused: the page says so, and the server refuses the claim too.
+  // Thirty days are left now: the form is closed until "Pay early". A free month is refused: the page says so, and the
+  // server refuses the claim too.
+  await page.getByRole('button', { name: 'Pay early' }).click();
   await page.getByLabel('Coupon code (optional)', { exact: true }).fill('SMOKEFREE');
   await page.getByRole('button', { name: 'Check price' }).click();
   await price.getByText('Coupon SMOKEFREE').waitFor();
