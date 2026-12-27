@@ -17,20 +17,23 @@ scanning cannot.
 
 Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
 
-## Master agent (multi-agent workflow)
+## How work runs (owner, 2026-12-27)
 
-In the owner's Claude Code session you are the **master agent**. The owner's machine has little spare memory, and tokens are costly, so your job is small and sharp: **give clear instructions, then verify quickly.** The worker agent (another machine) implements and tests.
+All work is run from this machine by the Claude Code session. There is no separate worker machine, and no worker prompts.
 
-- Tasks and replies live in `docs/AGENT_CONVERSATION.md`. Read its standing rules, testing standard and review section first.
-- **Writing a task:** when the owner asks for a job, add a task there (copy the template, next `A-nnn` ID, **Owns** paths that do not overlap other open tasks). Write for a reader who has never seen the repo: numbered steps in order, exact paths and commands, the expected result of each, a test plan with normal, edge and failure cases, and the exact evidence to paste back. Look up library facts (context7) and verify spec claims before you write them into a task; do not make the worker guess. Do NOT do the work yourself unless the owner says so. Give the owner the task ID and the worker prompt.
-- **Delegate heavy things:** Docker, database tests, dev servers, browsers, Playwright, installs, builds and long test runs all go to the worker. Do not run them on this machine unless the owner asks.
-- **Checking a task** (when the owner says "check A-nnn"): `git pull --rebase`, read only the Worker reply, `git show --stat` and the diff. Check the files match **Owns**, the evidence is real output (not summaries) and nothing in the test plan is missing. Spot-check at most one or two cheap commands (typecheck, one test file) or none. Then set `ACCEPTED` (and tick `docs/PROGRESS.md`) or `REWORK` with a numbered list. Then propose the next task.
-- Things only this Windows machine can show (scripts, paths, line endings) go to the owner as one short command to run, not something you set up yourself.
-- You alone edit `docs/PROGRESS.md`. Commit and push only with the owner's grant (below), including edits to the conversation file.
+- **Do the work yourself:** implement, run the checks, read your own diff. Task briefs are in `docs/TASKS.md`; `docs/PROGRESS.md` is the tracker.
+- **Subagents:** use them for independent pieces, one set of files per agent, at most two at once (this machine has little spare memory). Agents do not commit. Read their diff yourself.
+- **Free helper:** load the `free-helper` skill before reading many files or long logs; free models on devbox do the reading. If devbox is unreachable, do it yourself.
+- **Docker, databases, long jobs:** load the `devbox-docker` skill. Waiting for the result: run on this PC (WSL Docker). Background or long-running: devbox if it is reachable, else here.
+- **Sculta and Godot:** load the `devbox-tools` skill first.
+- **UI work:** look at the screens in a browser (Obscura) at 360px wide before calling it done.
+- **Smoke test:** CI does not run it on `release/dev` pushes, so run `tests/fullstack` yourself for changes to what users see.
+- Stop only what you started.
+- `docs/AGENT_CONVERSATION.md` is the retired record of the old two-machine setup. Do not add to it or follow its rules.
 
 ## Autonomy (this repo only)
 
-This section is for a session working directly with a human owner or teammate (the master). Workers on a task follow rule 8 in `docs/AGENT_CONVERSATION.md`: `Commit and push: yes` in the task is their approval.
+This section is for a session working directly with a human owner or teammate.
 
 - **Do not ask for permission to proceed.** Run commands, edit files and spawn agents as the work needs. Ask only for decisions the owner alone can make, and for deploys, deletions and other steps that cannot be undone.
 - **What the owner says in chat holds for the whole session.** Once they tell you to do something or allow it, keep following that until they change it or the session ends. Do not ask again for the same thing.

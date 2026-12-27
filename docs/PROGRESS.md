@@ -10,7 +10,7 @@ Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementat
 - Mark a task `[x]` only when it is verified (typecheck and tests pass, where they exist).
 - Before starting a task, answer any [open question](#open-questions) that lists it.
 - Read [LESSONS_LEARNED.md](LESSONS_LEARNED.md) before writing code.
-- Several agents can work at once through [AGENT_CONVERSATION.md](AGENT_CONVERSATION.md). Only the master agent edits this tracker, after reviewing a worker's reply.
+- Briefs for planned tasks are in [TASKS.md](TASKS.md).
 
 ## Phase one changes (owner, 2026-12-25)
 
@@ -38,7 +38,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [x] | P1-6 | Link preview picture for both apps (one picture for every cafe link) | player, dashboard |
 | [ ] | P1-7 | UPI AutoPay for the monthly plan, with cancel. Starts after Razorpay approves the account and enables it | api, dashboard |
 | [ ] | P1-8 | Billing screen for a paid cafe: the Renew form and pay button should not show the same way as for an unpaid one (owner feedback, 2026-12-27). Paying early adds a month after the paid date, so nothing is lost today. When to show it is still to decide | dashboard |
-| [ ] | P1-9 | UI and UX pass on the dashboard and the game, and more games (owner, 2026-12-27). Game and player screens are tasks A-016 and A-017: flat art drawn in the canvas, no Godot, no 3D renders (owner, 2026-12-27). Dashboard and more games are not planned yet | dashboard, player |
+| [ ] | P1-9 | UI and UX pass on the dashboard and the game, and more games (owner, 2026-12-27). Game and player screens are A-016 and A-017 in [TASKS.md](TASKS.md): flat art drawn in the canvas, no Godot, no 3D renders (owner, 2026-12-27). Dashboard and more games are not planned yet | dashboard, player |
 
 Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps, and the win share card and both Coming Soon screens show the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04). Shared app links show a preview picture without the waitlist button (2026-12-26); it is not yet checked in a real chat app. The deploy workflow first ran on 2026-12-26; the platform was opened on 2026-12-27. QA-3 lacks the multi-game flow, because only one game exists. The full-stack smoke passed its layout checks on the main screens at four widths (2026-12-26, CI run 51945378135). It uses mock Google sign-in and mock email, plays with the Space key and does not scan with a camera. The cafe directory has English text only. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
 
