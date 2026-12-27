@@ -17,11 +17,11 @@ Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementat
 These replace what the spec and the older rows below say about phone OTP, WhatsApp, Turnstile, the wallet and the Pro tier.
 
 - Customers sign in only with "Continue with Google". No phone number, no codes. Owners and admins keep their login.
-- Offers go by email through Resend (free plan: 100 a day, shared with owner mail). Brevo was considered for its bigger free limit and dropped (owner, 2026-12-26): its sign-up asks for a postal address that goes into emails.
+- Offers go by email through Resend (free plan: 100 a day, shared with owner mail). Brevo was considered and not used.
 - One monthly plan. Super-Admin sets the price (free allowed) and manages coupon codes.
-- Launch price ₹499 a month, set in Super-Admin (owner, 2026-12-26). Cafes pay online through Razorpay (keys saved, dashboard address verified and first live payment received on 2026-12-27); UPI AutoPay comes after that. Razorpay lists the UPI AutoPay fee as "on request".
+- Price: ₹499 a month, set in Super-Admin. Cafes pay online through Razorpay.
 - Refunds (owner, 2026-12-26): a paid month is not refunded; double or wrong charges are refunded in full, by hand in the Razorpay dashboard.
-- Public contact is email only, `hello@bytefwd.tech`, with no postal address or phone (owner, 2026-12-26). Razorpay's blog advises both; decide again if it rejects the site.
+- Public contact is email only, `hello@bytefwd.tech`.
 - The `bytefwd.tech` DNS zone moves to Cloudflare for the app hosts (owner, 2026-12-26).
 - Account deletion has a 30-day cooldown; signing in during it offers to restore.
 - One deployed environment, production, with one set of cloud resources, one Resend domain and key, and one Google client (owner, 2026-12-26). Testing runs on throwaway Docker databases and local servers; a cloud test is allowed only when really needed, and is deleted or undone right after. This replaces the dev, QA and production setup in older rows.
@@ -40,7 +40,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [ ] | P1-8 | Billing screen for a paid cafe: the Renew form and pay button should not show the same way as for an unpaid one (owner feedback, 2026-12-27). Paying early adds a month after the paid date, so nothing is lost today. When to show it is still to decide | dashboard |
 | [ ] | P1-9 | UI and UX pass on the dashboard and the game, and more games (owner, 2026-12-27). Not planned in detail yet | dashboard, player |
 
-Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps, and the win share card and both Coming Soon screens show the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04). Shared app links show a preview picture without the waitlist button (2026-12-26); it is not yet checked in a real chat app. The deploy workflow first ran on 2026-12-26; the platform was opened, unannounced, on 2026-12-27. QA-3 lacks the multi-game flow, because only one game exists. The full-stack smoke passed its layout checks on the main screens at four widths (2026-12-26, CI run 51945378135). It uses mock Google sign-in and mock email, plays with the Space key and does not scan with a camera. The cafe directory has English text only. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
+Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps, and the win share card and both Coming Soon screens show the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04). Shared app links show a preview picture without the waitlist button (2026-12-26); it is not yet checked in a real chat app. The deploy workflow first ran on 2026-12-26; the platform was opened on 2026-12-27. QA-3 lacks the multi-game flow, because only one game exists. The full-stack smoke passed its layout checks on the main screens at four widths (2026-12-26, CI run 51945378135). It uses mock Google sign-in and mock email, plays with the Space key and does not scan with a camera. The cafe directory has English text only. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
 
 Known issues to fix later: CI no longer runs the browser smoke on `release/dev` pushes (it runs on the pull request to `release/production`); one billing request returned 500 once in a full-stack run, cause unknown.
 
@@ -342,7 +342,7 @@ Do not start. See spec 8.6 for the reason, unblock conditions and agreed design.
 | [ ] | QA-7 | Full-stack QA and UI/UX loop (score at least 9.0, max 4 rounds) | all | QA-3 | 2.3 |
 | [ ] | QA-8 | Real-device check: Google sign-in in phone browsers and the in-app browser message, QR scan on iPhone and Android, voucher screen, first tap of "Share your win" on mobile data | tests | PLY-4, PLY-9, DSH-6 | 5.4 |
 | [x] | REL-1 | Setup docs and `.env.example` | docs | QA-7 | 11 |
-| [~] | REL-2 | Promote to production. First promotion and deploy on 2026-12-26 with the platform closed. Opened on 2026-12-27, unannounced, so that Razorpay can sign in with a test cafe. QA-7 is still open | infra | QA-7, INF-4 | 4.1 |
+| [~] | REL-2 | Promote to production. First promotion and deploy on 2026-12-26 with the platform closed. Opened on 2026-12-27. QA-7 is still open | infra | QA-7, INF-4 | 4.1 |
 
 ## External prerequisites (owner: you)
 
@@ -355,7 +355,7 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | [x] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
 | [x] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook created and its secret stored in GitHub (2026-12-26); the live route rejects unsigned posts, and no real event has been seen yet | owner mail and offers |
 | [x] | Google OAuth client (one for local and production), both redirect URIs added, app published (2026-12-26). Privacy link moved to `https://play-phirse.bytefwd.tech/privacy` and the credentials were accepted on production (2026-12-27). A complete sign-in on the live player site worked after the platform opened (2026-12-27) | customer sign-in |
-| [x] | Razorpay account with KYC: activated as an unregistered individual, and one test payment made through the app's Razorpay adapter, signature valid and order paid (2026-12-27). Live keys, the `order.paid` webhook and its secret are saved in Super-Admin, and Razorpay accepted the keys (2026-12-27). The dashboard address passed Razorpay's website verification the same day. First live payment the same day (₹4.99 with a coupon): the `order.paid` webhook was accepted and the plan was extended | billing |
+| [x] | Razorpay connected in live mode: keys and the `order.paid` webhook saved in Super-Admin and confirmed end to end (2026-12-27) | billing |
 | [x] | Sarvam API key. Tested live (2026-12-26): both models answered in English, Hindi and Hinglish in under 1.2 s and passed the output filter. Saved in the Super-Admin screen of production and turned on (2026-12-27), model `sarvam-105b-conversations`, 20 requests per cafe per day | copy improver |
 | [x] | Grievance Officer: ByteFwd Support, hello@bytefwd.tech (2026-12-25). The owner confirmed the mailbox receives mail (2026-12-26) | `/privacy` |
 | [ ] | Written permission and quota from Spotify (very unlikely) | F15 |
@@ -397,7 +397,7 @@ Asked when the listed task is about to start. Q2, Q8 and Q12 to Q16 come from ga
 
 | # | Question | Tasks | Answer |
 | :-- | :-- | :-- | :-- |
-| Q1 | Is `phirse.in` registered? What hostnames for dev and QA? | INF-5 | Planning to buy `phirse.ai`, after funding (user to arrange). Spec keeps `phirse.in` names until it is bought. |
+| Q1 | Is `phirse.in` registered? What hostnames for dev and QA? | INF-5 | Not decided. The spec uses `phirse.in` names. |
 | Q2 | Database driver: spec says Neon HTTP, which cannot run the interactive `SELECT ... FOR UPDATE` the wallet needs. Hyperdrive with node-postgres, or Neon WebSocket pool? | API-2, API-22 | Hyperdrive with `pg`, caching disabled. |
 | Q3 | Password and PIN hashing under the 10 ms CPU limit: paid Workers plan, a lighter algorithm, or another approach? | API-8, API-12 | Peppered bcrypt in Neon through `pgcrypto` (spec 5.2). Staff PIN: keyed HMAC. Choose cost 10 or 12 after measuring. |
 | Q4 | Rate limit counters: Durable Objects, Postgres, or KV on a paid plan? | API-6 | Durable Objects. |

@@ -2,7 +2,7 @@
 
 How several AI agents work on PhirSe at the same time without colliding. This file is the only channel between them.
 
-**Why this setup exists:** the owner's main machine also runs other projects, so its memory, CPU and the master's tokens are limited. The **worker does the heavy work**: implementation, installs, Docker, builds, dev servers and all testing. The **master gives clear instructions and does a quick review**. Please keep to that split.
+**Why this setup exists:** the master's machine has limited memory and CPU, and its tokens are limited. The **worker does the heavy work**: implementation, installs, Docker, builds, dev servers and all testing. The **master gives clear instructions and does a quick review**. Please keep to that split.
 
 **Master agent:** the Claude Code session on the owner's main machine (Windows). It plans, writes detailed step-by-step tasks, reads the worker's reply, does a *light* check, ticks `docs/PROGRESS.md` and decides what comes next. It does not run Docker, dev servers, browsers or full test suites unless the reply leaves real doubt.
 **Worker agent:** any other agent (Claude Code, OpenCode, Codex and so on) on a separate machine. It implements, tests rigorously and reports with evidence.
@@ -293,7 +293,7 @@ The master adds tasks below, newest last.
 - Tests added, and the red-then-green proof for each: none added (the task only asked to prove the master's script). Red-then-green: the port-change above fails at the database connection (`ECONNREFUSED`) and passes again after restoring the file.
 - Not run, and why: `pnpm test:db` (the task says to skip it), Windows (no Windows machine here; the README fixes were made specifically so the steps are Windows-safe). Nothing requiring Cloudflare login or a real Hyperdrive id.
 - Needs owner check (Windows or other): the corrected README still needs a run on the owner's Windows machine, especially the `node -e "...copyFileSync..."` line and `pnpm dev:db:*` under PowerShell/cmd.
-- Deviations from the task: the clone was made over SSH (`git clone git@github.com:priyanshusingh-in/PhirSe.git`) instead of the HTTPS URL in the task, because HTTPS prompted for credentials (`fatal: could not read Username for 'https://github.com'`; the repo is private and only the SSH key is set up here). The content is identical: `git log --oneline -1` → `bcea4b9 ...`, branch `release/dev`.
+- Deviations from the task: the clone was made over SSH (`git clone git@github.com:priyanshusingh-in/PhirSe.git`) instead of the HTTPS URL in the task, because HTTPS prompted for credentials (`fatal: could not read Username for 'https://github.com'`; only the SSH key was set up there). The content is identical: `git log --oneline -1` → `bcea4b9 ...`, branch `release/dev`.
 - Questions or follow-ups: none blocking. Follow-up for the master: the README now has the install steps, so A-001's "anyone can follow it" claim holds on Linux; the Windows re-check is the only gap left.
 - Commit: `docs: fix local dev README and record dev server shutdown lesson` on `release/dev`.
 

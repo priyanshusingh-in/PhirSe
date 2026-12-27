@@ -2,13 +2,9 @@
 
 *"Once More / Again": play again, visit again.*
 
-![PhirSe: scan, pour, win, return](docs/pitch/phirse-infographic.png)
-
 ## Sarvam AI
 
 A cafe owner types one rough line and **Sarvam 105B** returns three email offer drafts (Warm Local, Direct Offer, Hinglish Friendly) in English, Hindi or Hinglish. It is behind the "Improve copy" button on the offers screen. Code: [apps/api/src/providers/sarvam.ts](apps/api/src/providers/sarvam.ts).
-
-Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon). Work on the project started before the hackathon, on 2026-12-05.
 
 A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Customers sign in with Google. Cafes manage rewards and email offers without ever seeing customer email addresses.
 
