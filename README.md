@@ -4,6 +4,10 @@
 
 ![PhirSe: scan, pour, win, return](docs/pitch/phirse-infographic.png)
 
+## The problem
+
+A first visit is easy to get; the second is what keeps a small business going. Stamp cards get lost and loyalty apps ask for a download. PhirSe is meant to raise repeat visits: a reason to come back today, a way to invite the customer again later, and numbers that show what happened. We have not yet measured how much it raises them.
+
 ## How it works
 
 1. A customer scans the cafe's QR code and signs in with Google.
@@ -16,6 +20,20 @@ The game's look and rules: [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
 ## Indian languages
 
 Buttons, rewards and dates are in English. Each cafe picks a **Local flavour** for the short lines at the emotional moments: Hindi, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, or English only. They are written in Latin letters, as people type them, in [packages/shared/src/flavour.ts](packages/shared/src/flavour.ts). Native speakers have not checked them yet. The consent screen and privacy notice are also offered in Hindi.
+
+## What is next
+
+This is the first version and it is still being built. Today one Sarvam model is in use (below). Planned, **not built yet**, all aimed at bringing customers back and helping the business tell them why:
+
+| Planned | Sarvam product | What it would do |
+| :--- | :--- | :--- |
+| Speak your offer | Saaras (speech to text) | The owner says the offer aloud instead of typing it |
+| Offers in more languages | Mayura / Sarvam Translate | One offer, sent in the customer's language |
+| A voice for the game | Bulbul (text to speech) | The local lines are spoken, not only shown |
+| Quick set-up | Document AI | Rewards suggested from a photo of the menu |
+| Adverts for partners | Sarvam 105B and others | Posters and social captions from one offer |
+
+Offers keep going only to customers who agreed to receive them.
 
 ## Sarvam AI
 

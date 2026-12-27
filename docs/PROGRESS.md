@@ -48,12 +48,19 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [~] | P1-10 | One billing request returned 500 once in a full-stack run (noted 2026-12-25). No cause found in the billing code (2026-12-27); any unexpected error already logs its route and stack, so read the logs if it happens again | api |
 | [ ] | P1-11 | Make the partner side effortless: fewer steps from sign-up to first win (checklist items that lead to their page, games and PIN set up in one pass, redeem screen ready for the next voucher), with no security check removed (owner, 2026-12-27). Do with the dashboard UI pass. The player side and counter-scan cuts shipped with the player redesign | dashboard |
 | [ ] | P1-12 | A native speaker checks the local flavour lines in Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati and Punjabi (`packages/shared/src/flavour.ts`) | shared |
+| [ ] | P2-1 | Speak an offer instead of typing it (Sarvam Saaras), feeding the existing Improve copy drafts | api, dashboard |
+| [ ] | P2-2 | Offers in more Indian languages (Mayura / Sarvam Translate); the owner reviews the text before sending | api, dashboard |
+| [ ] | P2-3 | Spoken local flavour lines in the game (Sarvam Bulbul), made ahead of time so the player app stays within its size budget | player |
+| [ ] | P2-4 | Suggest rewards from a menu photo (Sarvam Document AI) | api, dashboard |
+| [ ] | P2-5 | Posters and social captions for partners from one offer | dashboard, api |
 
 Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps, and the win share card and both Coming Soon screens show the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04). Shared app links show a preview picture without the waitlist button (2026-12-26); it is not yet checked in a real chat app. The deploy workflow first ran on 2026-12-26; the platform was opened on 2026-12-27. QA-3 lacks the multi-game flow, because only one game exists. The full-stack smoke passed its layout checks on the main screens at four widths (2026-12-26, CI run 51945378135). It uses mock Google sign-in and mock email, plays with the Space key and does not scan with a camera. The cafe directory has English text only. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
 
 Known issues to fix later: CI no longer runs the browser smoke on `release/dev` pushes (it runs on the pull request to `release/production`); one billing request returned 500 once in a full-stack run, cause unknown.
 
 Released to production on 2026-12-27: the player screen redesign, local flavour, the player terms page, counter scan redeeming at once and the renew form change. Not yet checked on a real phone: a full round with real Google sign-in and redeeming by camera. The owner has yet to read the player terms (`apps/player/src/terms.ts`).
+
+Direction (owner, 2026-12-27): PhirSe is a way for businesses to get more repeat customers; the game is one means. P2-1 to P2-5 are the next candidates, none started. Check each Sarvam API against its current docs before building.
 
 ## 0. Foundation
 
