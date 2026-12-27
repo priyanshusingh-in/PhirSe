@@ -1,4 +1,13 @@
-import { SUSPENDED_TEXT, type BillingQuote, type BillingSummary, type PaymentOrder, type SubscribeRequest, type SubscribeResult } from '@phirse/shared';
+import {
+  SUSPENDED_TEXT,
+  type BillingQuote,
+  type BillingSummary,
+  type PaymentOrder,
+  type SubscribeRequest,
+  type SubscribeResult,
+  type VerifyPaymentRequest,
+  type VerifyPaymentResult,
+} from '@phirse/shared';
 import { and, count, desc, eq, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { readSecret } from './admin/integrations.ts';
 import { planState, type Tenant } from './cafe';
@@ -263,23 +272,56 @@ export async function handlePaymentWebhook(db: Db, env: Env, rawBody: string, si
     throw new AppError('SIGNATURE_INVALID', 'Signature check failed');
   }
   if (event.type !== 'order.paid' || !event.orderId) return;
+  await markOrderPaid(db, event.orderId);
+}
+
+/** Turn a CREATED order PAID and extend the plan. Only the first call for an order changes anything. */
+async function markOrderPaid(db: Db, providerOrderId: string): Promise<void> {
   const now = new Date();
   await db.transaction(async (tx) => {
     const [found] = await tx
       .select({ tenantId: paymentOrders.tenantId })
       .from(paymentOrders)
-      .where(eq(paymentOrders.providerOrderId, event.orderId));
+      .where(eq(paymentOrders.providerOrderId, providerOrderId));
     if (!found) return;
     const tenant = await lockTenant(tx, found.tenantId);
     const [order] = await tx
       .update(paymentOrders)
       .set({ status: 'PAID', paidAt: now })
-      .where(and(eq(paymentOrders.providerOrderId, event.orderId), eq(paymentOrders.status, 'CREATED')))
+      .where(and(eq(paymentOrders.providerOrderId, providerOrderId), eq(paymentOrders.status, 'CREATED')))
       .returning();
     if (!order) return;
     if (order.couponId) await recordRedemption(tx, order.couponId, tenant.id, order.id);
     await extendPlan(tx, tenant, now);
   });
+}
+
+/**
+ * `POST /billing/verify`: the payment window's answer. The signature proves Razorpay gave it for this order, but a
+ * payment can be authorised and not yet captured, so the plan is extended only when the order reads paid.
+ * A wrong signature is a 400: a 401 would sign the cafe out of the dashboard.
+ */
+export async function verifyPayment(db: Db, env: Env, tenantId: string, input: VerifyPaymentRequest): Promise<VerifyPaymentResult> {
+  const [order] = await db
+    .select({ status: paymentOrders.status })
+    .from(paymentOrders)
+    .where(and(eq(paymentOrders.providerOrderId, input.orderId), eq(paymentOrders.tenantId, tenantId)));
+  if (!order) throw new AppError('NOT_FOUND', 'Payment order not found');
+  const { provider } = await payments(db, env);
+  if (!(await provider.isCheckoutSignature(input.orderId, input.paymentId, input.signature))) {
+    throw new AppError('VALIDATION_ERROR', 'Signature check failed');
+  }
+  if (order.status === 'PAID') return { status: 'paid' };
+  let paid: boolean;
+  try {
+    paid = await withTimeout(provider.isOrderPaid(input.orderId), RAZORPAY_TIMEOUT_MS);
+  } catch {
+    console.warn('payment status check failed', 'razorpay');
+    return { status: 'pending' };
+  }
+  if (!paid) return { status: 'pending' };
+  await markOrderPaid(db, input.orderId);
+  return { status: 'paid' };
 }
 
 export async function billingSummary(db: Conn, tenant: Tenant, now: Date): Promise<BillingSummary> {

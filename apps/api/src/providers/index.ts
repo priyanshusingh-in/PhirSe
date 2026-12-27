@@ -22,7 +22,12 @@ export function createProviders(env: Env): Providers {
   return {
     google: liveGoogle(env),
     email: liveEmail(env),
-    payments: { createOrder: notConnected('Payments'), parseWebhook: notConnected('Payments') },
+    payments: {
+      createOrder: notConnected('Payments'),
+      isCheckoutSignature: notConnected('Payments'),
+      isOrderPaid: notConnected('Payments'),
+      parseWebhook: notConnected('Payments'),
+    },
     sarvam: { improveCopy: notConnected('The copy helper') },
   };
 }

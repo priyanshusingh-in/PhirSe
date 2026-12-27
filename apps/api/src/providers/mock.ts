@@ -38,6 +38,8 @@ export function createMockProviders(outbox: DevOutbox): Providers {
         outbox.add({ provider: 'payments', to: receipt, body: { orderId, amountPaise } });
         return Promise.resolve({ orderId });
       },
+      isCheckoutSignature: (_orderId, _paymentId, signature) => Promise.resolve(signature === 'mock'),
+      isOrderPaid: () => Promise.resolve(true),
       parseWebhook(rawBody, signature) {
         if (signature !== 'mock') return Promise.reject(new Error('bad webhook signature'));
         return Promise.resolve(JSON.parse(rawBody) as { type: string; orderId: string });

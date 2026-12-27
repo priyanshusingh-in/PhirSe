@@ -6,6 +6,7 @@ import {
   okResponseSchema,
   ownerCafeSchema,
   subscribeResultSchema,
+  verifyPaymentResultSchema,
   type BillingQuote,
   type BillingSummary,
   type PaymentOrder,
@@ -45,8 +46,19 @@ const quoteErrorText = (failure: unknown): string =>
 /** The coupon as the API takes it: trimmed, and left out when empty. */
 const couponOf = (text: string): string | undefined => (text.trim() === '' ? undefined : text.trim());
 
+interface Checkout {
+  open: () => void;
+  on: (event: 'payment.failed', listener: (response: { error?: { description?: string } }) => void) => void;
+}
+
+/** What the payment window passes to `handler` after a successful payment. */
+interface CheckoutPayment {
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
 interface RazorpayWindow {
-  Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  Razorpay?: new (options: Record<string, unknown>) => Checkout;
 }
 
 function loadCheckout(): Promise<NonNullable<RazorpayWindow['Razorpay']>> {
@@ -100,20 +112,50 @@ export function Billing() {
       return;
     }
     const Razorpay = await loadCheckout();
-    new Razorpay({
+    let succeeded = false;
+    const checkout = new Razorpay({
       key: order.keyId,
       order_id: order.orderId,
       amount: order.amountPaise,
       currency: 'INR',
       name: 'PhirSe',
-      // Only Razorpay's signed message to the server counts as payment; this just looks for it.
-      handler: () => {
+      handler: (payment: CheckoutPayment) => {
+        succeeded = true;
+        setError('');
         setQuote(null);
         setCoupon('');
-        setMessage('Payment sent. It shows here once Razorpay confirms it.');
-        for (const wait of CONFIRM_CHECKS_MS) window.setTimeout(load, wait);
+        void confirmPayment(order.orderId, payment);
       },
-    }).open();
+      modal: {
+        // A UPI payment can still finish after the window closes, so this never says that nothing was charged.
+        ondismiss: () => {
+          if (!succeeded) setMessage('Payment window closed. If money left your account, it shows here once Razorpay confirms it.');
+        },
+      },
+    });
+    checkout.on('payment.failed', ({ error: failure }) => {
+      setError(`The payment did not go through. ${failure?.description ?? ''}`.trim());
+    });
+    checkout.open();
+  }
+
+  /** The server checks the signature and asks Razorpay. If it cannot confirm yet, the webhook will: keep looking. */
+  async function confirmPayment(orderId: string, payment: CheckoutPayment) {
+    setMessage('Checking your payment.');
+    const paid = await ownerRequest(
+      '/billing/verify',
+      { method: 'POST', body: { orderId, paymentId: payment.razorpay_payment_id, signature: payment.razorpay_signature } },
+      verifyPaymentResultSchema,
+    )
+      .then((result) => result.status === 'paid')
+      .catch(() => false);
+    if (paid) {
+      setMessage('Payment received.');
+      load();
+      return;
+    }
+    setMessage('Payment sent. It shows here once Razorpay confirms it.');
+    for (const wait of CONFIRM_CHECKS_MS) window.setTimeout(load, wait);
   }
 
   function checkPrice() {

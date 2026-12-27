@@ -26,6 +26,10 @@ export interface GoogleProvider {
 
 export interface PaymentProvider {
   createOrder(amountPaise: number, receipt: string): Promise<{ orderId: string }>;
+  /** Is this the signature the payment window gives for this order and payment? */
+  isCheckoutSignature(orderId: string, paymentId: string, signature: string): Promise<boolean>;
+  /** Has the order's money been captured? Throws when the provider cannot be asked. */
+  isOrderPaid(orderId: string): Promise<boolean>;
   /** Check the webhook signature and return the event, or throw if the signature is wrong. */
   parseWebhook(rawBody: string, signature: string): Promise<{ type: string; orderId: string }>;
 }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { OwnerCafe } from '@phirse/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -87,6 +87,71 @@ describe('Billing plan', () => {
 
     expect(await screen.findByText('Not paid yet. Players cannot play until you pay.')).toBeTruthy();
     expect(screen.getByText('Free')).toBeTruthy();
+  });
+});
+
+/** Stands in for Razorpay's payment window and keeps what the screen gave it. */
+function stubCheckout() {
+  const seen: {
+    options?: {
+      handler: (payment: { razorpay_payment_id: string; razorpay_signature: string }) => void;
+      modal: { ondismiss: () => void };
+    };
+    failed?: (response: { error?: { description?: string } }) => void;
+  } = {};
+  vi.stubGlobal(
+    'Razorpay',
+    class {
+      constructor(options: NonNullable<typeof seen.options>) {
+        seen.options = options;
+      }
+      on(_event: string, listener: NonNullable<typeof seen.failed>) {
+        seen.failed = listener;
+      }
+      open() {}
+    },
+  );
+  return seen;
+}
+
+describe('Billing payment window', () => {
+  async function openWindow() {
+    const checkout = stubCheckout();
+    const api = stubApi({
+      subscribe: () => jsonResponse({ kind: 'payment', order: { checkout: 'razorpay', orderId: 'order_1', amountPaise: 44910, keyId: 'rzp_test_id' } }),
+    });
+    renderBilling();
+    await screen.findByText('Paid until 10 January 2027.');
+    checkPrice();
+    fireEvent.click(await screen.findByRole('button', { name: 'Pay ₹449.10 with Razorpay' }));
+    await vi.waitFor(() => { expect(checkout.options).toBeDefined(); });
+    return { checkout, api };
+  }
+
+  it('sends the signature to the server after a payment and says it was received', async () => {
+    const { checkout, api } = await openWindow();
+    api.fetchMock.mockImplementationOnce(() => Promise.resolve(jsonResponse({ status: 'paid' })));
+    act(() => { checkout.options?.handler({ razorpay_payment_id: 'pay_1', razorpay_signature: 'sig_1' }); });
+
+    expect(await screen.findByText('Payment received.')).toBeTruthy();
+    const sent = api.fetchMock.mock.calls.find((call) => urlOf(call[0]).endsWith('/v1/owner/billing/verify'));
+    expect(JSON.parse(sent?.[1]?.body as string)).toEqual({ orderId: 'order_1', paymentId: 'pay_1', signature: 'sig_1' });
+  });
+
+  it('waits for the webhook when the server cannot confirm yet', async () => {
+    const { checkout } = await openWindow();
+    act(() => { checkout.options?.handler({ razorpay_payment_id: 'pay_1', razorpay_signature: 'sig_1' }); });
+
+    expect(await screen.findByText('Payment sent. It shows here once Razorpay confirms it.')).toBeTruthy();
+  });
+
+  it('shows why a payment failed, and says so when the window is closed', async () => {
+    const { checkout } = await openWindow();
+    act(() => { checkout.failed?.({ error: { description: 'Your bank declined it.' } }); });
+    act(() => { checkout.options?.modal.ondismiss(); });
+
+    expect(screen.getByRole('alert').textContent).toBe('The payment did not go through. Your bank declined it.');
+    expect(screen.getByText(/Payment window closed/)).toBeTruthy();
   });
 });
 

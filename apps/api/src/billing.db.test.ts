@@ -13,8 +13,8 @@ import * as schema from './db/schema';
 import { createTestDatabase } from './db/test-db';
 import type { Env } from './env';
 
-/** When set, the next Razorpay order call fails. Everything else is the mock provider. */
-const razorpay = vi.hoisted(() => ({ failNext: false }));
+/** `failNext` fails the next order call; `unpaid` makes Razorpay read every order as not yet captured. */
+const razorpay = vi.hoisted(() => ({ failNext: false, unpaid: false }));
 vi.mock('./providers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./providers')>();
   return {
@@ -33,6 +33,7 @@ vi.mock('./providers', async (importOriginal) => {
             }
             return real.createOrder(amountPaise, receipt);
           },
+          isOrderPaid: (orderId: string) => (razorpay.unpaid ? Promise.resolve(false) : real.isOrderPaid(orderId)),
         },
       };
     },
@@ -468,6 +469,49 @@ describe('subscribe', () => {
     expect(await webhook(earlyOrder.orderId)).toBe(200);
     expect(await redemptionsOf(id)).toBe(1);
     expect(await paidUntilOf(early.slug)).toBe(await monthAfter(today));
+  });
+});
+
+describe('verify', () => {
+  async function openOrder(cookie: string): Promise<string> {
+    const res = await send('POST', '/v1/owner/billing/subscribe', { expectedFinalPaise: PLAN_PAISE }, cookie);
+    return (res.body.order as { orderId: string }).orderId;
+  }
+  const verify = (orderId: string, cookie: string, signature = 'mock') =>
+    send('POST', '/v1/owner/billing/verify', { orderId, paymentId: 'pay_1', signature }, cookie);
+
+  it('a good signature on a paid order extends the plan once, even beside the webhook', async () => {
+    const cafe = await newCafe();
+    const today = await dbDay();
+    const orderId = await openOrder(cafe.cookie);
+    const [checked, delivered] = await Promise.all([verify(orderId, cafe.cookie), webhook(orderId)]);
+    expect([checked.status, checked.body.status, delivered]).toEqual([200, 'paid', 200]);
+    expect((await verify(orderId, cafe.cookie)).body.status).toBe('paid');
+    expect(await paidUntilOf(cafe.slug)).toBe(await monthAfter(today));
+  });
+
+  it('refuses a bad signature with 400 and another cafe’s order with 404, changing nothing', async () => {
+    const cafe = await newCafe();
+    const other = await newCafe();
+    const orderId = await openOrder(cafe.cookie);
+    expect((await verify(orderId, cafe.cookie, 'forged')).status).toBe(400);
+    expect((await verify(orderId, other.cookie)).status).toBe(404);
+    expect(await paidUntilOf(cafe.slug)).toBeNull();
+    expect(await paidUntilOf(other.slug)).toBeNull();
+  });
+
+  it('a payment that is not captured yet stays pending until the webhook arrives', async () => {
+    const cafe = await newCafe();
+    const orderId = await openOrder(cafe.cookie);
+    razorpay.unpaid = true;
+    try {
+      expect((await verify(orderId, cafe.cookie)).body.status).toBe('pending');
+    } finally {
+      razorpay.unpaid = false;
+    }
+    expect(await paidUntilOf(cafe.slug)).toBeNull();
+    expect(await webhook(orderId)).toBe(200);
+    expect(await paidUntilOf(cafe.slug)).not.toBeNull();
   });
 });
 

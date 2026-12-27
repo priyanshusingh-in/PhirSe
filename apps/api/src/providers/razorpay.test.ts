@@ -40,4 +40,26 @@ describe('Razorpay adapter', () => {
     expect(JSON.parse(calls[0]?.body as string)).toEqual({ amount: 10_000, currency: 'INR', receipt: 'receipt-1' });
     await expect(createOrder(10_000, 'receipt-2')).rejects.toThrow(/401/);
   });
+
+  it('accepts the payment window signature only for the same order and payment', async () => {
+    const razorpay = createRazorpay(keys);
+    const signature = await hmacHex(keys.keySecret, 'order_1|pay_1');
+    expect(await razorpay.isCheckoutSignature('order_1', 'pay_1', signature)).toBe(true);
+    expect(await razorpay.isCheckoutSignature('order_2', 'pay_1', signature)).toBe(false);
+    expect(await razorpay.isCheckoutSignature('order_1', 'pay_2', signature)).toBe(false);
+    expect(await razorpay.isCheckoutSignature('order_1', 'pay_1', await hmacHex(keys.webhookSecret, 'order_1|pay_1'))).toBe(false);
+  });
+
+  it('reads an order as paid only when Razorpay says so, and throws when it cannot ask', async () => {
+    const replies = [Response.json({ status: 'paid' }), Response.json({ status: 'attempted' }), new Response('nope', { status: 500 })];
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      expect(url).toBe('https://api.razorpay.com/v1/orders/order_1');
+      expect(new Headers(init.headers).get('authorization')).toBe(`Basic ${btoa('rzp_test_id:key-secret')}`);
+      return Promise.resolve(replies.shift());
+    });
+    const razorpay = createRazorpay(keys);
+    expect(await razorpay.isOrderPaid('order_1')).toBe(true);
+    expect(await razorpay.isOrderPaid('order_1')).toBe(false);
+    await expect(razorpay.isOrderPaid('order_1')).rejects.toThrow(/500/);
+  });
 });

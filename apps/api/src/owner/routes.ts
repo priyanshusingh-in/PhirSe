@@ -15,6 +15,7 @@ import {
   resetPasswordRequestSchema,
   subscribeRequestSchema,
   verifyEmailRequestSchema,
+  verifyPaymentRequestSchema,
   type CounterToday,
   type OwnerCafe,
   type OwnerGame,
@@ -23,7 +24,7 @@ import { and, count, eq, gt, gte, isNull, or, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { analytics } from '../analytics';
-import { billingSummary, quoteBilling, subscribe } from '../billing';
+import { billingSummary, quoteBilling, subscribe, verifyPayment } from '../billing';
 import { branding, planState, type Tenant } from '../cafe';
 import { sha256Hex, staffPinHash } from '../crypto';
 import type { Conn } from '../db/client';
@@ -338,6 +339,13 @@ export function ownerRoutes(deps: AppDeps) {
     const tenant = c.get('tenant');
     await limit(deps, c.env, `pay:${tenant.id}`, [PAY_LIMIT]);
     return c.json(await deps.openDb(c.env)((db) => subscribe(db, c.env, tenant, input, new Date())));
+  });
+
+  app.post('/billing/verify', owner, async (c) => {
+    const input = await body(c, verifyPaymentRequestSchema);
+    const tenant = c.get('tenant');
+    await limit(deps, c.env, `verify:${tenant.id}`, [PAY_LIMIT]);
+    return c.json(await deps.openDb(c.env)((db) => verifyPayment(db, c.env, tenant.id, input)));
   });
 
   app.get('/tenant', owner, (c) => c.json(toCafe(c.get('tenant'))));
