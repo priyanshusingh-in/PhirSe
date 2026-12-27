@@ -1,6 +1,6 @@
 # PhirSe
 
-*"Once More / Again": play again, visit again.*
+**More repeat customers for cafes and other local businesses.** *"PhirSe" means "once again": come back again.*
 
 ![PhirSe: scan, pour, win, return](docs/pitch/phirse-infographic.png)
 
@@ -21,7 +21,7 @@ Buttons, rewards and dates are in English. Each cafe picks a **Local flavour** f
 
 A cafe owner types one rough line and **Sarvam 105B** returns three email offer drafts (Warm Local, Direct Offer, Hinglish Friendly) in English, Hindi or Hinglish. It is behind the "Improve copy" button on the offers screen. Code: [apps/api/src/providers/sarvam.ts](apps/api/src/providers/sarvam.ts).
 
-A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Cafes manage rewards and email offers without ever seeing customer email addresses.
+PhirSe gives a customer a reason to come back. They scan a QR code, play a game that takes under a minute and win a reward to redeem at the counter. No app to download and no stamp card to lose. The business can then invite them back with email offers, without ever seeing their email addresses, and sees how many played, won and redeemed. Cafes come first.
 
 Status: **work in progress.** Production was first deployed on 2026-12-26. Locally, everything runs with mock email, sign-in and payment services. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
