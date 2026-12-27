@@ -31,6 +31,7 @@ export function toVoucher(row: Row, cafe: Tenant): Voucher {
     expiresAt: row.expiresAt.toISOString(),
     staffPinSet: cafe.staffPinHash !== null,
     cafeLanguage: branding(cafe).language,
+    cafeFlavour: branding(cafe).flavour,
   };
   switch (row.status) {
     case 'REDEEMED':

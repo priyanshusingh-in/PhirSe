@@ -1,28 +1,40 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SETTLE_MS, type GameOptions } from '@phirse/shared';
-import { goalLine, perfectPour, pourWord } from './perfect-pour';
+import { goalLine, needOnLastCup, perfectPour, pourTip, pourWord } from './perfect-pour';
 
 describe('pourWord', () => {
-  it('names a cup by its score', () => {
-    const words = [100, 95, 94, 80, 79, 50, 49, 0].map((score) => pourWord(0.7, score, 'en'));
+  it('cheers a good cup in the flavour, and names the rest in English', () => {
+    const words = [100, 95, 94, 80, 79, 50, 49, 0].map((score) => pourWord(0.7, score, 'hindi'));
 
-    expect(words).toEqual(['Perfect', 'Perfect', 'Great', 'Great', 'Good', 'Good', 'Missed', 'Missed']);
+    expect(words).toEqual(['Bilkul sahi!', 'Bilkul sahi!', 'Kya baat hai!', 'Kya baat hai!', 'Good', 'Good', 'Missed', 'Missed']);
   });
 
   it('says overflow before anything about the score', () => {
-    expect(pourWord(1.01, 0, 'en')).toBe('Overflow');
-    expect(pourWord(1.01, 100, 'hi')).toBe('छलक गया');
+    expect(pourWord(1.01, 100, 'none')).toBe('Overflow!');
+    expect(pourWord(1.01, 0, 'tamil')).toBe('Aiyayo!');
   });
 });
 
 describe('goalLine', () => {
-  it('gives the average to reach, in both languages', () => {
-    expect([70, 80, 88].map((score) => goalLine(score, 'en'))).toEqual([
-      'Average 70 or more to win',
-      'Average 80 or more to win',
-      'Average 88 or more to win',
-    ]);
-    expect(goalLine(80, 'hi')).toBe('जीतने के लिए औसत 80 या ज़्यादा');
+  it('gives the average to reach', () => {
+    expect([70, 88].map(goalLine)).toEqual(['Average 70 or more to win', 'Average 88 or more to win']);
+  });
+});
+
+describe('pourTip', () => {
+  it('says which side of the line the chai stopped, and by how much', () => {
+    const tips = [0.5, 0.65, 0.695, 0.71, 0.75, 0.9, 1.01].map((level) => pourTip(level, 0.7));
+
+    expect(tips).toEqual(['Too little', 'A little under', 'Right on the line', 'Right on the line', 'A little over', 'Too much', 'Let go sooner']);
+  });
+});
+
+describe('needOnLastCup', () => {
+  it('is the least last score whose rounded average reaches the win score', () => {
+    const need = needOnLastCup(150, 80);
+
+    expect(Math.round((150 + need) / 3)).toBe(80);
+    expect(Math.round((150 + need - 1) / 3)).toBe(79);
   });
 });
 
@@ -36,8 +48,9 @@ describe('a round', () => {
       seed: 'a1b2c3d4',
       config: { difficulty: 'normal' },
       accent: '#8b5a2b',
+      reward: 'Free chai',
       muted: true,
-      language: 'en',
+      flavour: 'none',
       onFinish,
     });
     canvas = host.querySelector('canvas') as HTMLCanvasElement;
@@ -80,7 +93,7 @@ describe('a round', () => {
     start();
     pour(5900);
 
-    expect(host.querySelector('[role="status"]')?.textContent).toBe('Overflow, 0 points');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Overflow!, 0 points');
   });
 
   it('ignores a press inside the settle pause', () => {

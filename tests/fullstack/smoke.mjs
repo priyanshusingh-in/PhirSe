@@ -152,18 +152,6 @@ async function offerEmail(apiOrigin) {
 /** The stop token: the stop link in the offer's text carries it after `#token=`. */
 const stopTokenOf = (offer) => /\/privacy#token=(\S+)/.exec(offer.text)?.[1];
 
-/** Draw the same player screen again in Hindi, check it, and go back. */
-async function checkInHindi(page, name) {
-  await page.evaluate(() => sessionStorage.setItem('phirse_language', 'hi'));
-  await page.reload();
-  await page.locator('h1').waitFor();
-  await page.locator('html[lang="hi"]').waitFor({ state: 'attached' });
-  await checkScreen(page, { name: `${name} (Hindi)`, minTarget: 48 });
-  await page.evaluate(() => sessionStorage.removeItem('phirse_language'));
-  await page.reload();
-  await page.locator('h1').waitFor();
-}
-
 /** How long to hold so the cup ends on its line. */
 function holdFor(cup) {
   let holdMs = 1;
@@ -254,6 +242,7 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
 
   await page.getByRole('link', { name: 'Your cafe' }).click();
   await page.getByLabel('Staff PIN (4 digits)').fill('4821');
+  await page.getByLabel('Local flavour').selectOption('tamil');
   await page.getByRole('button', { name: 'Save cafe' }).click();
   await saved(page);
 
@@ -268,7 +257,8 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
 
   // The customer signs in with Google, then agrees at the cafe.
   await page.goto(`${playerOrigin}/smoke-cafe`);
-  await heading('Play and win');
+  // The cafe's own line is the headline.
+  await heading('Vaanga, vilayaadalaam!');
   await checkScreen(page, { name: 'player sign-in', minTarget: 48 });
   await signInWithGoogle(page, PLAYER_EMAIL, '/smoke-cafe');
   await heading('One thing first');
@@ -282,10 +272,8 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   await page.getByLabel(/offers and voucher updates from Smoke Cafe/).check();
   await page.getByLabel(/18/).check();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await heading('Ready to play?');
+  await heading('Vaanga, vilayaadalaam!');
   await checkScreen(page, { name: 'player game picker', minTarget: 48 });
-  await checkInHindi(page, 'player game picker');
-  await heading('Ready to play?');
 
   // Played at a phone's size, as customers will.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -293,7 +281,7 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   const started = page.waitForResponse((response) => response.url().endsWith('/v1/play/sessions/start'));
   await page.getByRole('button', { name: 'Play Perfect Pour' }).click();
   const session = await (await started).json();
-  const canvas = page.getByRole('button', { name: 'Hold to pour, let go at the line' });
+  const canvas = page.getByRole('button', { name: 'Hold to pour, let go just before the line' });
   await canvas.waitFor();
   await screenshot(page, 'player game');
   for (const cup of cupsFor(session.seed, session.config)) {
@@ -317,7 +305,7 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   // Three days, counting the day it was won: the last one is two days ahead in India.
   const lastDay = new Date(Date.now() + 5.5 * 3_600_000 + 2 * 86_400_000).getUTCDate();
   await page.getByText(new RegExp(`^Valid until ${lastDay}\\b`)).waitFor();
-  await checkInHindi(page, 'player voucher');
+  await page.getByText('Semma mass!').waitFor();
   const code = await page.locator('.voucher-code').innerText();
 
   // The counter: a signed-out staff member opens a redeem link and must still have the code after signing in.
@@ -345,7 +333,7 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   await page.getByRole('status').filter({ hasText: 'Redeemed. Enjoy!' }).waitFor();
   await checkScreen(page, { name: 'player redeemed voucher', minTarget: 48 });
   await page.getByRole('button', { name: 'Done', exact: true }).click();
-  await heading('Ready to play?');
+  await heading('You won today!');
 
   // An offer goes through the local queue, by email, to the one player who agreed.
   await page.goto(dashboardOrigin);
@@ -367,7 +355,7 @@ async function customerLoop({ page, apiOrigin, playerOrigin, dashboardOrigin }) 
   await checkScreen(page, { name: 'partner analytics', minTarget: 44 });
 
   await page.goto(`${playerOrigin}/smoke-cafe`);
-  await heading('Ready to play?');
+  await heading('You won today!');
 
   await directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin });
 }
@@ -445,19 +433,19 @@ async function directoryLoop({ page, apiOrigin, playerOrigin, dashboardOrigin })
     return photo?.naturalWidth > 0;
   });
   await page.getByRole('link', { name: 'Play here' }).click();
-  await heading('Ready to play?');
+  await heading('You won today!');
 
   // Log out first, so the second cafe asks for Google again, then the player's own consent there.
   await page.goto(playerOrigin);
   await page.getByRole('button', { name: 'Log out' }).click();
   await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'hidden' });
   await page.goto(`${playerOrigin}/second-cafe`);
-  await heading('Play and win');
+  await heading('Chalo, khelte hain!');
   await signInWithGoogle(page, PLAYER_EMAIL, '/second-cafe');
   await heading('One thing first');
   await page.getByLabel(/18/).check();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await heading('Ready to play?');
+  await heading('Chalo, khelte hain!');
 
   await page.goto(playerOrigin);
   await page.getByRole('button', { name: 'Log out' }).click();

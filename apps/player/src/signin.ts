@@ -1,13 +1,10 @@
 import { CONSENT_TEXTS, CONSENT_VERSION, okResponseSchema, type CafePage, type ConsentLanguage } from '@phirse/shared';
-import { button, el, messageOf, show } from './dom';
+import { button, el, legalLine, messageOf, show } from './dom';
 import { LANGUAGE_KEY } from './language';
 import { googleSignIn } from './google';
 import { ApiError, call } from './request';
 
-function sheet(...children: Node[]): HTMLElement {
-  const steam = el('div', { className: 'backdrop', ariaHidden: 'true' }, el('span'), el('span'), el('span'));
-  return el('div', {}, steam, el('section', { className: 'sheet' }, ...children));
-}
+const sheet = (...children: Node[]): HTMLElement => el('section', { className: 'sheet' }, ...children);
 
 /** The two marketing boxes, unticked, and the age line. */
 function consentBoxes(language: ConsentLanguage, cafeName: string) {
@@ -88,17 +85,15 @@ export function askConsent(root: HTMLElement, cafe: CafePage, header: () => Node
   document.documentElement.lang = language;
 }
 
-const SIGN_IN_COPY = {
-  en: { title: 'Play and win', help: 'Sign in with Google to play. We ask for your email address only.' },
-  hi: { title: 'खेलें और जीतें', help: 'खेलने के लिए Google से साइन इन करें। हम सिर्फ़ आपका ईमेल पता लेते हैं।' },
-} as const;
-
 /** Signed out at a cafe: one Google button. Consent and age come after sign-in (askConsent). */
-export function signIn(root: HTMLElement, header: () => Node, failed: boolean, language: ConsentLanguage): void {
-  const copy = SIGN_IN_COPY[language];
-  const toggle = languageToggle(language, (next) => {
-    signIn(root, header, failed, next);
-  });
-  show(root, 'sign-in', header(), sheet(el('h1', { textContent: copy.title }), toggle, el('p', { textContent: copy.help }), googleSignIn(language, failed)));
-  document.documentElement.lang = language;
+export function signIn(root: HTMLElement, header: () => Node, failed: boolean, above: (Node | null)[], prize: Node): void {
+  show(
+    root,
+    'sign-in',
+    header(),
+    ...above,
+    prize,
+    googleSignIn('en', failed),
+    legalLine('By signing in, you accept our '),
+  );
 }

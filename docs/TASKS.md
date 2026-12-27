@@ -6,7 +6,7 @@ Briefs for planned work. [PROGRESS.md](PROGRESS.md) is the tracker; tick it when
 
 ### A-016 · Player: redraw the Perfect Pour game
 
-Status: DONE (2026-12-27), waiting for the owner to look at the screenshots. Seen at 360×640 in Chromium and WebKit with a mocked API. Tracker: P1-9 (game part).
+Status: DONE, then redrawn the same day (owner, 2026-12-27): the owner asked for a production-grade game. The kulhad and the no-new-images rule below no longer apply; [GAME_DESIGN.md](GAME_DESIGN.md) is the current design. Seen at 360×640 in Chromium and WebKit with a mocked API. Tracker: P1-9 (game part).
 
 **Goal:** the game looks and feels like pouring chai into a kulhad (a small clay cup), shows the score of every cup, and can be left. Flat style from `DESIGN.md`. Scoring does not change.
 
@@ -15,7 +15,7 @@ Status: DONE (2026-12-27), waiting for the owner to look at the screenshots. See
 - The scoring maths is in `packages/shared/src/perfect-pour.ts`. The server uses the same functions, so do not edit it. A round is 3 cups.
 - Owner (2026-12-27): flat richer art drawn in the canvas; no Godot, no 3D renders, no new image files, no new packages.
 - Leaving a round is safe for the server: `startRound` (`apps/api/src/play/rounds.ts`) creates a new session without looking for an unfinished one, and only a completed round counts attempts or rewards. Starts are limited to 30 per 10 minutes per player.
-- `tests/fullstack/smoke.mjs` plays through the accessibility name `Hold to pour, let go at the line` (role `button`) with Space `keydown`/`keyup` and waits `SETTLE_MS + 200` between cups.
+- `tests/fullstack/smoke.mjs` plays through the accessibility name `Hold to pour, let go just before the line` (role `button`) with Space `keydown`/`keyup` and waits `SETTLE_MS + 200` between cups.
 
 **Work:**
 1. Put drawing code in `src/games/perfect-pour-draw.ts`; the game file keeps input, timing and state. Keep the 320×400 size and `devicePixelRatio` handling. Draw:
@@ -54,7 +54,7 @@ Status: DONE (2026-12-27), waiting for the owner to look at the screenshots. See
 
 ### A-017 · Player: picker, result and voucher screens
 
-Status: OPEN, start after A-016 is DONE (same files). Tracker: P1-9 (screens part).
+Status: DONE (2026-12-27), as designed in [GAME_DESIGN.md](GAME_DESIGN.md), which replaces the layout steps below (and adds the local flavour and fewer taps). Tracker: P1-9 (screens part).
 
 **Goal:** the screens before and after the game look designed: one clear action each, score and reward easy to read outdoors.
 

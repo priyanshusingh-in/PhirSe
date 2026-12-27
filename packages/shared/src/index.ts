@@ -1,6 +1,7 @@
 export * from './errors';
 export * from './states';
 export * from './fields';
+export * from './flavour';
 export * from './color';
 export * from './platform';
 export * from './admin-auth';

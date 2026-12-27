@@ -8,7 +8,7 @@ import {
   type CafeCard,
   type DirectoryResponse,
 } from '@phirse/shared';
-import { button, el, messageOf, show } from './dom';
+import { button, el, legalLine, messageOf, show } from './dom';
 import { API_BASE, call } from './request';
 
 const TYPING_PAUSE_MS = 300;
@@ -115,7 +115,7 @@ export function openDirectory(root: HTMLElement): void {
     list,
     status,
     more,
-    el('p', {}, el('a', { href: '/privacy', textContent: 'Privacy' })),
+    legalLine(),
   );
   draw();
   void call('/v1/auth/session', accountStatusSchema).then(

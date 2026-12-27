@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { gameIdSchema } from './admin-games';
 import { cityOptionSchema, languageSchema, slugSchema, staffPinSchema } from './fields';
+import { DEFAULT_FLAVOUR, flavourSchema } from './flavour';
 
 // ---- Vouchers
 
@@ -14,6 +15,7 @@ const voucherBase = {
   /** False when the cafe has no staff PIN: staff then enter the code themselves, with no PIN. */
   staffPinSet: z.boolean(),
   cafeLanguage: languageSchema,
+  cafeFlavour: flavourSchema.default(DEFAULT_FLAVOUR),
 };
 
 /** A voucher as its winner sees it. One status at a time, each with only its own fields. */
@@ -69,6 +71,8 @@ export const playableGameSchema = z.object({
   name: z.string(),
   description: z.string(),
   rewardTitle: z.string(),
+  /** Whether a round can start now: this player has had their wins today, or today's rewards are all given. */
+  status: z.enum(['OPEN', 'WON_TODAY', 'GONE_TODAY']).default('OPEN'),
 });
 export type PlayableGame = z.infer<typeof playableGameSchema>;
 
@@ -85,6 +89,7 @@ export const cafePageSchema = z.object({
   name: z.string(),
   accent: z.string(),
   language: languageSchema,
+  flavour: flavourSchema.default(DEFAULT_FLAVOUR),
   imagePath: z.string().nullable(),
   isOpen: z.boolean(),
   games: z.array(playableGameSchema),

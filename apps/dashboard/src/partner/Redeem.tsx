@@ -26,27 +26,15 @@ export function Redeem() {
     ownerRequest('/vouchers/today', {}, counterTodaySchema).then(setToday).catch(() => undefined);
   }, []);
 
-  const onText = useCallback((text: string) => {
-    setScanning(false);
-    const found = codeFromRedeemLink(text, window.location.origin);
-    setCode(found ?? '');
-    setError(found === null ? 'That is not a PhirSe voucher.' : '');
-  }, []);
-  const onUnavailable = useCallback(() => {
-    setScanning(false);
-    setError('The camera is not available. Type the code.');
-  }, []);
-
-  function redeem(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const redeemCode = useCallback((value: string) => {
     setError('');
     setReward('');
-    if (!voucherCodeSchema.safeParse(code).success) {
+    if (!voucherCodeSchema.safeParse(value).success) {
       setError('A code has 6 letters and digits.');
       return;
     }
     setBusy(true);
-    ownerRequest('/vouchers/redeem-code', { method: 'POST', body: { code } }, redeemCodeResponseSchema)
+    ownerRequest('/vouchers/redeem-code', { method: 'POST', body: { code: value } }, redeemCodeResponseSchema)
       .then((answer) => {
         setReward(answer.rewardTitle);
         setToday(answer.today);
@@ -54,6 +42,29 @@ export function Redeem() {
       })
       .catch((failure: unknown) => { setError(errorText(failure)); })
       .finally(() => { setBusy(false); });
+  }, []);
+
+  // Scanning is the staff member's own action, so it redeems at once. A code that arrives in a link only fills the box:
+  // opening a page must never spend a voucher.
+  const onText = useCallback((text: string) => {
+    setScanning(false);
+    const found = codeFromRedeemLink(text, window.location.origin);
+    if (found === null) {
+      setCode('');
+      setError('That is not a PhirSe voucher.');
+      return;
+    }
+    setCode(found);
+    redeemCode(found);
+  }, [redeemCode]);
+  const onUnavailable = useCallback(() => {
+    setScanning(false);
+    setError('The camera is not available. Type the code.');
+  }, []);
+
+  function redeem(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    redeemCode(code);
   }
 
   return (

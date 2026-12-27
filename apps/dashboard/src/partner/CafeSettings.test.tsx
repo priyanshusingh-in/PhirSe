@@ -29,6 +29,7 @@ const NEW_CAFE = {
   plan: { state: 'UNPAID', paidUntil: null },
   accent: '#c2410c',
   language: 'en',
+  flavour: 'hindi',
   hasStaffPin: false,
   cityId: null,
   area: null,

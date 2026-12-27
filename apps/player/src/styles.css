@@ -13,12 +13,22 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+/* The stall's lettering: headings, keys and the game. Latin only; other scripts fall back to the body fonts. */
+@font-face {
+  font-family: "Baloo 2";
+  font-weight: 800;
+  font-display: swap;
+  src: url("../../../packages/shared/assets/fonts/baloo-2-latin-800-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+
 :root {
   --canvas: #f7f7f6;
   --surface: #ffffff;
   --ink: #18181b;
   --ink-muted: #5b5a55;
   --brand: #155e4b;
+  --link: #1a56db;
   --brand-hover: #0f4a3b;
   --border: #e4e2dc;
   --control: #8a877e;
@@ -96,8 +106,9 @@ p {
 }
 
 a {
-  color: var(--brand);
-  text-underline-offset: 3px;
+  color: var(--link);
+  font-weight: 600;
+  text-decoration: none;
 }
 
 .button-primary {
@@ -178,10 +189,6 @@ h2 {
   font-weight: 700;
 }
 
-.cafe-bar {
-  border-bottom: 0;
-}
-
 .top-bar .account {
   margin: 0 0 0 auto;
 }
@@ -211,8 +218,6 @@ a.button-primary {
 }
 
 .cafe-name {
-  font-size: 18px;
-  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
@@ -271,9 +276,9 @@ input.code-input {
   margin-right: 16px;
   border: 0;
   background: none;
-  color: var(--brand);
+  color: var(--link);
   font: inherit;
-  text-decoration: underline;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -290,20 +295,11 @@ input.code-input {
 }
 
 .cafe-logo {
-  width: 40px;
-  height: 40px;
-  margin-right: 8px;
+  flex: none;
+  width: 32px;
+  height: 32px;
   object-fit: cover;
   border-radius: 6px;
-}
-
-.pill {
-  display: inline-block;
-  padding: 4px 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  font-weight: 600;
 }
 
 .card,
@@ -319,69 +315,13 @@ input.code-input {
   position: relative;
 }
 
-.backdrop {
-  display: flex;
-  justify-content: center;
-  align-items: flex-end;
-  gap: 24px;
-  height: 96px;
-}
-
-.backdrop span {
-  width: 8px;
-  height: 64px;
-  border-radius: 6px;
-  background: var(--control);
-  opacity: 0;
-  animation: steam 2.4s ease-in-out infinite;
-}
-
-.backdrop span:nth-child(2) {
-  animation-delay: 0.8s;
-}
-
-.backdrop span:nth-child(3) {
-  animation-delay: 1.6s;
-}
-
-@keyframes steam {
-  0% {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  50% {
-    opacity: 0.5;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-16px);
-  }
-}
-
-/* Tight lines, so the whole game fits a short phone without scrolling. */
-.game .hint {
-  margin: 4px 0 0;
-}
-
-.game-goal {
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: pre-line;
-}
-
-/* The column's width, but never so tall that the text and Back leave a short screen. */
-.game-canvas {
-  display: block;
-  width: 100%;
-  max-width: min(400px, calc((100dvh - 310px) * 0.8));
-  height: auto;
-  margin: 0 auto;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-.hint {
-  text-align: center;
-  font-weight: 650;
 }
 
 .qr {
@@ -402,11 +342,6 @@ input.code-input {
   font-size: 32px;
   font-weight: 700;
   letter-spacing: 0.2em;
-}
-
-.countdown {
-  text-align: center;
-  color: var(--ink-muted);
 }
 
 /* The voucher: a stub with the code and a redeem half, joined by a dashed tear line with a notch at each end (DESIGN.md). */
@@ -469,22 +404,29 @@ input.code-input {
   font-weight: 400;
 }
 
+/* The cafe name drifts: a screenshot shown at the counter stands still. */
 .watermark {
   overflow: hidden;
+  margin: 0;
   white-space: nowrap;
   color: var(--ink-muted);
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
-/* Static: DESIGN.md allows only the game and the steaming-chai backdrop as ambient motion. */
 .watermark span {
   display: inline-block;
+  animation: drift 24s linear infinite;
+}
+
+@keyframes drift {
+  to {
+    transform: translateX(-50%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .backdrop span {
+  .watermark span {
     animation: none;
-    opacity: 0.3;
   }
 }
 
@@ -509,4 +451,552 @@ input.code-input {
 .google-button img {
   width: 18px;
   height: 18px;
+}
+
+/* A cafe's screens are its chai stall (docs/GAME_DESIGN.md): warm paper, ink outlines, keys that press down. */
+/* Deliberate, from the brand art: warm paper and counter brown (SD1), hard ink shadows on keys and tickets (K2). */
+/* avoid-ai-design-ignore-file: SD1, K2 */
+.screen:has(.awning) {
+  --canvas: #fff4df;
+  --surface: #fffdf8;
+  --ink: #1b120c;
+  --ink-muted: #6b5a4a;
+  --border: #1b120c;
+  --control: #1b120c;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.screen:has(.awning) :is(h1, h2, .kicker, .button-primary, .button-secondary, summary, .how, .sign .cafe-name, .ticket strong, .score strong, .score p) {
+  font-family: "Baloo 2", "Plus Jakarta Sans", sans-serif;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.screen:has(.awning) :is(h1, .kicker, .score strong) {
+  line-height: 1.15;
+}
+
+.screen:has(.awning) .kicker {
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+/* The awning in the cafe's colour. Its name sits on a paper sign in ink, so any colour works. */
+.awning {
+  position: relative;
+  flex: none;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  height: 74px;
+  padding-top: 8px;
+  filter: drop-shadow(0 2.5px 0 var(--ink));
+}
+
+.awning::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--accent) 50%, #ffe9c2 0) center / 80px 100%;
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - 20px) no-repeat,
+    radial-gradient(circle at 50% 0, #000 19.5px, #0000 20px) calc(50% + 20px) 100% / 40px 20px repeat-x;
+}
+
+.sign {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 136px);
+  min-height: 46px;
+  padding: 4px 14px;
+  border: 2.5px solid var(--ink);
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.sign .cafe-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Round keys on the awning during a round. Their words are for screen readers. */
+.icon-button {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 48px;
+  height: 48px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 3px 0 var(--ink);
+  color: var(--ink);
+  font-size: 0;
+  cursor: pointer;
+}
+
+.icon-button.back {
+  right: auto;
+  left: 8px;
+}
+
+.icon-button::before {
+  content: "";
+  position: absolute;
+  inset: 11px;
+  background: var(--ink);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9h4l5-4v14l-5-4H4zM17 9a4 4 0 010 6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.icon-button.muted::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6'/%3E%3C/svg%3E");
+}
+
+.icon-button.back::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 5l-7 7 7 7'/%3E%3C/svg%3E");
+}
+
+.screen:has(.awning) main {
+  padding: 8px 16px 24px;
+}
+
+.screen:has(.awning) :is(.card, .sheet) {
+  border: 2.5px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.screen:has(.awning) .button-primary {
+  min-height: 56px;
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 5px 0 var(--ink);
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.screen:has(.awning) .button-primary:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.screen:has(.awning) :is(main, .offer, form) > .button-primary {
+  width: 100%;
+  margin-top: 4px;
+}
+
+:is([data-screen="picker"], [data-screen="lost"], [data-screen="sold-out"]) main {
+  text-align: center;
+}
+
+:is([data-screen="picker"], [data-screen="lost"], [data-screen="sold-out"], [data-screen="sign-in"]) h1 {
+  font-size: 30px;
+}
+
+.chotu {
+  display: block;
+  width: auto;
+  margin: 0 auto;
+}
+
+.chotu.welcome {
+  height: 180px;
+}
+
+.chotu.pour {
+  height: 120px;
+}
+
+/* Today's prize on a torn-off ticket. */
+.offer {
+  margin: 8px 0 20px;
+}
+
+.offer .ticket {
+  margin-bottom: 20px;
+}
+
+.ticket {
+  position: relative;
+  display: flex;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 5px 0 var(--ink);
+  text-align: left;
+}
+
+.ticket > div {
+  min-width: 0;
+  padding: 10px 18px;
+}
+
+.ticket small,
+.score small {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.ticket strong {
+  display: block;
+  color: var(--brand);
+  font-size: 20px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ticket .stub {
+  flex: none;
+  margin-left: auto;
+  border-left: 2.5px dashed var(--ink);
+  text-align: center;
+}
+
+.ticket .stub strong {
+  color: var(--ink);
+  font-size: 26px;
+}
+
+.ticket::before,
+.ticket::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 8px);
+  width: 16px;
+  height: 16px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--canvas);
+}
+
+.ticket::before {
+  left: -10px;
+}
+
+.ticket::after {
+  right: -10px;
+}
+
+/* The local cheer above a heading. */
+.kicker {
+  max-width: none;
+  margin: 0;
+  color: var(--brand);
+  font-weight: 800;
+}
+
+.how {
+  max-width: none;
+  margin: 14px 0 10px;
+  font-weight: 650;
+}
+
+/* The legal line: small, plain, at the very foot of the screen. */
+main:has(> .legal) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.legal {
+  max-width: none;
+  margin: auto 0 0;
+  padding-top: 16px;
+  color: var(--ink-muted, inherit);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Links stay in the running line; the padding widens what a thumb can hit without moving the words. */
+.legal a {
+  white-space: nowrap;
+  padding: 14px 2px;
+  margin: 0 -2px;
+}
+
+.score {
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  border: 2.5px solid var(--ink);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.score strong {
+  display: block;
+  font-size: 56px;
+  line-height: 1.1;
+}
+
+.score p {
+  max-width: none;
+  margin: 6px 0 0;
+  font-weight: 700;
+}
+
+.consolation {
+  margin-top: 24px;
+}
+
+.consolation small {
+  display: block;
+  color: var(--ink-muted);
+}
+
+.consolation p {
+  max-width: none;
+  margin: 0;
+}
+
+/* Sign in: what there is to win and how, then one button within the thumb's reach. */
+[data-screen="sign-in"] main {
+  text-align: center;
+}
+
+[data-screen="sign-in"] .chotu.welcome {
+  height: 130px;
+}
+
+[data-screen="sign-in"] .google-button {
+  justify-content: center;
+  width: 100%;
+  min-height: 56px;
+  border-radius: 28px;
+  margin-top: 24px;
+}
+
+.meter {
+  position: relative;
+  height: 20px;
+  margin: 14px 4px 10px;
+  border: 2.5px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+}
+
+.meter .fill {
+  display: block;
+  width: var(--score);
+  height: 100%;
+  border-radius: 999px;
+  background: #f28c28;
+  animation: fill 900ms ease-out both;
+}
+
+/* The stretch still to go, striped. */
+.meter.short::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--score);
+  width: calc(var(--win) - var(--score));
+  background: repeating-linear-gradient(135deg, #f28c28 0 3px, #0000 3px 8px);
+  opacity: 0.6;
+}
+
+/* The flag at the line that wins. */
+.meter .goal {
+  position: absolute;
+  top: -14px;
+  bottom: -5px;
+  left: var(--win);
+  width: 3px;
+  background: var(--ink);
+}
+
+.meter .goal::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 3px;
+  width: 14px;
+  height: 11px;
+  background: var(--brand);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+@keyframes fill {
+  from {
+    width: 0;
+  }
+}
+
+.screen:has(.awning) .button-primary.again {
+  gap: 10px;
+  animation: nudge 2s ease-in-out 1s infinite;
+}
+
+.button-primary.again::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  background: currentcolor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12a8 8 0 11-2.4-5.7M20 3v5h-5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+@keyframes nudge {
+  0%,
+  70%,
+  100% {
+    scale: 1;
+  }
+  80% {
+    scale: 1.04;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meter .fill,
+  .screen:has(.awning) .button-primary.again {
+    animation: none;
+  }
+}
+
+/* The game takes the width of the phone, or less so that all of it stays above the fold. */
+.screen[data-screen="playing"] {
+  background: #a45627;
+}
+
+.screen[data-screen="playing"] main {
+  max-width: none;
+  padding: 0;
+}
+
+.game-canvas {
+  display: block;
+  width: min(100%, 430px, calc((100dvh - 76px) * 360 / 560));
+  height: auto;
+  margin: 0 auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.game-canvas:focus-visible {
+  outline-offset: -3px;
+}
+
+/* The voucher: what the counter needs comes first and fits a short phone. */
+:is([data-screen="voucher"], [data-screen="redeemed"], [data-screen="expired"]) main {
+  text-align: center;
+}
+
+[data-screen="voucher"] h1 {
+  font-size: 28px;
+}
+
+[data-screen="voucher"] :is(.voucher-top, .voucher-bottom) {
+  padding: 8px 16px;
+  border: 2.5px solid var(--ink);
+}
+
+[data-screen="voucher"] .voucher-top {
+  border-bottom: 0;
+}
+
+[data-screen="voucher"] .voucher-top p {
+  max-width: none;
+  margin-bottom: 2px;
+}
+
+[data-screen="voucher"] .voucher-top .kicker {
+  margin-bottom: 0;
+  font-size: 18px;
+}
+
+[data-screen="voucher"] h1 {
+  margin-bottom: 2px;
+}
+
+[data-screen="voucher"] .voucher-bottom {
+  border-top: 0;
+}
+
+[data-screen="voucher"] .tear {
+  border-top-width: 2.5px;
+}
+
+[data-screen="voucher"] main {
+  padding-bottom: 4px;
+}
+
+[data-screen="voucher"] .qr {
+  max-width: 144px;
+  margin: 4px auto;
+}
+
+[data-screen="voucher"] .voucher-code {
+  margin: 0;
+}
+
+[data-screen="voucher"] .voucher-top .watermark {
+  margin: 0;
+}
+
+details {
+  margin-bottom: 10px;
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] summary {
+  margin-bottom: 12px;
+}
+
+[data-screen="voucher"] .button-secondary {
+  width: 100%;
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+}
+
+.chotu.cheer {
+  height: 96px;
+  margin-top: 12px;
+}
+
+/* Short phones: the mascot gives way to what has to be read and pressed. */
+@media (max-height: 620px) {
+  .chotu.welcome {
+    height: 120px;
+  }
+
+  .chotu.pour {
+    height: 96px;
+  }
+}
+
+@media (max-height: 760px) {
+  .chotu.cheer {
+    display: none;
+  }
 }

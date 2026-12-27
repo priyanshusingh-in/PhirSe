@@ -1,17 +1,19 @@
 import {
   cafePageSchema,
   okResponseSchema,
-  type ConsentLanguage,
   roundResultSchema,
   startSessionResponseSchema,
-  textOnAccent,
+  type Voucher,
+  FLAVOUR_LINES,
+  perfectPourConfigSchema,
+  winScoreFor,
   type CafePage,
   type GameHandle,
   type GameModule,
   type PlayableGame,
   type RoundResult,
 } from '@phirse/shared';
-import { button, el, longDate, messageOf, show } from './dom';
+import { button, el, legalLine, longDate, messageOf, show } from './dom';
 import { takeSignInFailed } from './google';
 import { chosenLanguage } from './language';
 import { API_BASE, ApiError, call } from './request';
@@ -25,7 +27,7 @@ const GAME_REGISTRY: Record<string, (() => Promise<GameModule<HTMLElement>>) | u
 
 const RETRY_DELAYS_MS = [1000, 2000, 4000];
 
-const EN = {
+const COPY = {
   noCafe: 'No cafe at this address',
   scanAgain: 'Scan the QR code at your cafe again.',
   unreachable: 'We could not reach PhirSe',
@@ -33,8 +35,8 @@ const EN = {
   closed: 'Not playing right now',
   askStaff: 'Ask the staff, or come back later.',
   ready: 'Ready to play?',
-  bestToday: (score: string) => `Today's best score: ${score}`,
-  win: (reward: string) => `Win: ${reward}`,
+  prize: "Today's prize",
+  bestToday: 'Best today',
   play: (name: string) => `Play ${name}`,
   restoreTitle: 'Your account is set for deletion',
   restoreText: (date: string | null) =>
@@ -48,58 +50,30 @@ const EN = {
   waiting: 'Your score is waiting',
   sendAgain: 'Send again',
   soldOut: "Today's rewards are gone",
+  back: 'Back',
   close: 'So close',
   notThisTime: 'Not this time',
-  back: 'Back',
+  refused: 'That did not work',
   playAgain: 'Play again',
-  result: (score: string, best: string) => `You scored ${score}. Today's best: ${best}.`,
-  privacy: 'Privacy',
+  offerFrom: (cafe: string) => `From ${cafe}`,
+  wonTitle: 'You won today!',
+  goneTitle: 'All gone for today',
+  wonPrize: 'Won today',
+  gonePrize: "Today's prize is gone",
+  tomorrow: 'Come back tomorrow for another.',
+  showVoucher: 'Show my voucher',
+  winToday: 'Win today',
+  signInTitle: 'Play and win',
+  average: 'Your average',
+  short: (points: number, reward: string) => `${String(points)} ${points === 1 ? 'point' : 'points'} short of ${reward}`,
+  comeBack: 'Come back tomorrow',
 };
 
-const COPY: Record<'en' | 'hi', typeof EN> = {
-  en: EN,
-  hi: {
-    noCafe: 'इस पते पर कोई कैफ़े नहीं है',
-    scanAgain: 'अपने कैफ़े का QR कोड फिर से स्कैन करें।',
-    unreachable: 'PhirSe तक नहीं पहुँच सके',
-    tryAgain: 'फिर से कोशिश करें',
-    closed: 'अभी नहीं खेल रहे',
-    askStaff: 'स्टाफ़ से पूछें, या बाद में फिर आएँ।',
-    ready: 'खेलने के लिए तैयार हैं?',
-    bestToday: (score) => `आज का सबसे अच्छा स्कोर: ${score}`,
-    win: (reward) => `जीतें: ${reward}`,
-    play: (name) => `${name} खेलें`,
-    restoreTitle: 'आपका खाता हटाने के लिए तय है',
-    restoreText: (date) =>
-      date === null ? 'आपका खाता हटा दिया जाएगा। क्या इसे वापस लाना है?' : `आपका खाता ${date} को हटा दिया जाएगा। क्या इसे वापस लाना है?`,
-    restore: 'वापस लाएँ',
-    signOut: 'साइन आउट',
-    loading: 'लोड हो रहा है',
-    soundOn: 'आवाज़ चालू',
-    soundOff: 'आवाज़ बंद',
-    checking: 'आपका स्कोर जाँचा जा रहा है',
-    waiting: 'आपका स्कोर रुका हुआ है',
-    sendAgain: 'फिर से भेजें',
-    soldOut: 'आज के इनाम खत्म हो गए',
-    close: 'बस थोड़ा सा रह गया',
-    notThisTime: 'इस बार नहीं',
-    back: 'वापस',
-    playAgain: 'फिर से खेलें',
-    result: (score, best) => `आपका स्कोर ${score} है। आज का सबसे अच्छा स्कोर: ${best}।`,
-    privacy: 'गोपनीयता',
-  },
-};
-
-/** Everything at `/<cafe-slug>`. One screen at a time. */
-export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
+/** Everything at `/<cafe-slug>`. One screen at a time. An unused voucher opens first, unless `atHome`. */
+export async function openCafe(root: HTMLElement, slug: string, atHome = false): Promise<void> {
   const signInFailed = takeSignInFailed();
-  // Until the customer chooses, the cafe's language is used (set once the cafe page has loaded).
-  let language: ConsentLanguage = chosenLanguage();
-  let copy = COPY[language];
-  // `show` resets the language to English, so each screen here sets the player's language after drawing.
   const screen = (name: string, head: Node | null, ...children: (Node | string | null)[]): void => {
     show(root, name, head, ...children);
-    document.documentElement.lang = language;
   };
   let cafe: CafePage;
   try {
@@ -109,71 +83,105 @@ export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
     screen(
       missing ? 'not-found' : 'unavailable',
       null,
-      el('h1', { textContent: missing ? copy.noCafe : copy.unreachable }),
-      el('p', { textContent: missing ? copy.scanAgain : messageOf(error) }),
-      missing ? null : button(copy.tryAgain, () => void openCafe(root, slug)),
+      el('h1', { textContent: missing ? COPY.noCafe : COPY.unreachable }),
+      el('p', { textContent: missing ? COPY.scanAgain : messageOf(error) }),
+      missing ? null : button(COPY.tryAgain, () => void openCafe(root, slug)),
     );
     return;
   }
-  language = chosenLanguage(cafe.language);
-  copy = COPY[language];
+  // Only the consent screen, a legal text, is read in the player's chosen language.
+  const language = chosenLanguage(cafe.language);
+  const lines = FLAVOUR_LINES[cafe.flavour];
 
-  const header = () => {
-    const bar = el('header', { className: 'top-bar cafe-bar' }, el('span', { className: 'cafe-name', textContent: cafe.name }));
-    bar.style.background = cafe.accent;
-    bar.style.color = textOnAccent(cafe.accent);
+  /** The cafe's awning in its own colour, with its name on a sign. `controls` hang on it while a round is played. */
+  const header = (...controls: Node[]) => {
+    const sign = el('span', { className: 'sign' }, el('span', { className: 'cafe-name', textContent: cafe.name }));
     if (cafe.imagePath !== null) {
-      bar.prepend(el('img', { className: 'cafe-logo', src: `${API_BASE}${cafe.imagePath}`, alt: '' }));
+      sign.prepend(el('img', { className: 'cafe-logo', src: `${API_BASE}${cafe.imagePath}`, alt: '' }));
     }
+    const bar = el('header', { className: 'awning' }, sign, ...controls);
+    bar.style.setProperty('--accent', cafe.accent);
     return bar;
   };
+  const mascot = (art: 'welcome' | 'pour') => el('img', { className: `chotu ${art}`, src: `/art/chotu-${art}.webp`, alt: '' });
+  /** The score against the line that wins, so the gap is seen before it is read. Both are out of 100. */
+  const meter = (score: number, winScore: number) => {
+    const bar = el('div', { className: score >= winScore ? 'meter' : 'meter short', ariaHidden: 'true' }, el('span', { className: 'fill' }), el('span', { className: 'goal' }));
+    bar.style.setProperty('--score', `${String(score)}%`);
+    bar.style.setProperty('--win', `${String(winScore)}%`);
+    return bar;
+  };
+  const stat = (label: string, value: string) =>
+    el('div', { className: 'stub' }, el('small', { textContent: label }), el('strong', { textContent: value }));
   const reload = () => void openCafe(root, slug);
   const playable = cafe.games.filter((game) => GAME_REGISTRY[game.id]);
 
-  if (cafe.voucher) {
+  /** The voucher with a way back home. After a used or ended one the page is read again, so the next one shows. */
+  async function openVoucher(voucher: Voucher, back: () => void): Promise<void> {
     const { showVoucher } = await import('./voucher');
-    // After a used or ended voucher the page is read again, so a player's next voucher shows.
-    const later = () => {
-      cafe.voucher = null;
-      home();
-    };
-    showVoucher(root, cafe.voucher, header, later, reload);
+    showVoucher(root, voucher, header, back, reload);
+  }
+
+  if (cafe.voucher && !atHome) {
+    await openVoucher(cafe.voucher, home);
     return;
   }
   home();
 
   function home(): void {
+    const voucher = cafe.voucher;
+    const mine = voucher ? button(COPY.showVoucher, () => void openVoucher(voucher, home)) : null;
     if (cafe.visitor === 'DELETION_PENDING') {
       restoreScreen(cafe.deletionDate);
     } else if (!cafe.isOpen || playable.length === 0) {
-      screen('cafe-closed', header(), el('h1', { textContent: copy.closed }), el('p', { textContent: copy.askStaff }));
+      screen('cafe-closed', header(), el('h1', { textContent: COPY.closed }), el('p', { textContent: COPY.askStaff }), mine);
     } else if (cafe.visitor === 'SIGNED_OUT') {
-      signIn(root, header, signInFailed, language);
+      // What is at stake, before anything is asked of the visitor.
+      // One headline: the cafe's own line, or English where it has none.
+      const headline = el('h1', { textContent: lines.hello || COPY.signInTitle });
+      const [first] = playable;
+      const prize = first?.status === 'GONE_TODAY' ? el('div', { className: 'ticket' }, el('div', {}, el('strong', { textContent: COPY.gonePrize }))) : el('div', { className: 'ticket' }, el('div', {}, el('small', { textContent: COPY.winToday }), el('strong', { textContent: first?.rewardTitle ?? '' })));
+      signIn(root, header, signInFailed, [mascot('welcome'), headline], prize);
     } else if (cafe.visitor === 'NEEDS_CONSENT') {
       askConsent(root, cafe, header, reload, language);
     } else {
-      const high = cafe.highScoreToday === null ? null : el('p', { className: 'pill', textContent: copy.bestToday(String(cafe.highScoreToday)) });
-      const cards = playable.map((game) =>
+      // The best score is the cafe's, not one game's, so it shows once, on the first ticket.
+      const best = cafe.highScoreToday === null ? null : String(cafe.highScoreToday);
+      const cards = playable.map((game, index) =>
         el(
           'section',
-          { className: 'card' },
-          el('h2', { textContent: game.name }),
-          el('p', { textContent: game.description }),
-          el('p', { textContent: copy.win(game.rewardTitle) }),
-          button(copy.play(game.name), () => void play(game)),
+          { className: 'offer' },
+          el(
+            'div',
+            { className: 'ticket' },
+            el(
+              'div',
+              {},
+              el('small', { textContent: game.status === 'WON_TODAY' ? COPY.wonPrize : game.status === 'GONE_TODAY' ? COPY.gonePrize : COPY.prize }),
+              el('strong', { textContent: game.rewardTitle }),
+            ),
+            index === 0 && best !== null ? stat(COPY.bestToday, best) : null,
+          ),
+          // A round the server would refuse is never offered.
+          ...(game.status === 'OPEN'
+            ? [button(COPY.play(game.name), () => void play(game))]
+            : [el('p', { className: 'how', textContent: COPY.tomorrow })]),
         ),
       );
-      const privacy = el('p', {}, el('a', { href: '/privacy', textContent: copy.privacy }));
-      screen('picker', header(), el('h1', { textContent: copy.ready }), high, ...cards, privacy);
+      const open = playable.some((game) => game.status === 'OPEN');
+      const title = open ? lines.hello || COPY.ready : playable.some((game) => game.status === 'WON_TODAY') ? COPY.wonTitle : COPY.goneTitle;
+      screen('picker', header(), mascot('welcome'), el('h1', { textContent: title }), mine, ...cards, legalLine());
+      // Fetched while the player reads, so a tap on Play starts at once. A failure here shows up again on the tap.
+      if (open) for (const game of playable) void GAME_REGISTRY[game.id]?.().catch(() => undefined);
     }
   }
 
   /** Signed in, but the account waits for deletion: restore it or sign out. */
   function restoreScreen(deletionDate: string | null): void {
     const error = el('p', { className: 'error', role: 'alert' });
-    const date = deletionDate === null ? null : longDate(deletionDate, language === 'hi' ? 'hi-IN' : 'en-IN');
-    const restore = button(copy.restore, () => void act(restore, '/v1/privacy/restore'));
-    const leave = button(copy.signOut, () => void act(leave, '/v1/auth/logout'), 'button-link');
+    const date = deletionDate === null ? null : longDate(deletionDate);
+    const restore = button(COPY.restore, () => void act(restore, '/v1/privacy/restore'));
+    const leave = button(COPY.signOut, () => void act(leave, '/v1/auth/logout'), 'button-link');
 
     async function act(control: HTMLButtonElement, path: string): Promise<void> {
       error.textContent = '';
@@ -191,8 +199,8 @@ export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
     screen(
       'deletion-pending',
       header(),
-      el('h1', { textContent: copy.restoreTitle }),
-      el('p', { textContent: copy.restoreText(date) }),
+      el('h1', { textContent: COPY.restoreTitle }),
+      el('p', { textContent: COPY.restoreText(date) }),
       error,
       restore,
       leave,
@@ -209,36 +217,47 @@ export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
       home();
       return;
     }
-    screen('round-refused', header(), el('h1', { textContent: copy.notThisTime }), el('p', { role: 'alert', textContent: messageOf(error) }), button(copy.back, reload));
+    screen('round-refused', header(), el('h1', { textContent: COPY.refused }), el('p', { role: 'alert', textContent: messageOf(error) }), button(COPY.back, reload));
   }
 
   async function play(game: PlayableGame): Promise<void> {
-    screen('loading', header(), el('p', { className: 'loading', textContent: copy.loading }));
+    screen('loading', header(), el('p', { className: 'loading', textContent: COPY.loading }));
     let handle: GameHandle;
     try {
       const load = GAME_REGISTRY[game.id];
       if (!load) return;
       const module = await load();
       const session = await call('/v1/play/sessions/start', startSessionResponseSchema, { slug, gameId: game.id });
+      // Ready before a win, so the voucher appears without a wait.
+      void import('./voucher').catch(() => undefined);
       const host = el('div', { className: 'game' });
-      const mute = button(isMuted() ? copy.soundOff : copy.soundOn, () => {
+      // Icons on the awning; the words stay as their accessible names.
+      const mute = button('', () => {
         setMuted(!isMuted());
-        mute.textContent = isMuted() ? copy.soundOff : copy.soundOn;
-      }, 'button-link');
-      const back = button(copy.back, () => {
+        label();
+      }, 'icon-button');
+      const label = () => {
+        mute.textContent = isMuted() ? COPY.soundOff : COPY.soundOn;
+        mute.classList.toggle('muted', isMuted());
+      };
+      label();
+      const back = button(COPY.back, () => {
         handle.destroy();
         reload();
-      }, 'button-link');
-      screen('playing', header(), mute, host, back);
+      }, 'icon-button back');
+      screen('playing', header(back, mute), host);
       handle = module.mount(host, {
         seed: session.seed,
         config: session.config,
         accent: cafe.accent,
+        reward: game.rewardTitle,
         muted: isMuted(),
-        language,
+        flavour: cafe.flavour,
         onFinish: (telemetry) => {
           handle.destroy();
-          void submit(game, session.sessionToken, telemetry);
+          // Shown on a losing result. The server alone decides who won.
+          const winScore = winScoreFor(perfectPourConfigSchema.parse(session.config));
+          void submit(game, winScore, session.sessionToken, telemetry);
         },
       });
     } catch (error) {
@@ -247,11 +266,11 @@ export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
   }
 
   /** Send the round, waiting longer after each network failure. The server answers a repeat with the same result. */
-  async function submit(game: PlayableGame, sessionToken: string, telemetry: unknown): Promise<void> {
-    screen('submitting', header(), el('p', { className: 'loading', textContent: copy.checking }));
+  async function submit(game: PlayableGame, winScore: number, sessionToken: string, telemetry: unknown): Promise<void> {
+    screen('submitting', header(), el('p', { className: 'loading', textContent: COPY.checking }));
     for (let attempt = 0; ; attempt += 1) {
       try {
-        await result(game, await call('/v1/play/sessions/complete', roundResultSchema, { sessionToken, telemetry }));
+        await result(game, winScore, await call('/v1/play/sessions/complete', roundResultSchema, { sessionToken, telemetry }));
         return;
       } catch (error) {
         const offline = error instanceof ApiError && error.code === 'NETWORK';
@@ -264,9 +283,9 @@ export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
           screen(
             'submit-failed',
             header(),
-            el('h1', { textContent: copy.waiting }),
+            el('h1', { textContent: COPY.waiting }),
             el('p', { textContent: messageOf(error) }),
-            button(copy.sendAgain, () => void submit(game, sessionToken, telemetry)),
+            button(COPY.sendAgain, () => void submit(game, winScore, sessionToken, telemetry)),
           );
           return;
         }
@@ -276,21 +295,34 @@ export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
     }
   }
 
-  async function result(game: PlayableGame, round: RoundResult): Promise<void> {
+  async function result(game: PlayableGame, winScore: number, round: RoundResult): Promise<void> {
     cafe.highScoreToday = round.highScoreToday;
     if (round.outcome === 'WIN') {
-      const { showVoucher } = await import('./voucher');
-      showVoucher(root, round.voucher, header, reload);
+      // Back goes home, not to this voucher again; the page is read anew because the win changed what is on offer.
+      await openVoucher(round.voucher, () => void openCafe(root, slug, true));
       return;
     }
     const soldOut = round.outcome === 'SOLD_OUT';
+    const cheer = soldOut ? '' : round.nearMiss ? lines.close : lines.lost;
     screen(
       soldOut ? 'sold-out' : 'lost',
       header(),
-      el('h1', { textContent: soldOut ? copy.soldOut : round.nearMiss ? copy.close : copy.notThisTime }),
-      el('p', { textContent: copy.result(String(round.score), String(round.highScoreToday)) }),
-      round.outcome === 'LOSS' && round.consolationText !== null ? el('p', { textContent: round.consolationText }) : null,
-      soldOut ? button(copy.back, reload) : button(copy.playAgain, () => void play(game)),
+      el('h1', { textContent: soldOut ? COPY.soldOut : cheer || (round.nearMiss ? COPY.close : COPY.notThisTime) }),
+      mascot('pour'),
+      el(
+        'section',
+        { className: 'score' },
+        el('strong', { textContent: String(round.score) }),
+        el('small', { textContent: COPY.average }),
+        soldOut ? null : meter(round.score, winScore),
+        soldOut || round.score >= winScore ? null : el('p', { textContent: COPY.short(winScore - round.score, game.rewardTitle) }),
+      ),
+      soldOut ? el('p', { className: 'how', textContent: COPY.comeBack }) : null,
+      soldOut ? button(COPY.back, reload) : button(COPY.playAgain, () => void play(game), 'button-primary again'),
+      // The cafe's own message: not a prize, so it is named as theirs and sits below the way to play.
+      round.outcome === 'LOSS' && round.consolationText !== null
+        ? el('aside', { className: 'consolation' }, el('small', { textContent: COPY.offerFrom(cafe.name) }), el('p', { textContent: round.consolationText }))
+        : null,
     );
   }
 }
