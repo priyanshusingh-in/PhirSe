@@ -352,9 +352,9 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | [x] | Cloudflare and Neon accounts | INF-1, INF-2 |
 | [x] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
 | [x] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook created and its secret stored in GitHub (2026-12-26); the live route rejects unsigned posts, and no real event has been seen yet | owner mail and offers |
-| [x] | Google OAuth client (one for local and production), both redirect URIs added, app published (2026-12-26). Still to do: point the consent screen's privacy link at `https://play-phirse.bytefwd.tech/privacy` and try one real sign-in | customer sign-in |
+| [x] | Google OAuth client (one for local and production), both redirect URIs added, app published (2026-12-26). Privacy link moved to `https://play-phirse.bytefwd.tech/privacy` and the credentials were accepted on production (2026-12-27); still to do: one complete sign-in after the platform opens | customer sign-in |
 | [ ] | Razorpay account with KYC | billing |
-| [~] | Sarvam API key. Tested live (2026-12-26): both models answered in English, Hindi and Hinglish in under 1.2 s and passed the output filter. Still to enter in the Super-Admin screen of production | copy improver |
+| [x] | Sarvam API key. Tested live (2026-12-26): both models answered in English, Hindi and Hinglish in under 1.2 s and passed the output filter. Saved in the Super-Admin screen of production and turned on (2026-12-27), model `sarvam-105b-conversations`, 20 requests per cafe per day | copy improver |
 | [x] | Grievance Officer: ByteFwd Support, hello@bytefwd.tech (2026-12-25). The owner confirmed the mailbox receives mail (2026-12-26) | `/privacy` |
 | [ ] | Written permission and quota from Spotify (very unlikely) | F15 |
 

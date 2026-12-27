@@ -229,8 +229,8 @@ The first deploy ran on 2026-12-26. Its order, and what is left (steps 4 to 7):
 2. The wording of the policy pages (`apps/dashboard/src/legal/LegalPages.tsx`) was approved on 2026-12-26.
 3. The GitHub environment `production` exists (2026-12-26), limited to `release/production`, with both variables and all the secrets listed below, including `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET`.
 4. Deployed with the platform closed. The admin account was created and signed in with an authenticator app on 2026-12-26.
-5. In Super-Admin set the price to ₹499.
-6. In Google Cloud, Branding, change the privacy link to `https://play-phirse.bytefwd.tech/privacy`, then sign in once with Google.
+5. The price was set to ₹499 in Super-Admin on 2026-12-27.
+6. In Google Cloud, Branding, change the privacy link to `https://play-phirse.bytefwd.tech/privacy`. A new Google account cannot complete sign-in while the platform is closed (the callback in `apps/api/src/auth/routes.ts` lets only existing players in), so it ends on "Sign-in did not work". To check the client secret before launch, watch the API Worker's live log during a try: a refused code logs `google sign-in failed`. **Done on 2026-12-27:** the link is changed, and the callback ran with no such log line, so Google accepted the client ID, secret and redirect URI. A complete sign-in can be tried only once the platform is open.
 7. Only now give Razorpay the website address: its checks need the Pricing and policy pages to load.
 
 `CLOUDFLARE_API_TOKEN` is the account token `phirse-github-deploy`, with no expiry (owner, 2026-12-26): the **Edit Cloudflare Workers** template plus Workers `Admin` (creating a new Worker needs it), Queues Edit and Hyperdrive Read, on the one account; Workers Routes Write on `bytefwd.tech` only. It was enough for the first deploy, which created the Workers and custom domains. Revoke it in Cloudflare, Account API tokens, if it may have leaked.
