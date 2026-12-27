@@ -45,6 +45,18 @@ export const paymentOrderSchema = z.discriminatedUnion('checkout', [
 ]);
 export type PaymentOrder = z.infer<typeof paymentOrderSchema>;
 
+/** `POST /v1/owner/billing/verify`: what Razorpay's payment window hands back after a payment. */
+export const verifyPaymentRequestSchema = z.strictObject({
+  orderId: z.string().min(1).max(64),
+  paymentId: z.string().min(1).max(64),
+  signature: z.string().min(1).max(128),
+});
+export type VerifyPaymentRequest = z.infer<typeof verifyPaymentRequestSchema>;
+
+/** `paid`: the plan is extended. `pending`: Razorpay has not captured the money yet, so the webhook finishes it. */
+export const verifyPaymentResultSchema = z.object({ status: z.enum(['paid', 'pending']) });
+export type VerifyPaymentResult = z.infer<typeof verifyPaymentResultSchema>;
+
 /** A payment to make, or a free month that was already added to the plan. */
 export const subscribeResultSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('payment'), order: paymentOrderSchema }),

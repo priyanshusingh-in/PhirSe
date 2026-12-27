@@ -17,17 +17,28 @@ export interface RazorpayKeys {
 }
 
 export function createRazorpay({ keyId, keySecret, webhookSecret }: RazorpayKeys): PaymentProvider {
+  const authorization = `Basic ${btoa(`${keyId}:${keySecret}`)}`;
   return {
     async createOrder(amountPaise, receipt) {
       const response = await fetch(ORDERS_URL, {
         method: 'POST',
-        headers: { authorization: `Basic ${btoa(`${keyId}:${keySecret}`)}`, 'content-type': 'application/json' },
+        headers: { authorization, 'content-type': 'application/json' },
         body: JSON.stringify({ amount: amountPaise, currency: 'INR', receipt }),
       });
       if (!response.ok) throw new Error(`Razorpay order failed with status ${String(response.status)}`);
       const { id } = await response.json<{ id?: unknown }>();
       if (typeof id !== 'string') throw new Error('Razorpay order has no id');
       return { orderId: id };
+    },
+    async isCheckoutSignature(orderId, paymentId, signature) {
+      return safeEqual(await hmacHex(keySecret, `${orderId}|${paymentId}`), signature);
+    },
+    // An order reads "paid" only after a payment on it is captured.
+    async isOrderPaid(orderId) {
+      const response = await fetch(`${ORDERS_URL}/${encodeURIComponent(orderId)}`, { headers: { authorization } });
+      if (!response.ok) throw new Error(`Razorpay order read failed with status ${String(response.status)}`);
+      const { status } = await response.json<{ status?: unknown }>();
+      return status === 'paid';
     },
     // The signature covers the raw bytes of the body, so it is checked before anything is parsed.
     async parseWebhook(rawBody, signature) {

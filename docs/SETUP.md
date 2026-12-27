@@ -40,7 +40,7 @@ Names from `apps/api/wrangler.jsonc`, `apps/player/wrangler.jsonc` and `apps/das
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | production | `phirse-api` | `phirse-player` | `phirse-dashboard` | `phirse-campaigns-production`, `phirse-campaigns-dlq-production` | `phirse-images-production` |
 
-**Done on 2026-12-26:** both queues, the bucket and the Hyperdrive config `phirse` (caching disabled, role `hyperdrive-user`) exist, and the `production` block of `apps/api/wrangler.jsonc` has its id. Nothing is deployed.
+**Done on 2026-12-26:** both queues, the bucket and the Hyperdrive config `phirse` (caching disabled, role `hyperdrive-user`) exist, and the `production` block of `apps/api/wrangler.jsonc` has its id. The first deploy ran the same day (section 12).
 
 To make them again, from `apps/api`, after `pnpm install` and `pnpm exec wrangler login`:
 
@@ -70,14 +70,14 @@ Sources: Cloudflare Hyperdrive docs (`--caching-disabled`), Workers `workers.dev
 The app signs customers in with Google only. The code (`apps/api/src/auth/google.ts`) requests scope `openid email` and sends the browser to `https://accounts.google.com/o/oauth2/v2/auth`.
 
 1. In Google Cloud, create a project and set the OAuth consent screen: user type External, app name PhirSe, a support email (users see it on the consent screen), scopes `openid` and `email`.
-2. **Done on 2026-12-26:** the app is published (**In production**), so any Google account can sign in. Google's publish dialog asks for verification only with a logo, more than 10 domains, or sensitive or restricted scopes; the app has none of these, so upload no logo unless you want to go through verification. Branding: home page `https://phirse.bytefwd.tech`, privacy link `https://phirse.bytefwd.tech/privacy`, authorised domain `bytefwd.tech`. That privacy page covers only the waitlist: change the link after the first deploy (section 12).
+2. **Done on 2026-12-26:** the app is published (**In production**), so any Google account can sign in. Google's publish dialog asks for verification only with a logo, more than 10 domains, or sensitive or restricted scopes; the app has none of these, so upload no logo unless you want to go through verification. Branding: home page `https://phirse.bytefwd.tech`, privacy link `https://phirse.bytefwd.tech/privacy`, authorised domain `bytefwd.tech`. That privacy page covers only the waitlist: change the link now that the app is deployed (section 12).
 3. Create one OAuth client ID, application type **Web application**, with two authorised redirect URIs:
    - Production: `https://play-phirse.bytefwd.tech/v1/auth/google/callback`.
    - Local runs: `http://localhost:5173/v1/auth/google/callback`. Google exempts localhost from HTTPS.
    The URI must match exactly, including scheme and any trailing slash (Google's OAuth docs, "Redirect URI validation rules" and the `redirect_uri` parameter).
 4. Put the client ID and secret into the GitHub environment secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. For a local run with real Google, also put them in `apps/api/.dev.vars`. Mock mode does not call Google.
 
-Both redirect URIs were added to the one client (it is named `PhirSe local` in Google Cloud). Not verified: a real sign-in on the production host, which needs the first deploy.
+Both redirect URIs were added to the one client (it is named `PhirSe local` in Google Cloud). On the production host the sign-in start route redirects to Google with that redirect URI (checked 2026-12-26). Not verified: a complete real sign-in.
 
 ## 5. Hostnames
 
@@ -138,7 +138,7 @@ Email is for owner email verification, password reset and campaign mail (offers 
 4. A different account or region gets different values. Copy what Resend lists.
 5. **`EMAIL_FROM` must use the verified domain.** The code default is `PhirSe <hello@send.bytefwd.tech>` (`apps/api/src/providers/resend.ts`, `DEFAULT_EMAIL_FROM`). Every email also sets `Reply-To: hello@bytefwd.tech`, because `send.bytefwd.tech` receives no mail. If the sending subdomain is `send.bytefwd.tech`, you do not need to set `EMAIL_FROM`; `deploy.yml` does not set it. Set it only for a different subdomain, for example `PhirSe <noreply@<subdomain>.bytefwd.tech>`.
 6. Create an API key in Resend with **Sending access**, limited to `send.bytefwd.tech`; the app only calls `POST /emails`. Put it in the GitHub environment secret `RESEND_API_KEY` and, for a live local run, in `apps/api/.dev.vars`. One key serves both; local runs in mock mode send nothing. The local key is made, and Resend accepted a test send to `delivered@resend.dev` with it (2026-12-26). The free-plan limits are **not verified**.
-7. Webhook (**created on 2026-12-26**, secret in GitHub; it delivers nothing until the first deploy): in Resend, Webhooks, add an endpoint `https://<player origin>/v1/webhooks/resend`. Use the player origin: the player Worker forwards `/v1/*` to the API (`apps/player/worker/index.ts`), and that is the public path this plan uses. The API Worker also has its own `workers.dev` URL by default, which this doc does not use. Events: `email.complained` and `email.bounced`. The code acts only on complaints and permanent bounces (`apps/api/src/webhooks/resend.ts`). Copy the signing secret (starts with `whsec_`) into the GitHub environment secret `RESEND_WEBHOOK_SECRET`.
+7. Webhook (**created on 2026-12-26**, secret in GitHub; the live route rejects unsigned posts, and no real event has been seen yet): in Resend, Webhooks, add an endpoint `https://<player origin>/v1/webhooks/resend`. Use the player origin: the player Worker forwards `/v1/*` to the API (`apps/player/worker/index.ts`), and that is the public path this plan uses. The API Worker also has its own `workers.dev` URL by default, which this doc does not use. Events: `email.complained` and `email.bounced`. The code acts only on complaints and permanent bounces (`apps/api/src/webhooks/resend.ts`). Copy the signing secret (starts with `whsec_`) into the GitHub environment secret `RESEND_WEBHOOK_SECRET`.
    Sources: Resend docs (context7 `/websites/resend`): webhook create endpoint, `email.complained`, `email.bounced`, signing secret `whsec_`, and the domain records.
 
 ## 8. Razorpay and Sarvam (not env vars)
@@ -147,6 +147,8 @@ Neither key is read from the environment. The Super-Admin enters them in the **A
 
 - **Sarvam:** enter `SARVAM_API_KEY` on that screen. Choose the model there too. Use its test button to check the key.
 - **Razorpay:** enter `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` on the same screen. Orders are created by `apps/api/src/billing.ts` through `apps/api/src/providers/razorpay.ts`, with these keys read from the database. Payments are not mock-only: outside mock mode the live path is connected.
+  - After a payment, the payment window hands the dashboard a payment id and signature. It sends them to `POST /v1/owner/billing/verify`, which checks the signature with the key secret and extends the plan only if Razorpay reads the order as `paid`. Otherwise the webhook below finishes it.
+  - Razorpay keys are read only from the Super-Admin screen. A local `.env` copy is not used by the code. Do not save test keys in the production screen: a test card would then buy a real plan month.
   - Razorpay dashboard, Webhooks: add `https://<player origin>/v1/webhooks/razorpay` (the route in `apps/api/src/app.ts`), with the secret equal to `RAZORPAY_WEBHOOK_SECRET`, and subscribe to the **`order.paid`** event. The code acts only on `order.paid` (`handlePaymentWebhook` in `billing.ts`): it marks the order paid, records any coupon use and extends the plan. Other events are checked for the signature and then ignored. The dashboard labels for these steps are **not verified**.
   - **Automatic capture (owner step, before live payments).** In the Razorpay dashboard, Account and Settings, Payment Capture, choose **Automatic Capture**. Razorpay's docs (found by search; the direct page fetch failed, so confirm in the dashboard) say this account setting applies to payments created through the Orders API, which is what `billing.ts` uses. Without it, a payment may stay authorised and the order is not marked paid. `createOrder` in `providers/razorpay.ts` sends `amount`, `currency` and `receipt` only, with no capture field. The older Node SDK wiki documents a `payment_capture` boolean that defaults to false, but Razorpay's current docs describe the dashboard setting instead, so no code change is claimed here. Confirm on a test order (order status, then `order.paid` delivery) before going live.
   - The handler is safe to repeat: it changes an order only from `CREATED` to `PAID`, so a redelivered `order.paid` changes nothing (`billing.ts`).
@@ -224,16 +226,16 @@ CI (`.github/workflows/ci.yml`, on pushes to a release branch and on pull reques
 
 ## 12. Deploy (GitHub Actions)
 
-Order for the first deploy:
+The first deploy ran on 2026-12-26. Its order, and what is left (steps 4 to 7):
 1. The Cloudflare zone is Active and mail still arrives (section 6). Done on 2026-12-26.
 2. The wording of the policy pages (`apps/dashboard/src/legal/LegalPages.tsx`) was approved on 2026-12-26.
 3. The GitHub environment `production` exists (2026-12-26), limited to `release/production`, with both variables and all the secrets listed below, including `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET`.
-4. Deploy with the platform closed. Run section 10 once.
-5. In Super-Admin set the price to ₹499.
-6. In Google Cloud, Branding, change the privacy link to `https://play-phirse.bytefwd.tech/privacy`, then sign in once with Google.
+4. Deployed with the platform closed. The admin account was created and signed in with an authenticator app on 2026-12-26.
+5. The price was set to ₹499 in Super-Admin on 2026-12-27.
+6. In Google Cloud, Branding, change the privacy link to `https://play-phirse.bytefwd.tech/privacy`. A new Google account cannot complete sign-in while the platform is closed (the callback in `apps/api/src/auth/routes.ts` lets only existing players in), so it ends on "Sign-in did not work". To check the client secret before launch, watch the API Worker's live log during a try: a refused code logs `google sign-in failed`. **Done on 2026-12-27:** the link is changed, and the callback ran with no such log line, so Google accepted the client ID, secret and redirect URI. A complete sign-in can be tried only once the platform is open.
 7. Only now give Razorpay the website address: its checks need the Pricing and policy pages to load.
 
-`CLOUDFLARE_API_TOKEN` is the account token `phirse-github-deploy`, with no expiry (owner, 2026-12-26): the **Edit Cloudflare Workers** template plus Workers `Admin` (creating a new Worker needs it), Queues Edit and Hyperdrive Read, on the one account; Workers Routes Write on `bytefwd.tech` only. Whether this is enough is **not verified** until the first deploy. Revoke it in Cloudflare, Account API tokens, if it may have leaked.
+`CLOUDFLARE_API_TOKEN` is the account token `phirse-github-deploy`, with no expiry (owner, 2026-12-26): the **Edit Cloudflare Workers** template plus Workers `Admin` (creating a new Worker needs it), Queues Edit and Hyperdrive Read, on the one account; Workers Routes Write on `bytefwd.tech` only. It was enough for the first deploy, which created the Workers and custom domains. Revoke it in Cloudflare, Account API tokens, if it may have leaked.
 
 1. In the GitHub repo, create the environment `production`.
 2. In it, add these **secrets**: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL_DIRECT`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PASSWORD_PEPPER`, `ENCRYPTION_KEYS`, `PLAYER_HMAC_PEPPER`, `STAFF_PIN_PEPPER`.
@@ -250,7 +252,7 @@ Order for the first deploy:
    - deploys the API, sets the API secrets,
    - builds and deploys the player, then builds and deploys the dashboard.
    **Order matters.** The GitHub variable checks run in the build steps, which come after the migrations and the API deploy. A missing `PLAYER_ORIGIN` or `DASHBOARD_ORIGIN` variable therefore leaves a half-finished deploy: the database is migrated and the API is live, but the front ends are not. Set both variables before you run the workflow.
-6. Seed and admin creation are not in the workflow. Run section 10 once, after the first deploy.
+6. Seed and admin creation are not in the workflow. Run section 10 once, after the first deploy (done for this production on 2026-12-26).
 7. Take a backup (section 15) before a run that will migrate. A new migration runs on real data the first time it leaves your machine.
 
 Gaps in the pipeline, for the lead to decide (changes to `deploy.yml` are outside this doc):
@@ -352,7 +354,6 @@ Steps (PowerShell, from any folder **outside** the repo, because the dump holds 
 ## 16. Not verified
 
 - Resend free-plan limits.
-- Whether the deploy token's permissions are enough (section 12).
 - Whether `wrangler dev` needs a real Hyperdrive id when `localConnectionString` is set.
 - Google: a real sign-in on the production host.
 - Razorpay: dashboard labels for the webhook steps, and the Automatic Capture setting, which is described by Razorpay's docs found through search but not fetched directly (confirm on a test order, section 8).

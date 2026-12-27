@@ -40,4 +40,4 @@ Work through tasks without stopping to ask. `CLAUDE.md` (master agent, autonomy)
 
 ## Stop and ask the owner
 
-Decisions only the owner can make (product, money, scope, spec conflicts): write the question in the task, mark it `BLOCKED`, and carry on with other tasks. Stop the loop (`ScheduleWakeup` with `stop: true`) when nothing is unblocked, the same failure repeats, or the next step deploys, deletes data, touches `release/qa`, `release/production` or `main`, or sends anything to people outside the repo. A permission prompt that still appears is deliberate: do not get the same effect another way.
+Decisions only the owner can make (product, money, scope, spec conflicts): write the question in the task, mark it `BLOCKED`, and carry on with other tasks. Stop the loop (`ScheduleWakeup` with `stop: true`) when nothing is unblocked, the same failure repeats, or the next step deploys, deletes data, touches `release/production` or `main`, or sends anything to people outside the repo. A permission prompt that still appears is deliberate: do not get the same effect another way.
