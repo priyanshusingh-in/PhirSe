@@ -19,7 +19,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 - Customers sign in only with "Continue with Google". No phone number, no codes. Owners and admins keep their login.
 - Offers go by email through Resend (free plan: 100 a day, shared with owner mail). Brevo was considered for its bigger free limit and dropped (owner, 2026-12-26): its sign-up asks for a postal address that goes into emails.
 - One monthly plan. Super-Admin sets the price (free allowed) and manages coupon codes.
-- Launch price ₹499 a month, set in Super-Admin (owner, 2026-12-26). Cafes pay by hand until the Razorpay account is approved; UPI AutoPay comes after that. Razorpay lists the UPI AutoPay fee as "on request".
+- Launch price ₹499 a month, set in Super-Admin (owner, 2026-12-26). Cafes pay by hand until the live Razorpay keys are saved in Super-Admin; UPI AutoPay comes after that. Razorpay lists the UPI AutoPay fee as "on request".
 - Refunds (owner, 2026-12-26): a paid month is not refunded; double or wrong charges are refunded in full, by hand in the Razorpay dashboard.
 - Public contact is email only, `hello@bytefwd.tech`, with no postal address or phone (owner, 2026-12-26). Razorpay's blog advises both; decide again if it rejects the site.
 - The `bytefwd.tech` DNS zone moves to Cloudflare for the app hosts (owner, 2026-12-26).
@@ -353,7 +353,7 @@ These are accounts and approvals that code cannot create. Mocks cover local work
 | [x] | Cloudflare R2 enabled, card on file (free allowance, billed only above it) | cafe images |
 | [x] | Resend account (free plan), `bytefwd.tech` sending subdomain verified, webhook created and its secret stored in GitHub (2026-12-26); the live route rejects unsigned posts, and no real event has been seen yet | owner mail and offers |
 | [x] | Google OAuth client (one for local and production), both redirect URIs added, app published (2026-12-26). Privacy link moved to `https://play-phirse.bytefwd.tech/privacy` and the credentials were accepted on production (2026-12-27); still to do: one complete sign-in after the platform opens | customer sign-in |
-| [ ] | Razorpay account with KYC | billing |
+| [x] | Razorpay account with KYC: activated as an unregistered individual, and one test payment made through the app's Razorpay adapter, signature valid and order paid (2026-12-27). Still to do: live keys, the `order.paid` webhook, and all three values saved in Super-Admin | billing |
 | [x] | Sarvam API key. Tested live (2026-12-26): both models answered in English, Hindi and Hinglish in under 1.2 s and passed the output filter. Saved in the Super-Admin screen of production and turned on (2026-12-27), model `sarvam-105b-conversations`, 20 requests per cafe per day | copy improver |
 | [x] | Grievance Officer: ByteFwd Support, hello@bytefwd.tech (2026-12-25). The owner confirmed the mailbox receives mail (2026-12-26) | `/privacy` |
 | [ ] | Written permission and quota from Spotify (very unlikely) | F15 |
