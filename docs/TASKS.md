@@ -6,7 +6,7 @@ Briefs for planned work. [PROGRESS.md](PROGRESS.md) is the tracker; tick it when
 
 ### A-016 · Player: redraw the Perfect Pour game
 
-Status: OPEN. Tracker: P1-9 (game part).
+Status: DONE (2026-12-27), waiting for the owner to look at the screenshots. Seen at 360×640 in Chromium and WebKit with a mocked API. Tracker: P1-9 (game part).
 
 **Goal:** the game looks and feels like pouring chai into a kulhad (a small clay cup), shows the score of every cup, and can be left. Flat style from `DESIGN.md`. Scoring does not change.
 

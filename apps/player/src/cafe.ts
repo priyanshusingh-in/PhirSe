@@ -225,7 +225,11 @@ export async function openCafe(root: HTMLElement, slug: string): Promise<void> {
         setMuted(!isMuted());
         mute.textContent = isMuted() ? copy.soundOff : copy.soundOn;
       }, 'button-link');
-      screen('playing', header(), mute, host);
+      const back = button(copy.back, () => {
+        handle.destroy();
+        reload();
+      }, 'button-link');
+      screen('playing', header(), mute, host, back);
       handle = module.mount(host, {
         seed: session.seed,
         config: session.config,

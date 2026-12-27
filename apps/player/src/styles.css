@@ -358,10 +358,21 @@ input.code-input {
   }
 }
 
+/* Tight lines, so the whole game fits a short phone without scrolling. */
+.game .hint {
+  margin: 4px 0 0;
+}
+
+.game-goal {
+  white-space: pre-line;
+}
+
+/* The column's width, but never so tall that the text and Back leave a short screen. */
 .game-canvas {
   display: block;
-  width: 320px;
-  max-width: 100%;
+  width: 100%;
+  max-width: min(400px, calc((100dvh - 310px) * 0.8));
+  height: auto;
   margin: 0 auto;
   touch-action: none;
   user-select: none;

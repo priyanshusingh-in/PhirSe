@@ -128,3 +128,38 @@ describe('openCafe language', () => {
     expect(root.textContent).toContain('Play and win');
   });
 });
+
+describe('leaving a round', () => {
+  it('Back removes the game, returns to the picker and sends no result', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    const paths: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>((input) => {
+        const path = input instanceof Request ? input.url : input.toString();
+        paths.push(path);
+        const body = path.endsWith('/v1/play/sessions/start')
+          ? { sessionToken: '0f8fad5b-d9cb-469f-a165-70867728950e', seed: 'a1b2c3d4', config: { difficulty: 'normal' } }
+          : cafePage('READY');
+        return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }),
+    );
+    await openCafe(root, 'cafe-1');
+    const click = (text: string) => [...root.querySelectorAll('button')].find((b) => b.textContent === text)?.click();
+    click('Play Perfect Pour');
+    await vi.waitFor(() => {
+      expect(root.querySelector('canvas')).not.toBeNull();
+    });
+
+    const stopped = vi.spyOn(window, 'cancelAnimationFrame');
+
+    click('Back');
+
+    await vi.waitFor(() => {
+      expect(screen()).toBe('picker');
+    });
+    expect(root.querySelector('canvas')).toBeNull();
+    expect(stopped).toHaveBeenCalled();
+    expect(paths.filter((path) => path.includes('complete'))).toEqual([]);
+  });
+});
