@@ -4,13 +4,26 @@
 
 ![PhirSe: scan, pour, win, return](docs/pitch/phirse-infographic.png)
 
+## How it works
+
+1. A customer scans the cafe's QR code and signs in with Google.
+2. They play **Perfect Pour**: hold to pour the chai, let go just before the line, three cups. The server recomputes every score from how long they held.
+3. A winning average gets a voucher, which staff redeem by scanning its QR code or with the staff PIN. A losing player can try again for free.
+4. The cafe sets the reward, how many are given in a day and how often one person can win.
+
+The game's look and rules: [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
+
+## Indian languages
+
+Buttons, rewards and dates are in English. Each cafe picks a **Local flavour** for the short lines at the emotional moments: Hindi, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, or English only. They are written in Latin letters, as people type them, in [packages/shared/src/flavour.ts](packages/shared/src/flavour.ts). Native speakers have not checked them yet. The consent screen and privacy notice are also offered in Hindi.
+
 ## Sarvam AI
 
 A cafe owner types one rough line and **Sarvam 105B** returns three email offer drafts (Warm Local, Direct Offer, Hinglish Friendly) in English, Hindi or Hinglish. It is behind the "Improve copy" button on the offers screen. Code: [apps/api/src/providers/sarvam.ts](apps/api/src/providers/sarvam.ts).
 
-A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Customers sign in with Google. Cafes manage rewards and email offers without ever seeing customer email addresses.
+A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Cafes manage rewards and email offers without ever seeing customer email addresses.
 
-Status: **work in progress.** Much is built and runs locally with mock email, sign-in and payment services; the UI is not final. Production was first deployed on 2026-12-26. See [docs/PROGRESS.md](docs/PROGRESS.md).
+Status: **work in progress.** Production was first deployed on 2026-12-26. Locally, everything runs with mock email, sign-in and payment services. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Layout
 
@@ -32,6 +45,17 @@ One GitHub repository, independently buildable apps.
 - No root workspace and no Turborepo.
 - Apps never import from each other.
 - Shared code is consumed only through `packages/shared`, as `"link:../../packages/shared"` (a symlink, so edits show up at once). If an app moves to its own repository, only that one dependency line has to change.
+
+## Run it locally
+
+You need Node 24, pnpm 12 and Docker.
+
+1. `cd packages/shared && pnpm install`
+2. API, with its database and seed data: [apps/api/README.md](apps/api/README.md)
+3. Player: [apps/player/README.md](apps/player/README.md)
+4. Cafe dashboard and Super-Admin: [apps/dashboard/README.md](apps/dashboard/README.md)
+
+Accounts, keys and deployment: [docs/SETUP.md](docs/SETUP.md).
 
 ## Environments
 

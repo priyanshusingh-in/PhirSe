@@ -53,6 +53,8 @@ Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26)
 
 Known issues to fix later: CI no longer runs the browser smoke on `release/dev` pushes (it runs on the pull request to `release/production`); one billing request returned 500 once in a full-stack run, cause unknown.
 
+Released to production on 2026-12-27: the player screen redesign, local flavour, the player terms page, counter scan redeeming at once and the renew form change. Not yet checked on a real phone: a full round with real Google sign-in and redeeming by camera. The owner has yet to read the player terms (`apps/player/src/terms.ts`).
+
 ## 0. Foundation
 
 | St | ID | Task | Area | Needs | Spec |
