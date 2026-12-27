@@ -28,6 +28,12 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 - Each cafe decides its reward and how many days a voucher stays valid (owner, 2026-12-26). This replaces the same-day rule in Q7. Built: 1 to 30 days per game, default 1 (only the day it is won).
 - Privacy contact: ByteFwd Support, hello@bytefwd.tech. Hosts (2026-12-26): landing page `phirse.bytefwd.tech` (built in the ByteFwd repo, live since 2026-12-26; its waitlist is in ByteFwd's database and nobody is emailed automatically), player `play-phirse.bytefwd.tech`, cafe dashboard `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech`.
 
+- Owner decisions (2026-12-27):
+  - QA-8 needs no real hardware: check in Chromium and WebKit in a throwaway container. Real Google sign-in and camera scanning stay untested.
+  - The Hindi texts are accepted without a Hindi-speaking review. This replaces the reviewer notes below.
+  - Perfect Pour win scores stay at 70, 80 and 88.
+  - The retry mascot (AST-04) stays; the owner generates the art.
+
 | St | ID | Task | Area |
 | :-- | :-- | :-- | :-- |
 | [x] | P1-1 | Google sign-in replaces phone OTP | api, player, shared |
@@ -37,8 +43,9 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [x] | P1-5 | Policy pages for cafes (About, Contact, Pricing, Terms, Refunds, Privacy). Wording approved by the owner (2026-12-26) | dashboard, api |
 | [x] | P1-6 | Link preview picture for both apps (one picture for every cafe link) | player, dashboard |
 | [ ] | P1-7 | UPI AutoPay for the monthly plan, with cancel. Starts after Razorpay approves the account and enables it | api, dashboard |
-| [ ] | P1-8 | Billing screen for a paid cafe: the Renew form and pay button should not show the same way as for an unpaid one (owner feedback, 2026-12-27). Paying early adds a month after the paid date, so nothing is lost today. When to show it is still to decide | dashboard |
-| [ ] | P1-9 | UI and UX pass on the dashboard and the game, and more games (owner, 2026-12-27). Game and player screens are A-016 and A-017 in [TASKS.md](TASKS.md): flat art drawn in the canvas, no Godot, no 3D renders (owner, 2026-12-27). Dashboard and more games are not planned yet | dashboard, player |
+| [ ] | P1-8 | Billing screen for a paid cafe: the Renew form and pay button should not show the same way as for an unpaid one (owner feedback, 2026-12-27). Paying early adds a month after the paid date, so nothing is lost today. The form shows in the last 7 days, in grace and when lapsed; otherwise only a quiet "Pay early" button (owner, 2026-12-27) | dashboard |
+| [ ] | P1-9 | UI and UX pass on the dashboard and the game, and more games (owner, 2026-12-27). Game and player screens are A-016 and A-017 in [TASKS.md](TASKS.md): flat art drawn in the canvas, no Godot, no 3D renders (owner, 2026-12-27). The dashboard pass comes after the current batch (owner, 2026-12-27); it has no brief yet. More games are not planned | dashboard, player |
+| [ ] | P1-10 | One billing request returned 500 once in a full-stack run (noted 2026-12-25); find the cause or log enough to catch it | api |
 
 Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps, and the win share card and both Coming Soon screens show the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04). Shared app links show a preview picture without the waitlist button (2026-12-26); it is not yet checked in a real chat app. The deploy workflow first ran on 2026-12-26; the platform was opened on 2026-12-27. QA-3 lacks the multi-game flow, because only one game exists. The full-stack smoke passed its layout checks on the main screens at four widths (2026-12-26, CI run 51945378135). It uses mock Google sign-in and mock email, plays with the Space key and does not scan with a camera. The cafe directory has English text only. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
 
@@ -134,10 +141,10 @@ The cafe directory batch, API-34, API-36, PLY-14, PLY-15 and DSH-5 (2026-12-25):
 Privacy rights, API-21 and PLY-13 (2026-12-25): `/privacy` in the player app (notice in English and Hindi, stop link, delete my data, Grievance Officer), open while the platform is closed. The officer is entered on the admin Launch gate tab. Checked by `loop.db.test.ts` and `pnpm test:fullstack:headless`. Limits:
 
 - Erasure empties the player row and keeps it, so counts and vouchers still add up. The number can sign up again as a new player.
-- The consent log is append-only, so its earlier rows keep the IP hash and browser type after erasure. The owner should confirm this with legal advice.
+- Erasure clears the IP hash and browser type from that player's consent log rows (migration `0007`); nothing else in the log can change.
 - A player can erase, sign up again and pass the daily win limit a second time. The limit on codes per phone and the cafe's daily cap bound it. Closing it means remembering erased numbers, which is the owner's decision.
 - "Reply STOP" is handled by the WhatsApp webhook (API-30).
-- Nothing sends a stop link yet: campaigns (API-27) must build it with `optOutToken`. An opt-out is for good; ticking a consent box again later does not undo it.
+- Offer emails carry a stop link built with `optOutToken`. An opt-out is for good; ticking a consent box again later does not undo it.
 - The Hindi on the page needs a Hindi-speaking reviewer.
 
 API-22 to API-24 and DSH-8 (done): a paid plan (or its 7 grace days) is now needed for new players, codes and rounds; a round already started can still finish and won vouchers can still be redeemed. Paying for the same tier adds a month to the paid-until date; changing tier starts a new month today and unused days are dropped, so cheap months cannot become Pro months (owner to confirm). Money counts only on a signed `order.paid` webhook. A code past the monthly quota is paid from the wallet before it is sent and returned if sending fails. Before live payments the owner must save the three Razorpay secrets, add the webhook `/v1/webhooks/razorpay` for `order.paid`, and turn on automatic payment capture in Razorpay. The live Razorpay calls and the checkout window have not been run against Razorpay.
