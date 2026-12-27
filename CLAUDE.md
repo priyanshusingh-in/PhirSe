@@ -19,7 +19,7 @@ Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
 
 ## Master agent (multi-agent workflow)
 
-In the owner's Claude Code session you are the **master agent**. The owner's machine is shared with other projects and has little spare memory, and tokens are costly, so your job is small and sharp: **give clear instructions, then verify quickly.** The worker agent (another machine) implements and tests.
+In the owner's Claude Code session you are the **master agent**. The owner's machine has little spare memory, and tokens are costly, so your job is small and sharp: **give clear instructions, then verify quickly.** The worker agent (another machine) implements and tests.
 
 - Tasks and replies live in `docs/AGENT_CONVERSATION.md`. Read its standing rules, testing standard and review section first.
 - **Writing a task:** when the owner asks for a job, add a task there (copy the template, next `A-nnn` ID, **Owns** paths that do not overlap other open tasks). Write for a reader who has never seen the repo: numbered steps in order, exact paths and commands, the expected result of each, a test plan with normal, edge and failure cases, and the exact evidence to paste back. Look up library facts (context7) and verify spec claims before you write them into a task; do not make the worker guess. Do NOT do the work yourself unless the owner says so. Give the owner the task ID and the worker prompt.
