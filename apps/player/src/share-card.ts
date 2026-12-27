@@ -1,5 +1,4 @@
 // Loaded on the first tap of "Share your win", so the drawing code stays out of the first download.
-import type { ConsentLanguage } from '@phirse/shared';
 import { el } from './dom';
 
 const WIDTH = 1080;
@@ -11,23 +10,9 @@ const FONT = '"Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif';
 const FILE_NAME = 'phirse-win.png';
 const ART_URL = '/art/chotu-celebrate.webp';
 
-const COPY: Record<ConsentLanguage, { lead: string; footer: string; shareText: (cafe: string) => string }> = {
-  en: {
-    lead: 'I won at',
-    footer: 'Play PhirSe at your cafe',
-    shareText: (cafe) => `I won at ${cafe} on PhirSe`,
-  },
-  hi: {
-    lead: 'मैंने जीता',
-    footer: 'अपने कैफ़े में PhirSe खेलें',
-    shareText: (cafe) => `मैंने ${cafe} पर PhirSe में जीता`,
-  },
-};
-
 /** The words on the card and the share text. The only variable is the cafe name: no code, reward, QR or PIN. */
-export function storyCopy(cafeName: string, language: ConsentLanguage): { lead: string; footer: string; shareText: string } {
-  const copy = COPY[language];
-  return { lead: copy.lead, footer: copy.footer, shareText: copy.shareText(cafeName) };
+export function storyCopy(cafeName: string): { lead: string; footer: string; shareText: string } {
+  return { lead: 'I won at', footer: 'Play PhirSe at your cafe', shareText: `I won at ${cafeName} on PhirSe` };
 }
 
 /** Greedy word wrap. A single word wider than the line stays whole. */
@@ -77,8 +62,8 @@ function fitName(context: CanvasRenderingContext2D, name: string): { size: numbe
   return fitted;
 }
 
-async function renderCard(cafeName: string, language: ConsentLanguage): Promise<Blob> {
-  const copy = storyCopy(cafeName, language);
+async function renderCard(cafeName: string): Promise<Blob> {
+  const copy = storyCopy(cafeName);
   await document.fonts.load(`700 120px ${FONT}`);
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH;
@@ -114,12 +99,12 @@ async function renderCard(cafeName: string, language: ConsentLanguage): Promise<
 }
 
 /** Share the card as a picture; where files cannot be shared, save it instead. A cancelled share is not an error. */
-export async function shareWin(cafeName: string, language: ConsentLanguage): Promise<void> {
-  const blob = await renderCard(cafeName, language);
+export async function shareWin(cafeName: string): Promise<void> {
+  const blob = await renderCard(cafeName);
   const file = new File([blob], FILE_NAME, { type: 'image/png' });
   if ('canShare' in navigator && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], text: storyCopy(cafeName, language).shareText });
+      await navigator.share({ files: [file], text: storyCopy(cafeName).shareText });
     } catch (failure) {
       if (failure instanceof DOMException && failure.name === 'AbortError') return;
       throw failure;

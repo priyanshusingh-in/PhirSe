@@ -27,7 +27,7 @@ Needs pnpm 12. Run every command from `apps/dashboard` except where shown.
 
 3. Start the dashboard: `pnpm dev`. It serves `http://localhost:5174` (pinned in `vite.config.ts`) and proxies `/v1` to `http://localhost:8787`.
 
-For the partner area on local ports, set `DASHBOARD_ORIGIN` in `apps/api/.dev.vars` to the address this server prints, so email links open here. The API's origin guard refuses every write from any other origin with 403, so `PLAYER_ORIGIN` and `DASHBOARD_ORIGIN` must be the exact origins the apps are served from (scheme, host and port). `VITE_PLAYER_ORIGIN` (default `https://play.phirse.in`) is the player address shown to owners and printed in the QR code and posters, so check it before anyone prints.
+For the partner area on local ports, set `DASHBOARD_ORIGIN` in `apps/api/.dev.vars` to the address this server prints, so email links open here. The API's origin guard refuses every write from any other origin with 403, so `PLAYER_ORIGIN` and `DASHBOARD_ORIGIN` must be the exact origins the apps are served from (scheme, host and port). `VITE_PLAYER_ORIGIN` (default `http://localhost:5173`; the deploy sets it from `PLAYER_ORIGIN`) is the player address shown to owners and printed in the QR code and posters, so check it before anyone prints.
 
 The API address can be overridden with `VITE_API_URL` (default empty, which means same origin). Fonts are loaded from `packages/shared/assets/fonts/`; do not copy them or use a CDN.
 

@@ -1,5 +1,7 @@
 import { useEffect, useState, type SubmitEvent } from 'react';
 import {
+  FLAVOURS,
+  FLAVOUR_LINES,
   LANGUAGES,
   citiesResponseSchema,
   okResponseSchema,
@@ -15,12 +17,14 @@ import { PLAYER_ORIGIN, errorText, ownerRequest, useOwner } from './api';
 import { CafePhoto } from './CafePhoto';
 
 const LANGUAGE_NAMES = { en: 'English', hi: 'हिन्दी', hinglish: 'Hinglish' };
+const FLAVOUR_NAMES = { hindi: 'Hindi', tamil: 'Tamil', telugu: 'Telugu', kannada: 'Kannada', malayalam: 'Malayalam', marathi: 'Marathi', bengali: 'Bengali', gujarati: 'Gujarati', punjabi: 'Punjabi', none: 'English only' };
 
 export function CafeSettings() {
   const { cafe, setCafe } = useOwner();
   const [name, setName] = useState(cafe.name);
   const [accent, setAccent] = useState(cafe.accent);
   const [language, setLanguage] = useState(cafe.language);
+  const [flavour, setFlavour] = useState(cafe.flavour);
   const [pin, setPin] = useState('');
   const [cities, setCities] = useState<CityOption[] | null>(null);
   const [cityId, setCityId] = useState(cafe.cityId ?? '');
@@ -71,6 +75,7 @@ export function CafeSettings() {
       name,
       accent,
       language,
+      flavour,
       area,
       address,
       isListed: listed,
@@ -119,7 +124,19 @@ export function CafeSettings() {
           {name}
         </p>
         <p className={hintClass}>Text on this colour is {textColour.toLowerCase() === '#000000' ? 'black' : 'white'}.</p>
-        <label className={`mt-4 ${labelClass}`} htmlFor="language">Language</label>
+        <label className={`mt-4 ${labelClass}`} htmlFor="flavour">Local flavour</label>
+        <select
+          className={inputClass}
+          id="flavour"
+          onChange={(event) => { setFlavour(FLAVOURS.find((item) => item === event.target.value) ?? 'none'); }}
+          value={flavour}
+        >
+          {FLAVOURS.map((item) => <option key={item} value={item}>{FLAVOUR_NAMES[item]}</option>)}
+        </select>
+        <p className={hintClass}>
+          {flavour === 'none' ? 'Players see plain English.' : `Players see “${FLAVOUR_LINES[flavour].perfect}” on a perfect pour and “${FLAVOUR_LINES[flavour].close}” on a near miss.`} Buttons, rewards and dates stay in English.
+        </p>
+        <label className={`mt-4 ${labelClass}`} htmlFor="language">Language of offers and the consent screen</label>
         <select
           className={inputClass}
           id="language"

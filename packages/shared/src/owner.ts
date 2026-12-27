@@ -9,6 +9,7 @@ import {
   staffPinSchema,
   voucherCodeSchema,
 } from './fields';
+import { DEFAULT_FLAVOUR, flavourSchema } from './flavour';
 import { planStateSchema, tenantStatusSchema } from './states';
 
 // ---- Sign-up and sign-in
@@ -54,6 +55,7 @@ export const ownerCafeSchema = z.object({
   plan: z.object({ state: planStateSchema, paidUntil: z.string().nullable() }),
   accent: z.string(),
   language: languageSchema,
+  flavour: flavourSchema.default(DEFAULT_FLAVOUR),
   hasStaffPin: z.boolean(),
   cityId: z.uuid().nullable(),
   area: z.string().nullable(),
@@ -69,6 +71,7 @@ export const ownerCafePatchSchema = z
     name: cafeNameSchema.optional(),
     accent: accentSchema.optional(),
     language: languageSchema.optional(),
+    flavour: flavourSchema.optional(),
     staffPin: staffPinSchema.optional(),
     cityId: z.uuid().nullable().optional(),
     area: z.string().trim().max(60).optional(),

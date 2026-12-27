@@ -10,7 +10,7 @@ Spec: [phirse_claude_code_implementation_plan.md](phirse_claude_code_implementat
 - Mark a task `[x]` only when it is verified (typecheck and tests pass, where they exist).
 - Before starting a task, answer any [open question](#open-questions) that lists it.
 - Read [LESSONS_LEARNED.md](LESSONS_LEARNED.md) before writing code.
-- Several agents can work at once through [AGENT_CONVERSATION.md](AGENT_CONVERSATION.md). Only the master agent edits this tracker, after reviewing a worker's reply.
+- Briefs for planned tasks are in [TASKS.md](TASKS.md).
 
 ## Phase one changes (owner, 2026-12-25)
 
@@ -28,6 +28,12 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 - Each cafe decides its reward and how many days a voucher stays valid (owner, 2026-12-26). This replaces the same-day rule in Q7. Built: 1 to 30 days per game, default 1 (only the day it is won).
 - Privacy contact: ByteFwd Support, hello@bytefwd.tech. Hosts (2026-12-26): landing page `phirse.bytefwd.tech` (built in the ByteFwd repo, live since 2026-12-26; its waitlist is in ByteFwd's database and nobody is emailed automatically), player `play-phirse.bytefwd.tech`, cafe dashboard `dashboard-phirse.bytefwd.tech`, Super-Admin `admin-phirse.bytefwd.tech`.
 
+- Owner decisions (2026-12-27):
+  - QA-8 needs no real hardware: check in Chromium and WebKit in a throwaway container. Real Google sign-in and camera scanning stay untested.
+  - The Hindi texts are accepted without a Hindi-speaking review. This replaces the reviewer notes below.
+  - Perfect Pour win scores stay at 70, 80 and 88.
+  - The retry mascot (AST-04) stays; the owner generates the art.
+
 | St | ID | Task | Area |
 | :-- | :-- | :-- | :-- |
 | [x] | P1-1 | Google sign-in replaces phone OTP | api, player, shared |
@@ -37,8 +43,11 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [x] | P1-5 | Policy pages for cafes (About, Contact, Pricing, Terms, Refunds, Privacy). Wording approved by the owner (2026-12-26) | dashboard, api |
 | [x] | P1-6 | Link preview picture for both apps (one picture for every cafe link) | player, dashboard |
 | [ ] | P1-7 | UPI AutoPay for the monthly plan, with cancel. Starts after Razorpay approves the account and enables it | api, dashboard |
-| [ ] | P1-8 | Billing screen for a paid cafe: the Renew form and pay button should not show the same way as for an unpaid one (owner feedback, 2026-12-27). Paying early adds a month after the paid date, so nothing is lost today. When to show it is still to decide | dashboard |
-| [ ] | P1-9 | UI and UX pass on the dashboard and the game, and more games (owner, 2026-12-27). Not planned in detail yet | dashboard, player |
+| [x] | P1-8 | Billing screen for a paid cafe: the Renew form and pay button should not show the same way as for an unpaid one (owner feedback, 2026-12-27). Paying early adds a month after the paid date, so nothing is lost today. The form shows in the last 7 days, in grace and when lapsed; otherwise only a quiet "Pay early" button (owner, 2026-12-27) | dashboard |
+| [ ] | P1-9 | UI and UX pass on the dashboard and the game, and more games (owner, 2026-12-27). Player side done 2026-12-27 (redesign, local flavour, journey fixes). Game and player screens are A-016 and A-017 in [TASKS.md](TASKS.md), designed in [GAME_DESIGN.md](GAME_DESIGN.md): the brand's drawn art, no Godot, no 3D renders (owner, 2026-12-27). The dashboard pass comes after the current batch (owner, 2026-12-27); it has no brief yet. More games are not planned | dashboard, player |
+| [~] | P1-10 | One billing request returned 500 once in a full-stack run (noted 2026-12-25). No cause found in the billing code (2026-12-27); any unexpected error already logs its route and stack, so read the logs if it happens again | api |
+| [ ] | P1-11 | Make the partner side effortless: fewer steps from sign-up to first win (checklist items that lead to their page, games and PIN set up in one pass, redeem screen ready for the next voucher), with no security check removed (owner, 2026-12-27). Do with the dashboard UI pass. The player side and counter-scan cuts shipped with the player redesign | dashboard |
+| [ ] | P1-12 | A native speaker checks the local flavour lines in Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati and Punjabi (`packages/shared/src/flavour.ts`) | shared |
 
 Open after this batch: The art is in `packages/shared/assets/brand` (2026-12-26). The install icons are in both apps, and the win share card and both Coming Soon screens show the mascot; the install prompt has not been tried on a phone (QA-8). DES-6 still lacks the near-miss retry mascot (AST-04). Shared app links show a preview picture without the waitlist button (2026-12-26); it is not yet checked in a real chat app. The deploy workflow first ran on 2026-12-26; the platform was opened on 2026-12-27. QA-3 lacks the multi-game flow, because only one game exists. The full-stack smoke passed its layout checks on the main screens at four widths (2026-12-26, CI run 51945378135). It uses mock Google sign-in and mock email, plays with the Space key and does not scan with a camera. The cafe directory has English text only. QA-6 ended at 8 of 10 after 4 rounds. QA-7 ended at an estimated 8.6 (target 9) and ran past the 4-round limit. QA-4 is done: CI passed on GitHub on 2026-12-25.
 
@@ -79,7 +88,7 @@ SHR-3 to SHR-6 (2026-12-25): state unions, request and response schemas, error c
 
 API-17 and API-18 bound what a single player can win with a per-player daily win limit and a cafe daily reward cap, checked in the same transaction that issues the voucher.
 
-Migration `0004_features.sql` (2026-12-25) adds owner and player sessions, payment orders, Meta alerts, the Grievance Officer and OTP limit columns, indexes and a CHECK on redeemed vouchers. It has run only against throwaway test databases. The Grievance Officer name and email can be stored through the admin config API but stay empty until the owner supplies them; the dashboard has no field for them yet.
+Migration `0004_features.sql` (2026-12-25) adds owner and player sessions, payment orders, Meta alerts, the Grievance Officer and OTP limit columns, indexes and a CHECK on redeemed vouchers. Production was migrated on 2026-12-26. The Grievance Officer name and email can be stored through the admin config API and are entered on the admin Launch gate tab.
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -128,16 +137,16 @@ The cafe directory batch, API-34, API-36, PLY-14, PLY-15 and DSH-5 (2026-12-25):
 - API-31, API-33, ADM-6 and ADM-8 (done): cafe list with suspend and activate, consent and admin logs with players shown only as a short tag, code limits with a timed override. WhatsApp alerts stay empty until the Meta webhook (API-30).
 - A cafe is listed only after its email is confirmed. The spec does not ask for this; it keeps made-up cafes off the list.
 - The list is cached for 60 seconds through the Cache API, which works only on a custom domain. That has not been seen running.
-- "Lapsed cafes show as unavailable" waits for plan enforcement (API-23). A cafe with no game turned on shows as unavailable.
+- A lapsed cafe, or one with no game turned on, shows as unavailable.
 - Not checked: a printed poster, scanning it with a phone, and the map link.
 
 Privacy rights, API-21 and PLY-13 (2026-12-25): `/privacy` in the player app (notice in English and Hindi, stop link, delete my data, Grievance Officer), open while the platform is closed. The officer is entered on the admin Launch gate tab. Checked by `loop.db.test.ts` and `pnpm test:fullstack:headless`. Limits:
 
 - Erasure empties the player row and keeps it, so counts and vouchers still add up. The number can sign up again as a new player.
-- The consent log is append-only, so its earlier rows keep the IP hash and browser type after erasure. The owner should confirm this with legal advice.
+- Erasure clears the IP hash and browser type from that player's consent log rows (migration `0007`); nothing else in the log can change.
 - A player can erase, sign up again and pass the daily win limit a second time. The limit on codes per phone and the cafe's daily cap bound it. Closing it means remembering erased numbers, which is the owner's decision.
 - "Reply STOP" is handled by the WhatsApp webhook (API-30).
-- Nothing sends a stop link yet: campaigns (API-27) must build it with `optOutToken`. An opt-out is for good; ticking a consent box again later does not undo it.
+- Offer emails carry a stop link built with `optOutToken`. An opt-out is for good; ticking a consent box again later does not undo it.
 - The Hindi on the page needs a Hindi-speaking reviewer.
 
 API-22 to API-24 and DSH-8 (done): a paid plan (or its 7 grace days) is now needed for new players, codes and rounds; a round already started can still finish and won vouchers can still be redeemed. Paying for the same tier adds a month to the paid-until date; changing tier starts a new month today and unused days are dropped, so cheap months cannot become Pro months (owner to confirm). Money counts only on a signed `order.paid` webhook. A code past the monthly quota is paid from the wallet before it is sent and returned if sending fails. Before live payments the owner must save the three Razorpay secrets, add the webhook `/v1/webhooks/razorpay` for `order.paid`, and turn on automatic payment capture in Razorpay. The live Razorpay calls and the checkout window have not been run against Razorpay.
@@ -251,7 +260,7 @@ DSH-1, DSH-2 (task A-004): `apps/dashboard` is React, Vite, Tailwind v4 and Reac
 | :-- | :-- | :-- | :-- | :-- | :-- |
 | [x] | API-18 | Voucher issue, daily caps, expiry | api | API-17, Q7 | 5.4 |
 | [x] | API-19 | Staff PIN redeem with 3-strike lockout; dashboard redeem by code (typed or scanned) | api | API-12, API-18 | 5.4 |
-| [x] | PLY-9 | Win screen with live voucher (QR code, countdown, watermark, staff PIN entry, status polling to Redeemed); near-miss retry and consolation | player | PLY-8, API-18 | 8.4 |
+| [x] | PLY-9 | Win screen with live voucher (QR code, watermark; the countdown was removed 2026-12-27, staff PIN entry, status polling to Redeemed); near-miss retry and consolation | player | PLY-8, API-18 | 8.4 |
 | [x] | DSH-6 | Counter redeem page `/redeem` with QR scanner and code entry | dashboard | DSH-3, API-19 | 8.3 |
 
 ### F8. Growth extras
@@ -403,7 +412,7 @@ Asked when the listed task is about to start. Q2, Q8 and Q12 to Q16 come from ga
 | Q4 | Rate limit counters: Durable Objects, Postgres, or KV on a paid plan? | API-6 | Durable Objects. |
 | Q5 | OTP quota used up and wallet empty: block OTPs, or allow a debt? | API-15, API-24 | Block new OTPs (2026-12-06). Players with a valid session still play. |
 | Q6 | Which app serves the `/privacy` page, and on which domain? | PLY-13 | Player app, `play.phirse.in/privacy` (2026-12-06), in its own lazy chunk. |
-| Q7 | Voucher lifetime: is the 5 minute countdown the expiry itself, or only the on-screen anti-screenshot timer? | API-18 | A voucher is valid until 23:59:59 India time on the day it is won (2026-12-06). The 5 minute countdown only proves the screen is live; reopening restarts it. Changed 2026-12-26: the cafe chooses 1 to 30 days (default 1), counted from the day it is won. |
+| Q7 | Voucher lifetime: is the 5 minute countdown the expiry itself, or only the on-screen anti-screenshot timer? | API-18 | A voucher is valid until 23:59:59 India time on the day it is won (2026-12-06). The 5 minute countdown only proved the screen is live (removed 2026-12-27; the drifting watermark does that now). Changed 2026-12-26: the cafe chooses 1 to 30 days (default 1), counted from the day it is won. |
 | Q8 | Schema gaps: no table for admin accounts; `consent_audit_logs` lacks `user_agent`; `platform_config` has one Coming Soon text but the panel edits separate player and partner texts. Confirm additions. | API-2, API-7, API-16 | Yes, add all three. |
 | Q9 | How is the first Super-Admin credential supplied? Is two-factor login needed? | API-3, API-8 | Created once by a command-line script (email and password, nothing stored in the repo). Login needs password plus authenticator-app code (TOTP) with recovery codes (2026-12-06). |
 | Q10 | Promotion between branches: pull requests only? Note branch protection on private free repos may need GitHub Pro. | FND-6 | Pull requests, merged by you, no branch protection (2026-12-06). Revisit if the team grows. |

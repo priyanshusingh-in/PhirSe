@@ -5,9 +5,7 @@ import { gzipSync } from 'node:zlib';
 
 const LIMIT_BYTES = 153600;
 const distDir = fileURLToPath(new URL('../dist', import.meta.url));
-const latinFont = fileURLToPath(
-  new URL('../../../packages/shared/assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2', import.meta.url),
-);
+const latinFonts = ['plus-jakarta-sans-latin-wght-normal.woff2', 'baloo-2-latin-800-normal.woff2'];
 
 function filesUnder(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -29,9 +27,11 @@ for (const path of filesUnder(distDir).sort()) {
   console.log(`${relative(distDir, path)}\t${raw.length}\t${gzipped.length}`);
 }
 
-const fontBytes = statSync(latinFont).size;
-total += fontBytes;
-console.log(`plus-jakarta-sans-latin-wght-normal.woff2 (raw)\t${fontBytes}\t${fontBytes}`);
+for (const font of latinFonts) {
+  const bytes = statSync(fileURLToPath(new URL(`../../../packages/shared/assets/fonts/${font}`, import.meta.url))).size;
+  total += bytes;
+  console.log(`${font} (raw)\t${bytes}\t${bytes}`);
+}
 console.log(`Total\t${total} bytes`);
 
 if (total > LIMIT_BYTES) {

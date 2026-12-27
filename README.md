@@ -10,7 +10,7 @@ A cafe owner types one rough line and **Sarvam 105B** returns three email offer 
 
 A cafe loyalty game platform. Customers scan a QR code, play a short game and win a voucher. Customers sign in with Google. Cafes manage rewards and email offers without ever seeing customer email addresses.
 
-Status: **work in progress.** Much is built and runs locally with mock email, sign-in and payment services; the UI is not final. Production was first deployed on 2026-12-26 and is closed to the public (Coming Soon). See [docs/PROGRESS.md](docs/PROGRESS.md).
+Status: **work in progress.** Much is built and runs locally with mock email, sign-in and payment services; the UI is not final. Production was first deployed on 2026-12-26. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Layout
 
@@ -23,7 +23,7 @@ One GitHub repository, independently buildable apps.
 | [apps/api](apps/api/) | Unified API | served at `/v1` on each app host |
 | [packages/shared](packages/shared/) | Types, Zod schemas, state machines | |
 | [tests/fullstack](tests/fullstack/) | Disposable Docker full-stack test harness | |
-| [docs](docs/) | Spec, progress tracker, lessons learned, styleguide, [agent conversation](docs/AGENT_CONVERSATION.md) | |
+| [docs](docs/) | Spec, progress tracker, lessons learned, styleguide, [task briefs](docs/TASKS.md) | |
 | [tooling/anti-slop](tooling/anti-slop/) | Design anti-pattern scanner | |
 
 ### Independence rules

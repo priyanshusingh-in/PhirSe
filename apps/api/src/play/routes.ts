@@ -21,7 +21,7 @@ import { AppError } from '../errors';
 import { imagePath } from '../images';
 import { body, clientIp, limit, requestTrace } from '../http';
 import { indiaDay, startOfIndiaDay } from '../time';
-import { completeRound, highScoreToday, startRound } from './rounds';
+import { completeRound, gameStatus, highScoreToday, startRound } from './rounds';
 import { directory } from './directory';
 import { findSession, requirePlayer } from '../auth/session';
 import { erasureDay } from '../privacy/purge';
@@ -52,7 +52,14 @@ async function cafeById(db: Conn, id: string): Promise<Tenant> {
 
 async function offeredGames(db: Conn, tenantId: string) {
   const rows = await db
-    .select({ id: games.id, name: games.name, description: games.description, rewardTitle: tenantGames.rewardTitle })
+    .select({
+      id: games.id,
+      name: games.name,
+      description: games.description,
+      rewardTitle: tenantGames.rewardTitle,
+      dailyRedemptionLimit: tenantGames.dailyRedemptionLimit,
+      maxWinsPerPlayerPerDay: tenantGames.maxWinsPerPlayerPerDay,
+    })
     .from(tenantGames)
     .innerJoin(games, eq(games.id, tenantGames.gameId))
     .where(and(eq(tenantGames.tenantId, tenantId), eq(tenantGames.isEnabled, true), eq(games.isActive, true)))
@@ -190,7 +197,16 @@ export function playRoutes(deps: AppDeps) {
           ...branding(cafe),
           imagePath: imagePath(cafe.imageKey),
           isOpen: canServe(cafe, now) && offered.length > 0,
-          games: offered,
+          // The limits themselves are the owner's business and stay here.
+          games: await Promise.all(
+            offered.map(async ({ id, name, description, rewardTitle, ...limits }) => ({
+              id,
+              name,
+              description,
+              rewardTitle,
+              status: await gameStatus(db, cafe.id, { id, ...limits }, session?.playerId ?? null, now),
+            })),
+          ),
           highScoreToday: await highScoreToday(db, cafe.id, now),
           visitor,
           deletionDate,

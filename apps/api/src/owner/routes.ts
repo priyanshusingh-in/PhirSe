@@ -365,9 +365,9 @@ export function ownerRoutes(deps: AppDeps) {
       }
       const set: Partial<typeof tenants.$inferInsert> = {};
       if (patch.name !== undefined) set.name = patch.name;
-      if (patch.accent !== undefined || patch.language !== undefined) {
+      if (patch.accent !== undefined || patch.language !== undefined || patch.flavour !== undefined) {
         const now = branding(current);
-        set.brandingJson = { accent: patch.accent ?? now.accent, language: patch.language ?? now.language };
+        set.brandingJson = { accent: patch.accent ?? now.accent, language: patch.language ?? now.language, flavour: patch.flavour ?? now.flavour };
       }
       if (patch.staffPin !== undefined) {
         set.staffPinHash = await staffPinHash(c.env.STAFF_PIN_PEPPER, current.id, patch.staffPin);

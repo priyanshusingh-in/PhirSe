@@ -36,7 +36,7 @@ Before marking work done, run `pnpm typecheck && pnpm lint && pnpm test` in ever
 - Every non-2xx body is `{ code, message }` (`errorBodySchema`). To add a code, extend `ERROR_CODES` and `ERROR_STATUS` in `packages/shared/src/errors.ts`, then throw `AppError` from the route.
 - The Launch Gate covers `/v1/play/*` and `/v1/owner/*` (503 `PLATFORM_NOT_LIVE`), but leaves `/health`, `/v1/platform/status`, `/v1/admin/*`, `/v1/privacy/*` and webhooks open. A missing `platform_config` row fails closed.
 - Never echo an unexpected error's message or cause; the handler returns a generic `INTERNAL_ERROR`.
-- Features depend on the provider interfaces in `src/providers/types.ts`, never on a vendor directly. This includes WhatsApp, Turnstile, payments, Sarvam and email.
+- Features depend on the provider interfaces in `src/providers/types.ts`, never on a vendor directly. The providers are Google sign-in, payments, Sarvam and email.
 - Rate limits go through `env.RATE_LIMITER.getByName(key).hit(rules)`. Keep `src/rate-limit/hit-log.ts` free of `cloudflare:*` imports so Node tests can exercise it.
 - TypeScript is maximally strict (`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`) and ESLint uses type-aware `strictTypeChecked`. Keep type-only imports type-only and avoid `any`.
 
@@ -49,7 +49,7 @@ Before marking work done, run `pnpm typecheck && pnpm lint && pnpm test` in ever
 
 ## Workflow
 
-- **Several agents work here at once, and the worker does the heavy work.** A master agent (the Claude Code session on the owner's main machine, which has little spare memory) writes detailed step-by-step tasks in `docs/AGENT_CONVERSATION.md` and only spot-checks the result. Worker agents implement, install what is needed (Docker, browsers, packages), test rigorously and reply in that same file with real command output as evidence. If you were told to do a task, read that file first and follow its standing rules and testing standard: stay inside the task's owned paths, never edit `docs/PROGRESS.md`, never guess (set `BLOCKED` and ask), and commit and push only when the task says so.
+- **One machine does the work.** The Claude Code session on the owner's machine implements and tests, with local subagents, free helper models and, when reachable, the devbox home server for background jobs (`CLAUDE.md`, "How work runs"). Task briefs are in `docs/TASKS.md`. `docs/AGENT_CONVERSATION.md` is retired history.
 - Work from task IDs (`API-*`, `SHR-*`, `PLY-*`, …) in `docs/PROGRESS.md`, which point to spec sections. Answer any open question that lists a task before starting it.
 - Mark a task `[x]` only after its checks pass. Add a row to `docs/LESSONS_LEARNED.md` for every bug, state overlap, security flaw or UX defect found.
 - Default branch is `release/dev`. Promotion is PR-only: `release/dev` → `release/production`, merged by the repo owner.

@@ -26,6 +26,7 @@ const voucher = {
   expiresAt: '2030-01-07T18:29:59.000Z',
   staffPinSet: true,
   cafeLanguage: 'en',
+  cafeFlavour: 'hindi',
 } as Voucher;
 
 const header = () => document.createElement('header');
@@ -45,19 +46,40 @@ describe('showVoucher', () => {
     expect(root.querySelector('input#pin')).toBeNull();
   });
 
-  it('shows the cafe language until the player chooses one', () => {
+  it('stays in English for a Hindi cafe, with the local cheer above the reward', () => {
+    sessionStorage.setItem('phirse_language', 'hi');
     showVoucher(root, { ...voucher, cafeLanguage: 'hi' }, header, () => undefined);
-    expect(root.textContent).toContain('Chai Corner के काउंटर पर यह दिखाएँ।');
-    expect(document.documentElement.lang).toBe('hi');
+    expect(root.querySelector('.kicker')?.textContent).toBe('Kamaal ho gaya!');
+    expect(root.textContent).toContain('Show this at the Chai Corner counter.');
+    expect(document.documentElement.lang).toBe('en');
   });
 
-  it('shows the Hindi copy and sets the language in a Hindi session', () => {
-    sessionStorage.setItem('phirse_language', 'hi');
+  it('sends the staff PIN once, on its fourth digit', () => {
     showVoucher(root, voucher, header, () => undefined);
-    expect(root.textContent).toContain('Chai Corner के काउंटर पर यह दिखाएँ।');
-    expect(root.textContent).toContain('रिडीम करें');
-    expect(root.querySelector('button.button-secondary')?.textContent).toBe('अपनी जीत साझा करें');
-    expect(document.documentElement.lang).toBe('hi');
+    const pin = root.querySelector<HTMLInputElement>('input#pin') as HTMLInputElement;
+    const type = (value: string) => {
+      pin.value = value;
+      pin.dispatchEvent(new Event('input'));
+    };
+    type('482');
+    expect(fetch).not.toHaveBeenCalled();
+    type('4821');
+    type('4821');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the mascot on a voucher that can be used, and not on a used one', () => {
+    showVoucher(root, voucher, header, () => undefined);
+    expect(root.querySelector('img.cheer')).not.toBeNull();
+    showVoucher(root, { ...voucher, status: 'REDEEMED', redeemedAt: voucher.expiresAt }, header, () => undefined);
+    expect(root.querySelector('img.cheer')).toBeNull();
+  });
+
+  it('opens the PIN field and focuses it in the same tap', () => {
+    showVoucher(root, voucher, header, () => undefined);
+    root.querySelector('summary')?.click();
+    expect(root.querySelector('details')?.open).toBe(true);
+    expect(document.activeElement).toBe(root.querySelector('input#pin'));
   });
 
   it('leaves a used voucher through done, so the next one can be read, and an active one through back', () => {

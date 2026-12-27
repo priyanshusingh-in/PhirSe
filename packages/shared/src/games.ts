@@ -1,4 +1,5 @@
 import type { z } from 'zod';
+import type { Flavour } from './flavour';
 import { perfectPourConfigSchema, judgePerfectPour } from './perfect-pour';
 
 /** One finished round as the server sees it. Config and telemetry are untrusted until the game's own rules parse them. */
@@ -30,8 +31,11 @@ export interface GameOptions {
   config: unknown;
   /** The cafe's accent, a fill colour only. */
   accent: string;
+  /** What this round is for, as the cafe wrote it. */
+  reward: string;
   muted: boolean;
-  language: 'en' | 'hi';
+  /** The cafe's local flavour, for the cheers. */
+  flavour: Flavour;
   /** Called once, when the round is over. The telemetry goes to the API as it is. */
   onFinish(telemetry: unknown): void;
 }

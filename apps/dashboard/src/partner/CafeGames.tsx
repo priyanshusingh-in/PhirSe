@@ -48,16 +48,22 @@ function GameForm({ game }: { game: OwnerGame }) {
     </>
   );
 
+  const hint = (words: string) => <p className="mt-1 text-sm text-ink-muted">{words}</p>;
+
   return (
     <section aria-label={game.name} className={`mt-4 flex flex-wrap items-start gap-6 ${cardClass}`}>
       <form className="min-w-0 flex-1 basis-72" onSubmit={save}>
         <h2 className={headingClass}>{game.name}</h2>
         {text('reward', 'Reward', reward, setReward)}
-        {text('consolation', 'Consolation offer (optional)', consolation, setConsolation)}
+        {hint('What a winner gets, as a voucher used once at your counter.')}
+        {text('consolation', 'Message for players who do not win (optional)', consolation, setConsolation)}
+        {hint('Shown under “Play again”, as coming from your cafe. A message only: no voucher and no code.')}
         {text('daily', 'Rewards per day', daily, setDaily, 'number')}
+        {hint('After this many winners, players are told to come back tomorrow.')}
         {text('wins', 'Wins per customer per day', wins, setWins, 'number')}
+        {hint('A customer can retry free until they have won this many times today.')}
         {text('days', `Days a voucher stays valid (1 to ${String(MAX_VOUCHER_VALID_DAYS)})`, days, setDays, 'number')}
-        <p className="mt-1 text-sm text-ink-muted">1 means only the day it is won.</p>
+        {hint('1 means only the day it is won.')}
         <label className={`mt-4 ${labelClass}`} htmlFor={id('difficulty')}>Difficulty</label>
         <select
           className={inputClass}
@@ -100,6 +106,7 @@ export function CafeGames() {
   return (
     <div>
       <h1 className={pageTitleClass}>Games</h1>
+      <p className="mt-2 max-w-xl text-ink-muted">Customers play free. They can retry until they win, and a win gives them a voucher for your reward.</p>
       {error !== '' && <p className={errorClass} role="alert">{error}</p>}
       {games === null && error === '' && <p className={statusClass}>Loading</p>}
       {games?.length === 0 && <p className={statusClass}>No games are available yet.</p>}

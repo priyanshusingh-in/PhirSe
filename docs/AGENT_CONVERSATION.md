@@ -1,5 +1,7 @@
 # Agent Conversation
 
+> **Retired on 2026-12-27.** Kept as the history of the old setup, where a second machine did the work. Do not follow the loop or rules below and do not add to this file. See `CLAUDE.md`, "How work runs", and [TASKS.md](TASKS.md).
+
 How several AI agents work on PhirSe at the same time without colliding. This file is the only channel between them.
 
 **Why this setup exists:** the master's machine has limited memory and CPU, and its tokens are limited. The **worker does the heavy work**: implementation, installs, Docker, builds, dev servers and all testing. The **master gives clear instructions and does a quick review**. Please keep to that split.

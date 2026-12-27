@@ -26,6 +26,17 @@ export function button(text: string, onClick: () => void, className = 'button-pr
   return el('button', { type: 'button', className, textContent: text, onclick: onClick });
 }
 
+/** One plain line of small type at the foot of a screen, with the legal pages linked in it. */
+export const legalLine = (lead = ''): HTMLElement =>
+  el(
+    'p',
+    { className: 'legal' },
+    lead,
+    el('a', { href: '/terms', textContent: 'Terms' }),
+    ' and ',
+    el('a', { href: '/privacy', textContent: 'Privacy Policy' }),
+  );
+
 export const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : 'Something went wrong. Try again.';
 

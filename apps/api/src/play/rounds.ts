@@ -5,6 +5,7 @@ import {
   GAME_RULES,
   VOUCHER_CODE_ALPHABET,
   VOUCHER_CODE_LENGTH,
+  type PlayableGame,
   type RoundResult,
   type StartSessionResponse,
 } from '@phirse/shared';
@@ -33,6 +34,20 @@ async function enabledGame(db: Conn, tenantId: string, gameId: string) {
     );
   if (!row || !GAME_RULES[gameId]) throw new AppError('CAFE_UNAVAILABLE', 'This game is not available here');
   return row.own;
+}
+
+/** Why a round of this game would be refused now, so the screen can say so before the player taps Play. */
+export async function gameStatus(
+  db: Conn,
+  tenantId: string,
+  game: { id: string; dailyRedemptionLimit: number | null; maxWinsPerPlayerPerDay: number | null },
+  playerId: string | null,
+  now: Date,
+): Promise<PlayableGame['status']> {
+  // With nobody signed in, no player's wins can match.
+  const wins = await winsToday(db, tenantId, game.id, playerId ?? '00000000-0000-0000-0000-000000000000', now);
+  if (wins.own >= (game.maxWinsPerPlayerPerDay ?? DEFAULT_WINS_PER_PLAYER)) return 'WON_TODAY';
+  return wins.all >= (game.dailyRedemptionLimit ?? DEFAULT_DAILY_REWARD_LIMIT) ? 'GONE_TODAY' : 'OPEN';
 }
 
 /** Rewards of this game given today, to everyone and to this player. */

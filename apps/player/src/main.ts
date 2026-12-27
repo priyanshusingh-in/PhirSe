@@ -33,10 +33,15 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// The privacy page works while the platform is closed, so it does not wait for the status.
-if (location.pathname.split('/')[1] === 'privacy') {
+// The legal pages work while the platform is closed, so they do not wait for the status.
+const page = location.pathname.split('/')[1];
+if (page === 'privacy') {
   void import('./privacy').then(({ openPrivacy }) => {
     openPrivacy(root);
+  });
+} else if (page === 'terms') {
+  void import('./terms').then(({ openTerms }) => {
+    openTerms(root);
   });
 } else {
   show({ kind: 'loading' });

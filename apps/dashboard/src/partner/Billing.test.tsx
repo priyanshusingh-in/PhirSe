@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { OwnerCafe } from '@phirse/shared';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Billing } from './Billing';
 import { OwnerContext } from './api';
@@ -21,7 +21,14 @@ function urlOf(input: string | URL | Request): string {
   return input.url;
 }
 
+/** Sun 3 January 2027 in India: PAID_SUMMARY's 10 January is 7 days away, the last day of the Renew window. */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2027-01-03T12:00:00+05:30'));
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -255,6 +262,62 @@ describe('Billing price check', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Pay ₹449.10 with Razorpay' }).disabled).toBe(true);
     answer(jsonResponse({ kind: 'extended', paidUntil: '2027-02-10' }));
     expect(await screen.findByText('A free month was added. Paid until 10 February 2027.')).toBeTruthy();
+  });
+});
+
+describe('Billing Renew window', () => {
+  const PAID_8_DAYS = { plan: { state: 'PAID', paidUntil: '2027-01-11' }, planPaise: 49900 };
+
+  it('hides the Renew form with 8 days left and offers Pay early', async () => {
+    stubApi({ summary: PAID_8_DAYS });
+    renderBilling();
+
+    expect(await screen.findByText('Paid until 11 January 2027.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Check price' })).toBeNull();
+    expect(screen.queryByLabelText('Coupon code (optional)')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pay early' })).toBeTruthy();
+  });
+
+  it('shows the Renew form with 7 days left, and no Pay early', async () => {
+    stubApi({});
+    renderBilling();
+
+    await screen.findByText('Paid until 10 January 2027.');
+    expect(screen.getByRole('button', { name: 'Check price' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pay early' })).toBeNull();
+  });
+
+  it('counts the days in India time, not UTC', async () => {
+    // 00:30 on 3 January in India, still 2 January in UTC: 7 days left in India, 8 in UTC.
+    vi.setSystemTime(new Date('2027-01-02T19:00:00Z'));
+    stubApi({});
+    renderBilling();
+
+    await screen.findByText('Paid until 10 January 2027.');
+    expect(screen.getByRole('button', { name: 'Check price' })).toBeTruthy();
+  });
+
+  it('opens the Renew form from Pay early', async () => {
+    stubApi({ summary: PAID_8_DAYS });
+    renderBilling();
+    await screen.findByText('Paid until 11 January 2027.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pay early' }));
+
+    expect(await screen.findByRole('button', { name: 'Check price' })).toBeTruthy();
+    expect(screen.getByLabelText('Coupon code (optional)')).toBeTruthy();
+  });
+
+  it.each([
+    ['GRACE', '2027-01-01'],
+    ['LAPSED', '2026-11-01'],
+    ['UNPAID', null],
+  ])('shows the Renew form, and no Pay early, when the plan is %s', async (state, paidUntil) => {
+    stubApi({ summary: { plan: { state, paidUntil }, planPaise: 49900 } });
+    renderBilling();
+
+    expect(await screen.findByRole('button', { name: 'Check price' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pay early' })).toBeNull();
   });
 });
 

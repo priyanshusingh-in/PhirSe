@@ -32,6 +32,21 @@ import { errorText, ownerRequest, useOwner } from './api';
 /** How long after the payment window closes to look for Razorpay's confirmation. */
 const CONFIRM_CHECKS_MS = [2000, 5000, 10_000, 20_000];
 
+/** A paid plan shows the Renew form only in its last this many days; earlier, "Pay early" opens it. */
+const RENEW_WINDOW_DAYS = 7;
+const DAY_MS = 86_400_000;
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/** Today's date in India as `YYYY-MM-DD`, the day the plan dates are counted in. */
+const indiaToday = (): string => new Date(Date.now() + IST_OFFSET_MS).toISOString().slice(0, 10);
+
+/** Whole India days from today to the paid-until date; 0 once it has passed. */
+const daysLeftOf = (paidUntil: string): number => Math.max(0, Math.round((Date.parse(paidUntil) - Date.parse(indiaToday())) / DAY_MS));
+
+/** The Renew form shows on its own when the plan is not paid, or is paid with at most `RENEW_WINDOW_DAYS` left. */
+const renewDueNow = (plan: BillingSummary['plan']): boolean =>
+  plan.state !== 'PAID' || plan.paidUntil === null || daysLeftOf(plan.paidUntil) <= RENEW_WINDOW_DAYS;
+
 const PLAN_TEXT: Record<BillingSummary['plan']['state'], (paidUntil: string | null) => string> = {
   UNPAID: () => 'Not paid yet. Players cannot play until you pay.',
   PAID: (paidUntil) => `Paid until ${paidUntil === null ? '' : longDay(paidUntil)}.`,
@@ -92,6 +107,7 @@ export function Billing() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [payingEarly, setPayingEarly] = useState(false);
   // Each price check gets a number; an answer to any check but the latest is dropped.
   const latestCheck = useRef(0);
 
@@ -100,6 +116,8 @@ export function Billing() {
       .then((next) => {
         setError('');
         setBilling(next);
+        // A fresh summary after a payment: the form closes again until the plan is due.
+        setPayingEarly(false);
       })
       .catch((failure: unknown) => { setError(errorText(failure)); });
     ownerRequest('/tenant', {}, ownerCafeSchema).then(setCafe).catch(() => undefined);
@@ -243,6 +261,7 @@ export function Billing() {
   }
 
   const { plan, planPaise } = billing;
+  const dueNow = renewDueNow(plan);
 
   return (
     <div className="max-w-2xl space-y-4">
@@ -264,72 +283,79 @@ export function Billing() {
         <p className="mt-2 text-ink">
           Monthly plan: <span className="font-mono">{formatPlanPaise(planPaise)}</span>
         </p>
-      </section>
-
-      <section aria-labelledby="price-heading" className={cardClass}>
-        <h2 className={headingClass} id="price-heading">{plan.state === 'UNPAID' ? 'Pay for your plan' : 'Renew'}</h2>
-        <form
-          className="mt-3"
-          noValidate
-          onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
-            event.preventDefault();
-            if (!busy) checkPrice();
-          }}
-        >
-          <label className={labelClass} htmlFor="coupon">Coupon code (optional)</label>
-          <input
-            autoComplete="off"
-            className={`${inputClass} uppercase`}
-            disabled={busy}
-            id="coupon"
-            maxLength={40}
-            onChange={changeCoupon}
-            value={coupon}
-          />
-          <button className={`mt-3 ${secondaryButtonClass}`} disabled={busy} type="submit">
-            Check price
+        {!dueNow && (
+          <button className={`mt-3 ${secondaryButtonClass} min-h-12`} onClick={() => { setPayingEarly(true); }} type="button">
+            Pay early
           </button>
-        </form>
-
-        {quote !== null && (
-          <div aria-label="Price" className="mt-4 space-y-2 border-t border-border pt-4">
-            <p className="flex justify-between text-ink">
-              <span>Monthly plan</span>
-              <span className="font-mono">{formatPlanPaise(quote.planPaise)}</span>
-            </p>
-            {quote.discountPaise > 0 && (
-              <p className="flex justify-between text-ink">
-                <span>Coupon {quote.couponCode ?? ''}</span>
-                <span className="font-mono">−{formatPaise(quote.discountPaise)}</span>
-              </p>
-            )}
-            <p className="flex justify-between font-bold text-ink">
-              <span>You pay</span>
-              <span className="font-mono">{formatPlanPaise(quote.finalPaise)}</span>
-            </p>
-
-            {quote.method === 'PAY' && (
-              <button className={`mt-2 ${primaryButtonClass}`} disabled={busy} onClick={() => { subscribe(quote); }} type="button">
-                Pay {formatPaise(quote.finalPaise)} with Razorpay
-              </button>
-            )}
-            {quote.method === 'FREE' && (
-              <>
-                <button className={`mt-2 ${primaryButtonClass}`} disabled={busy} onClick={() => { subscribe(quote); }} type="button">
-                  Claim a free month
-                </button>
-                <p className={hintClass}>One month is added to your plan now.</p>
-              </>
-            )}
-            {quote.method === 'NOT_ALLOWED' && (
-              <p className={hintClass}>
-                A free month can be claimed when your plan has {FREE_CLAIM_MAX_DAYS_LEFT} days or less left.
-                {plan.paidUntil === null ? '' : ` Your plan is paid until ${longDay(plan.paidUntil)}.`}
-              </p>
-            )}
-          </div>
         )}
       </section>
+
+      {(dueNow || payingEarly) && (
+        <section aria-labelledby="price-heading" className={cardClass}>
+          <h2 className={headingClass} id="price-heading">{plan.state === 'UNPAID' ? 'Pay for your plan' : 'Renew'}</h2>
+          <form
+            className="mt-3"
+            noValidate
+            onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              if (!busy) checkPrice();
+            }}
+          >
+            <label className={labelClass} htmlFor="coupon">Coupon code (optional)</label>
+            <input
+              autoComplete="off"
+              className={`${inputClass} uppercase`}
+              disabled={busy}
+              id="coupon"
+              maxLength={40}
+              onChange={changeCoupon}
+              value={coupon}
+            />
+            <button className={`mt-3 ${secondaryButtonClass}`} disabled={busy} type="submit">
+              Check price
+            </button>
+          </form>
+
+          {quote !== null && (
+            <div aria-label="Price" className="mt-4 space-y-2 border-t border-border pt-4">
+              <p className="flex justify-between text-ink">
+                <span>Monthly plan</span>
+                <span className="font-mono">{formatPlanPaise(quote.planPaise)}</span>
+              </p>
+              {quote.discountPaise > 0 && (
+                <p className="flex justify-between text-ink">
+                  <span>Coupon {quote.couponCode ?? ''}</span>
+                  <span className="font-mono">−{formatPaise(quote.discountPaise)}</span>
+                </p>
+              )}
+              <p className="flex justify-between font-bold text-ink">
+                <span>You pay</span>
+                <span className="font-mono">{formatPlanPaise(quote.finalPaise)}</span>
+              </p>
+
+              {quote.method === 'PAY' && (
+                <button className={`mt-2 ${primaryButtonClass}`} disabled={busy} onClick={() => { subscribe(quote); }} type="button">
+                  Pay {formatPaise(quote.finalPaise)} with Razorpay
+                </button>
+              )}
+              {quote.method === 'FREE' && (
+                <>
+                  <button className={`mt-2 ${primaryButtonClass}`} disabled={busy} onClick={() => { subscribe(quote); }} type="button">
+                    Claim a free month
+                  </button>
+                  <p className={hintClass}>One month is added to your plan now.</p>
+                </>
+              )}
+              {quote.method === 'NOT_ALLOWED' && (
+                <p className={hintClass}>
+                  A free month can be claimed when your plan has {FREE_CLAIM_MAX_DAYS_LEFT} days or less left.
+                  {plan.paidUntil === null ? '' : ` Your plan is paid until ${longDay(plan.paidUntil)}.`}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

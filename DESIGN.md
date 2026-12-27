@@ -204,12 +204,13 @@ Rules:
 - **Plus Jakarta Sans** for all interface text.
 - **Noto Sans Devanagari** for Hindi.
 - **IBM Plex Mono** only for money in paise tables and voucher codes, with tabular figures.
+- **Baloo 2** (800, Latin) for headings, keys and the game on a cafe's player screens only. Those screens also use hard ink shadows, an awning and warm paper; see [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md).
 
 Font files live in `packages/shared/assets/fonts/` with their OFL licences. No font CDN.
 
 - Every `@font-face` declares a `unicode-range`, so a file downloads only when its characters appear. `₹` is in the `latin-ext` files.
 - Hindi text uses `lang="hi"` and a line height of 1.7.
-- **Player budget:** font files count toward the 150 KB limit. The player ships Jakarta Latin (27 KB), plus `latin-ext` (21 KB) and one Devanagari weight (50 KB) only when used. Hindi headings use size, not weight.
+- **Player budget:** font files count toward the 150 KB limit. The player ships Jakarta Latin (27 KB) and Baloo 2 Latin (20 KB), plus `latin-ext` (21 KB) and one Devanagari weight (50 KB) only when used. Hindi headings use size, not weight.
 - Body text is 15px on the dashboard and 16px on the player. Inputs are at least 16px so phones do not zoom.
 
 ## Layout
@@ -233,7 +234,7 @@ Flat. Panels are separated by hairlines and ground colour. No card shadows, grad
 ## Motion & Micro-interaction
 
 - Press: 120ms. Sheet: 220ms. Motion answers a person's action.
-- No entrance animations, hover lifts or count-ups. The game and the steaming-chai backdrop are the only ambient motion.
+- No entrance animations, hover lifts or count-ups. The exceptions are on a cafe's player screens (owner, 2026-12-27): the game, the voucher's drifting cafe name, the result meter filling once and the nudge on **Play again**. All stop for reduced motion.
 - `prefers-reduced-motion` turns off non-essential motion.
 
 ## Voice & Content Strategy

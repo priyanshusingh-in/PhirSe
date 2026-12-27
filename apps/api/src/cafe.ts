@@ -1,4 +1,4 @@
-import { DEFAULT_ACCENT, type Language, type PlanState } from '@phirse/shared';
+import { DEFAULT_ACCENT, DEFAULT_FLAVOUR, type Flavour, type Language, type PlanState } from '@phirse/shared';
 import type { tenants } from './db/schema';
 import { indiaDay } from './time';
 
@@ -6,9 +6,9 @@ export type Tenant = typeof tenants.$inferSelect;
 
 export const GRACE_DAYS = 7;
 
-export function branding(tenant: Tenant): { accent: string; language: Language } {
-  const json = tenant.brandingJson as { accent?: string; language?: Language };
-  return { accent: json.accent ?? DEFAULT_ACCENT, language: json.language ?? 'en' };
+export function branding(tenant: Tenant): { accent: string; language: Language; flavour: Flavour } {
+  const json = tenant.brandingJson as { accent?: string; language?: Language; flavour?: Flavour };
+  return { accent: json.accent ?? DEFAULT_ACCENT, language: json.language ?? 'en', flavour: json.flavour ?? DEFAULT_FLAVOUR };
 }
 
 /** May this cafe take new players and send codes: active, email confirmed, and paid or within the grace days. */
