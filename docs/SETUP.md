@@ -1,6 +1,6 @@
 # Setup: accounts, environments, deploy
 
-Updated 2026-12-26 against the code and workflows in this repo. Each step names where its facts come from. Items under **Owner decision** need a choice before the step. Items under **Not verified** are not checked here. Wrangler config and deploy are in the repo; this file does not edit them.
+Updated 2026-12-27 against the code and workflows in this repo. Each step names where its facts come from. Items under **Owner decision** need a choice before the step. Items under **Not verified** are not checked here. Wrangler config and deploy are in the repo; this file does not edit them.
 
 One deployed environment: `production`, deployed from `release/production` (see `.github/workflows/deploy.yml`). There is no dev or QA copy in the cloud (owner, 2026-12-26, to stay inside the free tiers with one set of resources). Development and testing use throwaway Postgres in Docker and local servers (section 11). If something can only be tested in the cloud and it really matters, agree it with the owner, make the temporary resource or change, and delete or undo it right after the test. Take a backup (section 15) before any test that writes to the production database.
 
@@ -25,7 +25,7 @@ Deploy checks: the first step of `deploy.yml` refuses a placeholder `PLAYER_ORIG
 
 ## 2. Neon database (INF-2)
 
-1. One Neon project, `phirse` (Singapore, Postgres 16), is production. It was migrated and seeded on 2026-12-26 and holds only the seed rows. Do not point tests at it.
+1. One Neon project, `phirse` (Singapore, Postgres 16), is production. It was migrated and seeded on 2026-12-26 and holds live data since the platform opened on 2026-12-27. Do not point tests at it.
 2. Take its **direct** (non-pooled) connection string. It is `DATABASE_URL_DIRECT` in GitHub, and `DATABASE_URL` in your shell for the CLI steps. Neon's Connect dialog shows it when **Connection pooling** is deselected.
 3. Hyperdrive uses a dedicated role that can read and write rows but not change the schema (`hyperdrive-user`, made on 2026-12-26). To make it again: `neon roles create --name hyperdrive-user --access read_write --database phirse --project-id <id>`. Without `--access`, the role joins `neon_superuser`. The scoped role covers the tables the database owner owns, now and later, so run migrations as the owner. In the Neon connection details, pick the role and **uncheck connection pooling**, as Cloudflare's Neon guide says. Use that string for Hyperdrive (section 3). The CLI prints the password when it creates the role; with a second role in the project, `neon connection-string` needs `--role-name`. This differs from the wording in the REL-1 brief ("Hyperdrive uses the URL"): the Cloudflare guide asks for the non-pooled string.
 4. Keep connection strings in GitHub environment secrets and your shell only. Do not write them to a file.
@@ -70,14 +70,14 @@ Sources: Cloudflare Hyperdrive docs (`--caching-disabled`), Workers `workers.dev
 The app signs customers in with Google only. The code (`apps/api/src/auth/google.ts`) requests scope `openid email` and sends the browser to `https://accounts.google.com/o/oauth2/v2/auth`.
 
 1. In Google Cloud, create a project and set the OAuth consent screen: user type External, app name PhirSe, a support email (users see it on the consent screen), scopes `openid` and `email`.
-2. **Done on 2026-12-26:** the app is published (**In production**), so any Google account can sign in. Google's publish dialog asks for verification only with a logo, more than 10 domains, or sensitive or restricted scopes; the app has none of these, so upload no logo unless you want to go through verification. Branding: home page `https://phirse.bytefwd.tech`, privacy link `https://phirse.bytefwd.tech/privacy`, authorised domain `bytefwd.tech`. That privacy page covers only the waitlist: change the link now that the app is deployed (section 12).
+2. **Done on 2026-12-26:** the app is published (**In production**), so any Google account can sign in. Google's publish dialog asks for verification only with a logo, more than 10 domains, or sensitive or restricted scopes; the app has none of these, so upload no logo unless you want to go through verification. Branding: home page `https://phirse.bytefwd.tech`, privacy link `https://phirse.bytefwd.tech/privacy`, authorised domain `bytefwd.tech`. That privacy page covers only the waitlist; the link was changed to the app's on 2026-12-27 (section 12).
 3. Create one OAuth client ID, application type **Web application**, with two authorised redirect URIs:
    - Production: `https://play-phirse.bytefwd.tech/v1/auth/google/callback`.
    - Local runs: `http://localhost:5173/v1/auth/google/callback`. Google exempts localhost from HTTPS.
    The URI must match exactly, including scheme and any trailing slash (Google's OAuth docs, "Redirect URI validation rules" and the `redirect_uri` parameter).
 4. Put the client ID and secret into the GitHub environment secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. For a local run with real Google, also put them in `apps/api/.dev.vars`. Mock mode does not call Google.
 
-Both redirect URIs were added to the one client (it is named `PhirSe local` in Google Cloud). On the production host the sign-in start route redirects to Google with that redirect URI (checked 2026-12-26). Not verified: a complete real sign-in.
+Both redirect URIs were added to the one client (it is named `PhirSe local` in Google Cloud). On the production host the sign-in start route redirects to Google with that redirect URI (checked 2026-12-26). A complete real sign-in worked on 2026-12-27.
 
 ## 5. Hostnames
 
@@ -228,7 +228,7 @@ CI (`.github/workflows/ci.yml`, on pushes to a release branch and on pull reques
 
 ## 12. Deploy (GitHub Actions)
 
-The first deploy ran on 2026-12-26. Its order, and what is left (steps 4 to 7):
+The first deploy ran on 2026-12-26. Its order (all steps are done):
 1. The Cloudflare zone is Active and mail still arrives (section 6). Done on 2026-12-26.
 2. The wording of the policy pages (`apps/dashboard/src/legal/LegalPages.tsx`) was approved on 2026-12-26.
 3. The GitHub environment `production` exists (2026-12-26), limited to `release/production`, with both variables and all the secrets listed below, including `RESEND_API_KEY` and `RESEND_WEBHOOK_SECRET`.

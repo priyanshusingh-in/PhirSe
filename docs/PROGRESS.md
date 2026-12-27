@@ -79,7 +79,7 @@ SHR-3 to SHR-6 (2026-12-25): state unions, request and response schemas, error c
 
 API-17 and API-18 bound what a single player can win with a per-player daily win limit and a cafe daily reward cap, checked in the same transaction that issues the voucher.
 
-Migration `0004_features.sql` (2026-12-25) adds owner and player sessions, payment orders, Meta alerts, the Grievance Officer and OTP limit columns, indexes and a CHECK on redeemed vouchers. It has run only against throwaway test databases. The Grievance Officer name and email can be stored through the admin config API but stay empty until the owner supplies them; the dashboard has no field for them yet.
+Migration `0004_features.sql` (2026-12-25) adds owner and player sessions, payment orders, Meta alerts, the Grievance Officer and OTP limit columns, indexes and a CHECK on redeemed vouchers. Production was migrated on 2026-12-26. The Grievance Officer name and email can be stored through the admin config API and are entered on the admin Launch gate tab.
 
 | St | ID | Task | Area | Needs | Spec |
 | :-- | :-- | :-- | :-- | :-- | :-- |
@@ -128,7 +128,7 @@ The cafe directory batch, API-34, API-36, PLY-14, PLY-15 and DSH-5 (2026-12-25):
 - API-31, API-33, ADM-6 and ADM-8 (done): cafe list with suspend and activate, consent and admin logs with players shown only as a short tag, code limits with a timed override. WhatsApp alerts stay empty until the Meta webhook (API-30).
 - A cafe is listed only after its email is confirmed. The spec does not ask for this; it keeps made-up cafes off the list.
 - The list is cached for 60 seconds through the Cache API, which works only on a custom domain. That has not been seen running.
-- "Lapsed cafes show as unavailable" waits for plan enforcement (API-23). A cafe with no game turned on shows as unavailable.
+- A lapsed cafe, or one with no game turned on, shows as unavailable.
 - Not checked: a printed poster, scanning it with a phone, and the map link.
 
 Privacy rights, API-21 and PLY-13 (2026-12-25): `/privacy` in the player app (notice in English and Hindi, stop link, delete my data, Grievance Officer), open while the platform is closed. The officer is entered on the admin Launch gate tab. Checked by `loop.db.test.ts` and `pnpm test:fullstack:headless`. Limits:

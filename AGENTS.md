@@ -36,7 +36,7 @@ Before marking work done, run `pnpm typecheck && pnpm lint && pnpm test` in ever
 - Every non-2xx body is `{ code, message }` (`errorBodySchema`). To add a code, extend `ERROR_CODES` and `ERROR_STATUS` in `packages/shared/src/errors.ts`, then throw `AppError` from the route.
 - The Launch Gate covers `/v1/play/*` and `/v1/owner/*` (503 `PLATFORM_NOT_LIVE`), but leaves `/health`, `/v1/platform/status`, `/v1/admin/*`, `/v1/privacy/*` and webhooks open. A missing `platform_config` row fails closed.
 - Never echo an unexpected error's message or cause; the handler returns a generic `INTERNAL_ERROR`.
-- Features depend on the provider interfaces in `src/providers/types.ts`, never on a vendor directly. This includes WhatsApp, Turnstile, payments, Sarvam and email.
+- Features depend on the provider interfaces in `src/providers/types.ts`, never on a vendor directly. The providers are Google sign-in, payments, Sarvam and email.
 - Rate limits go through `env.RATE_LIMITER.getByName(key).hit(rules)`. Keep `src/rate-limit/hit-log.ts` free of `cloudflare:*` imports so Node tests can exercise it.
 - TypeScript is maximally strict (`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`) and ESLint uses type-aware `strictTypeChecked`. Keep type-only imports type-only and avoid `any`.
 
