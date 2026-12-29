@@ -28,7 +28,7 @@ export function createProviders(env: Env): Providers {
       isOrderPaid: notConnected('Payments'),
       parseWebhook: notConnected('Payments'),
     },
-    sarvam: { improveCopy: notConnected('The copy helper') },
+    sarvam: { improveCopy: notConnected('The copy helper'), translate: notConnected('Translation') },
   };
 }
 

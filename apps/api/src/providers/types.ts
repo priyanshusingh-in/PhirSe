@@ -42,6 +42,8 @@ export interface SarvamAIProvider {
     draft: string;
     language: 'en' | 'hi' | 'hinglish';
   }): Promise<{ drafts: { style: (typeof COPY_STYLES)[number]; text: string }[] }>;
+  /** `to` is a language code such as `ta-IN`; the source language is detected. */
+  translate(input: { text: string; to: string }): Promise<{ text: string }>;
 }
 
 export interface EmailOptions {

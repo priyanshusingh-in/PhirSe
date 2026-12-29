@@ -3,11 +3,13 @@ import {
   CAMPAIGN_MESSAGE_MAX,
   CAMPAIGN_STARTERS,
   COPY_DRAFT_MAX,
+  TRANSLATION_LANGUAGES,
   campaignMessageSchema,
   campaignsResponseSchema,
   estimateResponseSchema,
   improveCopyResponseSchema,
   renderCampaign,
+  translateResponseSchema,
   type Campaign,
   type CampaignScope,
   type CampaignSegment,
@@ -15,6 +17,7 @@ import {
   type EstimateResponse,
   type ImproveCopyResponse,
   type Language,
+  type TranslationLanguage,
 } from '@phirse/shared';
 
 import {
@@ -104,6 +107,8 @@ export function Offers() {
   const [language, setLanguage] = useState<Language>(cafe.language);
   const [message, setMessage] = useState('');
   const [drafts, setDrafts] = useState<ImproveCopyResponse['drafts']>([]);
+  const [translateTo, setTranslateTo] = useState<TranslationLanguage>('hi-IN');
+  const [translation, setTranslation] = useState<{ text: string; to: TranslationLanguage } | null>(null);
   const [estimate, setEstimate] = useState<(EstimateResponse & { requestId: string }) | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -144,6 +149,7 @@ export function Offers() {
       setEstimate(null);
       setMessage('');
       setDrafts([]);
+      setTranslation(null);
       setNotice(scope === 'NETWORK_ALL' ? 'Sent to PhirSe for approval.' : 'Your offer is on its way.');
       load();
     });
@@ -158,6 +164,26 @@ export function Offers() {
     run(ownerRequest('/campaigns/improve-copy', { method: 'POST', body: { draft, language } }, improveCopyResponseSchema), (next) => {
       setDrafts(next.drafts);
     });
+  };
+
+  const translate = () => {
+    const text = message.trim();
+    if (text.length < 5) {
+      setError('Write your message first.');
+      return;
+    }
+    const to = translateTo;
+    run(ownerRequest('/campaigns/translate', { method: 'POST', body: { text, to } }, translateResponseSchema), (next) => {
+      setTranslation({ text: next.text, to });
+    });
+  };
+
+  // The email's subject and stop line exist in English and Hindi only.
+  const useTranslation = () => {
+    if (translation === null) return;
+    setMessage(translation.text);
+    setLanguage(translation.to === 'hi-IN' ? 'hi' : 'en');
+    setTranslation(null);
   };
 
   const select = <T extends string>(id: string, label: string, value: T, options: [T, string][], change: (next: T) => void) => (
@@ -224,6 +250,31 @@ export function Offers() {
             </button>
           </div>
         ))}
+        {list?.canImproveCopy === true && (
+          <div className="mt-3">
+            <label className={labelClass} htmlFor="translate-to">Translate into</label>
+            <select
+              className={inputClass}
+              disabled={busy}
+              id="translate-to"
+              onChange={(event) => {
+                setTranslateTo(event.target.value as TranslationLanguage);
+                setTranslation(null);
+              }}
+              value={translateTo}
+            >
+              {Object.entries(TRANSLATION_LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+            </select>
+            <button className={`mt-2 ${secondaryButtonClass}`} disabled={busy} onClick={translate} type="button">Translate</button>
+          </div>
+        )}
+        {translation !== null && (
+          <div className="mt-2 rounded-sm border border-border p-3">
+            <p className="text-sm font-semibold text-ink-muted">{TRANSLATION_LANGUAGES[translation.to]}. Read it before you send.</p>
+            <p className="text-ink" lang={translation.to.slice(0, 2)}>{translation.text}</p>
+            <button className={`mt-2 ${secondaryButtonClass}`} onClick={useTranslation} type="button">Use translation</button>
+          </div>
+        )}
         <p className={hintClass}>Customers get this email. The stop link is added at the end.</p>
         <div className="rounded-sm bg-leaf p-3 text-ink" lang={language === 'hi' ? 'hi' : undefined}>
           <p className="font-semibold">{preview.subject}</p>

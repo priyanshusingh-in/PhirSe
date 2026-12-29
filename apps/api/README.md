@@ -180,6 +180,7 @@ There is one monthly plan. Its price is `planPaise` (0 is a free plan) and the S
 | `GET /v1/owner/analytics?days=1\|7\|30` | Funnel and audience counts |
 | `GET /v1/owner/campaigns`, `POST /v1/owner/campaigns/estimate`, `POST /v1/owner/campaigns` | Lists, estimates and sends offers by email; the estimate gives `sendNowCount` and `waitingCount` |
 | `POST /v1/owner/campaigns/improve-copy` | Three drafts from the copy helper |
+| `POST /v1/owner/campaigns/translate` | The offer text in another Indian language (Sarvam Mayura); same switch, key and daily limit as the copy helper |
 | `PUT /v1/owner/tenant/image`, `GET /v1/images/:id` | Cafe photo, at most 300 KB |
 | `GET /v1/auth/google/start`, `GET /v1/auth/google/callback`, `GET /v1/auth/session`, `POST /v1/auth/logout` | Google sign-in, session status and sign-out |
 | `GET /v1/admin/tenants`, `PATCH /v1/admin/tenants/:id` | Cafe list, suspend and activate |

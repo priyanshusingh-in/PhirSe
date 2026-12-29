@@ -147,3 +147,29 @@ export const improveCopyResponseSchema = z.object({
   drafts: z.array(z.object({ style: z.enum(COPY_STYLES), text: z.string().min(1).max(CAMPAIGN_MESSAGE_MAX) })).length(3),
 });
 export type ImproveCopyResponse = z.infer<typeof improveCopyResponseSchema>;
+
+// ---- Translation
+
+/** Languages an offer can be translated into (Sarvam Mayura codes). */
+export const TRANSLATION_LANGUAGES = {
+  'hi-IN': 'Hindi',
+  'ta-IN': 'Tamil',
+  'te-IN': 'Telugu',
+  'kn-IN': 'Kannada',
+  'ml-IN': 'Malayalam',
+  'mr-IN': 'Marathi',
+  'bn-IN': 'Bengali',
+  'gu-IN': 'Gujarati',
+  'pa-IN': 'Punjabi',
+} as const;
+export type TranslationLanguage = keyof typeof TRANSLATION_LANGUAGES;
+
+/** `POST /v1/owner/campaigns/translate` */
+export const translateRequestSchema = z.strictObject({
+  text: z.string().trim().min(5).max(CAMPAIGN_MESSAGE_MAX),
+  to: z.enum(Object.keys(TRANSLATION_LANGUAGES) as [TranslationLanguage, ...TranslationLanguage[]]),
+});
+export type TranslateRequest = z.infer<typeof translateRequestSchema>;
+
+export const translateResponseSchema = z.object({ text: z.string().min(1).max(CAMPAIGN_MESSAGE_MAX) });
+export type TranslateResponse = z.infer<typeof translateResponseSchema>;
