@@ -1,5 +1,5 @@
 // The public pages a payment provider and a cafe owner need. They open without sign-in and while the platform is closed.
-// The owner approved the wording (2026-12-26). Ask them before changing what it promises.
+// The owner approved the wording (2026-12-26; translation added 2026-12-29). Ask them before changing what it promises.
 import { publicPriceSchema } from '@phirse/shared';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -139,7 +139,7 @@ export function Privacy() {
         <li>Neon hosts our database in Singapore.</li>
         <li>Resend delivers our emails.</li>
         <li>Razorpay takes payments.</li>
-        <li>Sarvam gets your draft text and cafe name only when you ask it to improve an offer.</li>
+        <li>Sarvam gets your offer text only when you ask it to improve or translate it, and your cafe name only when you ask it to improve it.</li>
       </ul>
       <p>If your cafe is listed in the directory, players can see its name, photo, address and reward.</p>
       <h2>Your choices</h2>
