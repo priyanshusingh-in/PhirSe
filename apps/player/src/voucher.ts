@@ -1,6 +1,7 @@
 // Loaded only when there is a voucher to show, so the QR library stays out of the first download.
 import { FLAVOUR_LINES, redeemLink, voucherSchema, type Voucher } from '@phirse/shared';
 import { renderSVG } from 'uqr';
+import type { SharedCafe } from './share-card';
 import { button, el, longDate, messageOf, show } from './dom';
 import { call } from './request';
 
@@ -32,7 +33,14 @@ const indiaDate = (iso: string): string => new Date(Date.parse(iso) + IST_MS).to
  * The reward, its QR and code, one date, and the staff PIN behind a tap. The drifting cafe name shows the screen is live.
  * `back` leaves a voucher that can still be used; `done` leaves one that cannot.
  */
-export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => Node, back: () => void, done = back): void {
+export function showVoucher(
+  root: HTMLElement,
+  voucher: Voucher,
+  cafe: Omit<SharedCafe, 'name'>,
+  header: () => Node,
+  back: () => void,
+  done = back,
+): void {
   window.clearInterval(timer);
   const title = el('h1', { textContent: voucher.rewardTitle });
   if (voucher.status !== 'ACTIVE' && voucher.status !== 'PIN_LOCKED') {
@@ -77,7 +85,7 @@ export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => N
     error.textContent = '';
     try {
       const next = await call(`/v1/play/vouchers/${voucher.id}/redeem-pin`, voucherSchema, { pin: pin.value });
-      showVoucher(root, next, header, back, done);
+      showVoucher(root, next, cafe, header, back, done);
     } catch (failure) {
       error.textContent = messageOf(failure);
       pin.value = '';
@@ -85,14 +93,14 @@ export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => N
     }
   }
 
-  /** The story card holds the cafe name and the words only: no code, no reward, no QR, no PIN. */
+  /** The story card holds the cafe and its page only: no code, no reward, no QR, no PIN. */
   const share = button(COPY.share, () => void shareCard(), 'button-secondary');
   async function shareCard(): Promise<void> {
     error.textContent = '';
     share.disabled = true;
     try {
       const { shareWin } = await import('./share-card');
-      await shareWin(voucher.cafeName);
+      await shareWin({ name: voucher.cafeName, ...cafe });
     } catch {
       error.textContent = COPY.shareFailed;
     }
@@ -104,7 +112,7 @@ export function showVoucher(root: HTMLElement, voucher: Voucher, header: () => N
     if (document.hidden) return;
     void call(`/v1/play/vouchers/${voucher.id}/status`, voucherSchema).then(
       (next) => {
-        if (next.status !== voucher.status && qr.isConnected) showVoucher(root, next, header, back, done);
+        if (next.status !== voucher.status && qr.isConnected) showVoucher(root, next, cafe, header, back, done);
       },
       () => undefined,
     );

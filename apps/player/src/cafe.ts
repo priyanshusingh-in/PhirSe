@@ -122,7 +122,11 @@ export async function openCafe(root: HTMLElement, slug: string, atHome = false):
   /** The voucher with a way back home. After a used or ended one the page is read again, so the next one shows. */
   async function openVoucher(voucher: Voucher, back: () => void): Promise<void> {
     const { showVoucher } = await import('./voucher');
-    showVoucher(root, voucher, header, back, reload);
+    const shared = {
+      imageUrl: cafe.imagePath === null ? null : `${API_BASE}${cafe.imagePath}`,
+      link: `${location.origin}/${encodeURIComponent(slug)}`,
+    };
+    showVoucher(root, voucher, shared, header, back, reload);
   }
 
   if (cafe.voucher && !atHome) {
