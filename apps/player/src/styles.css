@@ -23,14 +23,15 @@
 }
 
 :root {
-  --canvas: #f7f7f6;
+  --canvas: #f4eee2;
+  --marigold: #c86d1f;
   --surface: #ffffff;
   --ink: #18181b;
   --ink-muted: #5b5a55;
   --brand: #155e4b;
   --link: #1a56db;
   --brand-hover: #0f4a3b;
-  --border: #e4e2dc;
+  --border: #e3d9c6;
   --control: #8a877e;
   --danger: #b3261e;
 }
@@ -60,16 +61,26 @@ body {
 .top-bar {
   display: flex;
   align-items: center;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 12px 16px;
 }
 
 .wordmark {
-  color: var(--brand);
-  font-size: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
   font-weight: 800;
   letter-spacing: -0.02em;
+}
+
+.wordmark::before {
+  content: "";
+  width: 40px;
+  height: 36px;
+  background: url("/art/phirse-mark.webp") center / contain no-repeat;
 }
 
 main {
@@ -82,9 +93,9 @@ main {
 h1 {
   margin: 0 0 8px;
   font-size: 32px;
-  font-weight: 750;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
   overflow-wrap: break-word;
 }
 
@@ -119,10 +130,10 @@ a {
   padding: 0 24px;
   border: 0;
   border-bottom: 3px solid var(--ink);
-  border-radius: 6px;
-  background: var(--brand);
-  color: var(--surface);
-  font: 650 16px/1.2 "Plus Jakarta Sans", sans-serif;
+  border-radius: 10px;
+  background: var(--marigold);
+  color: var(--ink);
+  font: 800 16px/1.2 "Plus Jakarta Sans", sans-serif;
   cursor: pointer;
   transition:
     transform 120ms ease-out,
@@ -130,7 +141,8 @@ a {
 }
 
 .button-primary:hover {
-  background: var(--brand-hover);
+  background: var(--ink);
+  color: var(--canvas);
 }
 
 .button-primary:active {
@@ -150,6 +162,7 @@ a {
 .button-danger,
 .button-danger:hover {
   background: var(--danger);
+  color: #fff;
 }
 
 /* A second action on a screen: a white key with a control-coloured boundary (DESIGN.md: secondary). */
@@ -159,11 +172,11 @@ a {
   justify-content: center;
   min-height: 48px;
   padding: 0 24px;
-  border: 1px solid var(--control);
-  border-radius: 6px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
-  font: 650 16px/1.2 "Plus Jakarta Sans", sans-serif;
+  font: 800 16px/1.2 "Plus Jakarta Sans", sans-serif;
   cursor: pointer;
 }
 
@@ -208,12 +221,12 @@ select {
 .cafe-head {
   margin: -16px -16px 12px;
   padding: 12px 16px;
-  border-radius: 9px 9px 0 0;
+  border-radius: 15px 15px 0 0;
   overflow-wrap: anywhere;
 }
 
 a.button-primary {
-  color: var(--surface);
+  color: var(--ink);
   text-decoration: none;
 }
 
@@ -307,7 +320,7 @@ input.code-input {
   margin-bottom: 16px;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 16px;
   background: var(--surface);
 }
 
@@ -998,5 +1011,117 @@ details[open] summary {
 @media (max-height: 760px) {
   .chotu.cheer {
     display: none;
+  }
+}
+
+a.button-primary:hover {
+  color: var(--canvas);
+}
+
+:is([data-screen="coming-soon"], [data-screen="live"], [data-screen="unavailable"]) main {
+  text-align: center;
+}
+
+:is([data-screen="coming-soon"], [data-screen="live"], [data-screen="unavailable"]) main p {
+  margin-inline: auto;
+}
+
+/* The cafe list: the one page read on a desk as often as on a phone. */
+[data-screen="directory"] main {
+  max-width: 1100px;
+}
+
+[data-screen="directory"] h1 {
+  font-size: clamp(32px, 6vw, 52px);
+}
+
+.filters {
+  display: grid;
+  column-gap: 16px;
+  max-width: 720px;
+}
+
+.cafes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.cafes .card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0;
+}
+
+.cafes .card > .cafe-head {
+  margin-bottom: 12px;
+}
+
+.cafes .card > .button-primary {
+  margin-top: auto;
+}
+
+.empty {
+  text-align: center;
+}
+
+.empty p {
+  margin-inline: auto;
+}
+
+@media (min-width: 640px) {
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Desks and laptops. Phones keep the layout above, which is fitted to their height. */
+@media (min-width: 900px) and (min-height: 620px) {
+  .screen > main {
+    padding-top: 48px;
+  }
+
+  .screen:has(.awning) main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    max-width: 480px;
+    padding-top: 24px;
+  }
+
+  /* Chotu stands beside what there is to read and press. */
+  .screen:has(.awning) main:has(> .chotu:is(.welcome, .pour)) {
+    position: relative;
+    max-width: 884px;
+    min-height: 480px;
+    padding-left: 420px;
+  }
+
+  .screen:has(.awning) main > .chotu:is(.welcome, .pour) {
+    position: absolute;
+    top: 50%;
+    left: 16px;
+    height: min(420px, 90%);
+    translate: 0 -50%;
+  }
+
+  .screen:has(.awning) main:has(> .chotu:is(.welcome, .pour)) > :is(:first-child:not(.chotu), .chotu:first-child + *) {
+    margin-top: auto;
+  }
+
+  .screen:has(.awning) main > .button-link {
+    align-self: center;
+    margin-right: 0;
+  }
+
+  .screen:has(.awning) main > .legal {
+    padding-top: 48px;
+  }
+
+  [data-screen="voucher"] .qr {
+    max-width: 200px;
   }
 }

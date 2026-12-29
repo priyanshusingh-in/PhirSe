@@ -5,7 +5,7 @@ import { okResponseSchema, ownerCafeSchema, type OwnerCafe } from '@phirse/share
 import { cardClass, errorClass, inputClass, labelClass, headingClass, primaryButtonClass, statusClass } from '../shared/ui';
 import { errorText, ownerRequest } from './api';
 
-const linkClass = 'inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-2';
+const linkClass = 'inline-flex min-h-11 items-center font-bold text-link';
 
 interface Field {
   name: string;
@@ -44,7 +44,8 @@ function AuthForm({ heading, fields, action, submit, children }: {
   }
 
   return (
-    <section className={`max-w-md ${cardClass}`}>
+    <div className="mx-auto grid max-w-md gap-12 lg:max-w-none lg:grid-cols-[minmax(0,1fr)_28rem] lg:items-center">
+    <section className={`lg:order-2 ${cardClass}`}>
       <h1 className={headingClass}>{heading}</h1>
       <form onSubmit={onSubmit}>
         {fields.map((field) => (
@@ -59,6 +60,12 @@ function AuthForm({ heading, fields, action, submit, children }: {
       </form>
       <div className="mt-2 flex flex-wrap gap-4">{children}</div>
     </section>
+    <aside className="hidden lg:block">
+      <h2 className="text-5xl font-extrabold leading-[1.08] tracking-tight text-brand">Give regulars a reason to return.</h2>
+      <p className="mt-4 max-w-md text-lg font-semibold text-ink">Choose your own rewards. Email offers to players who opt in.</p>
+      <img alt="" className="mt-8 h-72 w-auto" height={400} src="/art/chotu-welcome.webp" width={256} />
+    </aside>
+    </div>
   );
 }
 

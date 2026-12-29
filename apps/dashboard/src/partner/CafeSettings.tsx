@@ -94,7 +94,7 @@ export function CafeSettings() {
   }
 
   return (
-    <div className="max-w-xl">
+    <div className="max-w-4xl">
       <h1 className={pageTitleClass}>Your cafe</h1>
       {!cafe.emailVerified && (
         <div className="mt-2">
@@ -104,6 +104,8 @@ export function CafeSettings() {
           {linkState.kind === 'failed' && <p className={errorClass} role="alert">{linkState.message}</p>}
         </div>
       )}
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-6">
+      <div className="lg:order-2">
       {checklist.some((item) => !item.done) && (
         <section aria-label="Before players can play" className={`mt-4 ${cardClass}`}>
           <h2 className={headingClass}>Before players can play</h2>
@@ -115,6 +117,8 @@ export function CafeSettings() {
         </section>
       )}
       <p className={hintClass}>Player address: <span className="font-mono">{`${PLAYER_ORIGIN}/${cafe.slug}`}</span></p>
+      </div>
+      <div>
       <form className={`mt-4 ${cardClass}`} onSubmit={save}>
         <label className={labelClass} htmlFor="name">Cafe name</label>
         <input className={inputClass} id="name" maxLength={60} onChange={(event) => { setName(event.target.value); }} value={name} />
@@ -182,6 +186,8 @@ export function CafeSettings() {
         {saved && <p className={statusClass} role="status">Saved.</p>}
       </form>
       <CafePhoto />
+      </div>
+      </div>
     </div>
   );
 }

@@ -3,11 +3,7 @@ import { useEffect, useState } from 'react';
 import { loadPartnerStatus, type PartnerStatus } from '../shared/status';
 import { PartnerLayout } from './PartnerLayout';
 import { PartnerPortal } from './PartnerPortal';
-
-const cardClass = 'rounded-md border border-border bg-surface p-6';
-const headingClass = 'text-2xl font-bold text-ink';
-const buttonClass =
-  'inline-flex min-h-11 items-center justify-center rounded-sm bg-brand px-4 text-sm font-semibold text-surface hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-control';
+import { cardClass, pageTitleClass as headingClass, primaryButtonClass as buttonClass } from '../shared/ui';
 
 interface ScreenProps {
   busy: boolean;
@@ -37,7 +33,7 @@ function ComingSoonScreen({
         <p className="mt-2 text-ink-muted">{subtext}</p>
         <p className="mt-4">
           <a
-            className="inline-flex min-h-11 items-center font-semibold text-brand underline underline-offset-2 hover:text-brand-hover"
+            className="inline-flex min-h-11 items-center font-semibold text-link"
             href={`mailto:${supportEmail}`}
           >
             Write to support

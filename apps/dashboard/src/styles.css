@@ -1,24 +1,28 @@
 @import "tailwindcss";
 
+/* Deliberate: the cream ground and marigold keys are the brand palette of the landing page (SD1). */
+/* avoid-ai-design-ignore-file: SD1 */
+
 @theme {
   --color-*: initial;
-  --color-canvas: #F7F7F6;
+  --color-canvas: #F4EEE2;
   --color-surface: #FFFFFF;
   --color-ink: #18181B;
   --color-ink-muted: #5B5A55;
-  --color-border: #E4E2DC;
+  --color-border: #E3D9C6;
   --color-control: #8A877E;
   --color-brand: #155E4B;
   --color-brand-hover: #0F4A3B;
   --color-leaf: #E7F0EC;
+  --color-link: #1A56DB;
   --color-marigold: #C86D1F;
   --color-marigold-ink: #8F4A0E;
   --color-danger: #B3261E;
   --color-warning: #8A5A00;
   --color-black: #000000;
   --radius-*: initial;
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
   --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif;
   --font-mono: "IBM Plex Mono", monospace;
 }
@@ -90,6 +94,12 @@
   }
 
   /* The calendar button inside a date input takes focus without the input matching :focus-visible. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
   :focus-visible,
   input[type='date']:focus-within {
     outline: 2px solid var(--color-ink);

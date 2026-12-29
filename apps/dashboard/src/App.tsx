@@ -15,7 +15,7 @@ import { SignIn } from './admin/SignIn';
 import { AdminSessionProvider, useAdminSession } from './admin/session';
 import { About, Contact, PlanPrice, Privacy, Refunds, Terms } from './legal/LegalPages';
 import { PartnerArea } from './partner/PartnerArea';
-import { primaryButtonClass } from './shared/ui';
+import { cardClass, primaryButtonClass } from './shared/ui';
 
 /** Guards everything under `/admin` except the sign-in screen. */
 function RequireAdmin() {
@@ -33,7 +33,7 @@ function RequireAdmin() {
   if (state.kind === 'unavailable') {
     return (
       <main className="mx-auto max-w-6xl px-4 py-8" data-screen="unavailable">
-        <section className="max-w-xl rounded-md border border-border bg-surface p-6">
+        <section className={`max-w-xl ${cardClass}`}>
           <h1 className="text-2xl font-bold text-ink">We could not reach PhirSe</h1>
           <p className="mt-2 text-ink-muted">Check your connection and try again.</p>
           <button

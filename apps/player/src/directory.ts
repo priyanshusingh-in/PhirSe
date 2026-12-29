@@ -26,7 +26,20 @@ export function openDirectory(root: HTMLElement): void {
   const search = el('input', { id: 'search', type: 'search', maxLength: 60, autocomplete: 'off' });
   const city = el('select', { id: 'city' }, el('option', { value: '', textContent: 'All cities' }));
   const status = el('p', { className: 'loading', role: 'status' });
-  const list = el('div');
+  const list = el('div', { className: 'cafes' });
+  const filters = el(
+    'div',
+    { className: 'filters' },
+    el('div', {}, el('label', { htmlFor: 'search', textContent: 'Search by cafe name' }), search),
+    el('div', {}, el('label', { htmlFor: 'city', textContent: 'City' }), city),
+  );
+  const empty = el(
+    'section',
+    { className: 'empty', hidden: true },
+    el('img', { className: 'mascot', src: '/art/chotu-welcome.webp', alt: '' }),
+    el('h2', { textContent: 'No cafes listed yet' }),
+    el('p', { textContent: 'At a cafe? Scan its QR code to play.' }),
+  );
   const more = button('Show more cafes', () => void load(page + 1));
 
   function draw(): void {
@@ -81,7 +94,11 @@ export function openDirectory(root: HTMLElement): void {
     if (city.options.length === 1) {
       city.append(...answer.cities.map(({ id, name }) => el('option', { value: id, textContent: name })));
     }
-    status.textContent = cafes.length === 0 ? 'No cafe matches yet.' : '';
+    // Nothing listed at all is not a failed search: there is nothing to filter yet.
+    const nothingListed = cafes.length === 0 && search.value.trim() === '' && city.value === '';
+    empty.hidden = !nothingListed;
+    filters.hidden = nothingListed;
+    status.textContent = cafes.length === 0 && !nothingListed ? 'No cafe matches yet.' : '';
     draw();
   }
 
@@ -108,10 +125,9 @@ export function openDirectory(root: HTMLElement): void {
     'directory',
     header,
     el('h1', { textContent: 'Cafes to play at' }),
-    el('label', { htmlFor: 'search', textContent: 'Search by cafe name' }),
-    search,
-    el('label', { htmlFor: 'city', textContent: 'City' }),
-    city,
+    el('p', { textContent: 'Scan at your cafe, pour the perfect chai, win a reward.' }),
+    filters,
+    empty,
     list,
     status,
     more,

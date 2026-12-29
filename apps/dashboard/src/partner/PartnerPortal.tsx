@@ -74,7 +74,8 @@ export function PartnerPortal() {
 
   return (
     <OwnerContext.Provider value={{ cafe: session.cafe, setCafe }}>
-      <nav aria-label="Partner" className="mb-6 flex flex-wrap items-center gap-2">
+      <div className="lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-10">
+      <nav aria-label="Partner" className="-mx-4 mb-6 flex items-center gap-1 overflow-x-auto px-4 py-1 lg:mx-0 lg:mb-0 lg:flex-col lg:items-stretch lg:overflow-visible lg:px-0">
         <NavLink className={navLinkClass} end to="/">Your cafe</NavLink>
         <NavLink className={navLinkClass} to="/games">Games</NavLink>
         <NavLink className={navLinkClass} to="/redeem">Redeem</NavLink>
@@ -82,8 +83,9 @@ export function PartnerPortal() {
         <NavLink className={navLinkClass} to="/offers">Offers</NavLink>
         <NavLink className={navLinkClass} to="/analytics">Analytics</NavLink>
         <NavLink className={navLinkClass} to="/billing">Billing</NavLink>
-        <button className={`ml-auto ${secondaryButtonClass}`} onClick={signOut} type="button">Sign out</button>
+        <button className={`ml-auto shrink-0 lg:ml-0 lg:mt-6 ${secondaryButtonClass}`} onClick={signOut} type="button">Sign out</button>
       </nav>
+      <div className="min-w-0">
       {session.cafe.status === 'SUSPENDED' && (
         <p className="mb-4 rounded-md border border-danger bg-surface p-4 text-danger" role="alert">
           Your cafe is suspended: players cannot play here and offers and payments are off. Write to{' '}
@@ -108,6 +110,8 @@ export function PartnerPortal() {
         <Route element={<Billing />} path="billing" />
         <Route element={<Navigate replace to="/" />} path="*" />
       </Routes>
+      </div>
+      </div>
     </OwnerContext.Provider>
   );
 }
