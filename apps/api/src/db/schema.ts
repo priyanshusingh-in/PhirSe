@@ -179,6 +179,7 @@ export const tenantGames = pgTable(
     configJson: jsonb('config_json').notNull().default(sql`'{}'::jsonb`),
     dailyRedemptionLimit: integer('daily_redemption_limit'),
     maxWinsPerPlayerPerDay: integer('max_wins_per_player_per_day'),
+    maxPlaysPerPlayerPerDay: integer('max_plays_per_player_per_day'),
     voucherValidDays: integer('voucher_valid_days'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
