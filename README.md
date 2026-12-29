@@ -4,6 +4,28 @@
 
 ![PhirSe: scan, pour, win, return](docs/pitch/phirse-infographic.png)
 
+![Features for customers and cafes; how email addresses and payments are handled; what PhirSe is built with](docs/pitch/phirse-inside.png)
+
+## Your data and payments
+
+- Customer email addresses are stored with AES-256 encryption. Cafes send offers through PhirSe and never see them.
+- Offer boxes start unticked, and every offer email has a stop link.
+- Passwords and staff PINs are kept only in a scrambled form.
+- A customer can ask to delete their account; it is erased after 30 days.
+- Cafes pay through Razorpay. PhirSe does not see or keep card or UPI details, checks payment signatures, and charges nothing automatically.
+
+Policies: [privacy for customers](https://play-phirse.bytefwd.tech/privacy) · [privacy for cafes](https://dashboard-phirse.bytefwd.tech/privacy) · [terms](https://dashboard-phirse.bytefwd.tech/terms) · [refunds](https://dashboard-phirse.bytefwd.tech/refunds)
+
+## Tech stack
+
+| Part | Built with |
+| :--- | :--- |
+| Customer app | TypeScript, Vite, HTML canvas game, installable web app |
+| Cafe dashboard | React, TypeScript, Tailwind CSS, Vite |
+| Back end | Cloudflare Workers, Hono, Drizzle ORM, Zod |
+| Data | Neon Postgres, Cloudflare R2, Durable Objects, Queues |
+| Services | Razorpay, Google sign-in, Resend, Sarvam 105B, Sarvam Mayura |
+
 ## The problem
 
 A first visit is easy to get; the second is what keeps a small business going. Stamp cards get lost and loyalty apps ask for a download. PhirSe is meant to raise repeat visits: a reason to come back today, a way to invite the customer again later, and numbers that show what happened. We have not yet measured how much it raises them.
