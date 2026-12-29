@@ -4,11 +4,11 @@ name: PhirSe
 description: One token set for a cafe-counter player app and a ledger-style partner and admin dashboard.
 colors:
   primary: "#155E4B"
-  canvas: "#F7F7F6"
+  canvas: "#F4EEE2"
   surface: "#FFFFFF"
   ink: "#18181B"
   ink-muted: "#5B5A55"
-  border: "#E4E2DC"
+  border: "#E3D9C6"
   control: "#8A877E"
   brand: "#155E4B"
   brand-hover: "#0F4A3B"
@@ -69,8 +69,8 @@ typography:
     lineHeight: 1.2
     letterSpacing: 0.12em
 rounded:
-  sm: 6px
-  md: 10px
+  sm: 10px
+  md: 16px
 spacing:
   xs: 4px
   sm: 8px
@@ -100,13 +100,13 @@ components:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink-muted}"
   button-primary:
-    backgroundColor: "{colors.brand}"
-    textColor: "{colors.surface}"
+    backgroundColor: "{colors.marigold}"
+    textColor: "{colors.ink}"
     rounded: "{rounded.sm}"
     height: 48px
   button-primary-hover:
-    backgroundColor: "{colors.brand-hover}"
-    textColor: "{colors.surface}"
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.canvas}"
   button-secondary:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
@@ -150,11 +150,11 @@ Boldness is spent on the voucher and the game. Everything else stays quiet.
 
 | Token | Value | Use |
 | :--- | :--- | :--- |
-| `canvas` | #F7F7F6 | Page ground |
+| `canvas` | #F4EEE2 | Page ground |
 | `surface` | #FFFFFF | Panels, inputs, sheets |
 | `ink` | #18181B | Text |
 | `ink-muted` | #5B5A55 | Secondary text (6.45:1 on canvas) |
-| `border` | #E4E2DC | Decorative hairlines only |
+| `border` | #E3D9C6 | Decorative hairlines only |
 | `control` | #8A877E | Boundary of inputs and secondary buttons (at least 3:1) |
 | `brand` / `primary` | #155E4B | Primary action, live status, links |
 | `brand-hover` | #0F4A3B | Hover and pressed |
@@ -177,11 +177,11 @@ Rules:
 ```css
 @theme {
   --color-*: initial;
-  --color-canvas: #F7F7F6;
+  --color-canvas: #F4EEE2;
   --color-surface: #FFFFFF;
   --color-ink: #18181B;
   --color-ink-muted: #5B5A55;
-  --color-border: #E4E2DC;
+  --color-border: #E3D9C6;
   --color-control: #8A877E;
   --color-brand: #155E4B;
   --color-brand-hover: #0F4A3B;
@@ -192,8 +192,8 @@ Rules:
   --color-warning: #8A5A00;
   --color-black: #000000;
   --radius-*: initial;
-  --radius-sm: 6px;
-  --radius-md: 10px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
   --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif;
   --font-mono: "IBM Plex Mono", monospace;
 }
@@ -216,8 +216,8 @@ Font files live in `packages/shared/assets/fonts/` with their OFL licences. No f
 ## Layout
 
 - Spacing steps: 4, 8, 12, 16, 24, 32, 48.
-- Player: one column, `max-width: 430px`, `100dvh`, primary action in the bottom third.
-- Dashboard: left sidebar from 900px wide; a wrapping top menu below that. Content is left aligned.
+- Player: one column, `max-width: 430px`, `100dvh`, primary action in the bottom third. From 900px wide, cafe screens put Chotu beside the text and the cafe list becomes a card grid.
+- Dashboard: partner sidebar from 1024px wide, one scrolling row below that; Super-Admin sidebar from 900px. Content is left aligned.
 - Tables scroll inside their own box; the page never scrolls sideways.
 - Tap targets: at least 48px on the player, 44px on the dashboard.
 
@@ -227,7 +227,7 @@ Flat. Panels are separated by hairlines and ground colour. No card shadows, grad
 
 ## Shapes
 
-- 6px: buttons, inputs, tags. 10px: panels, sheets, voucher.
+- 10px: buttons, inputs, tags. 16px: panels and sheets. The buttons and colours match the landing page.
 - Player primary buttons have a 3px solid `ink` bottom edge, like a counter key, that compresses on press.
 - The voucher has a dashed tear line with a notch at each end. Nothing else uses it.
 

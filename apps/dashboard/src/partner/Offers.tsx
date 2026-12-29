@@ -208,8 +208,8 @@ export function Offers() {
   const preview = renderCampaign(language, cafe.name, message.replace(/\s+/g, ' ').trim(), '[stop link]');
 
   return (
-    <div className="max-w-2xl space-y-4">
-      <h1 className={pageTitleClass}>Offers by email</h1>
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <h1 className={`xl:col-span-2 ${pageTitleClass}`}>Offers by email</h1>
       <section aria-label="New offer" className={cardClass}>
         <div className="flex flex-wrap gap-3">
           {select('scope', 'Send to', scope, SCOPES, (next) => {
@@ -312,8 +312,10 @@ export function Offers() {
         {error !== '' && <p className={errorClass} role="alert">{error}</p>}
         {notice !== '' && <p className={statusClass} role="status">{notice}</p>}
       </section>
-      {list !== null && <History campaigns={list.campaigns} />}
-      <button className={secondaryButtonClass} disabled={busy} onClick={load} type="button">Refresh</button>
+      <div className="space-y-4">
+        {list !== null && <History campaigns={list.campaigns} />}
+        <button className={secondaryButtonClass} disabled={busy} onClick={load} type="button">Refresh</button>
+      </div>
     </div>
   );
 }

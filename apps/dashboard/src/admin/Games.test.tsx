@@ -437,7 +437,7 @@ describe('the on or off switch', () => {
   const dialogButtons = () => within(screen.getByRole('dialog')).getAllByRole('button').map((button) => button.textContent);
 
   it.each([
-    ['on', false, 'Turn on this game?', 'Cafes can offer it as soon as you confirm. Check that its module is in the player app.', 'Turn on', 'bg-brand'],
+    ['on', false, 'Turn on this game?', 'Cafes can offer it as soon as you confirm. Check that its module is in the player app.', 'Turn on', 'bg-marigold'],
     ['off', true, 'Turn off this game?', 'Cafes stop offering it as soon as you confirm.', 'Turn off', 'bg-danger'],
   ])('asks before turning a game %s', async (_case, wasActive, heading, text, confirm, style) => {
     const fetchMock = await ready({ games: [game({ isActive: wasActive })] });

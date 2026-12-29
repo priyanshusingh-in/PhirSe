@@ -24,7 +24,7 @@ export function PartnerLayout({ children }: PartnerLayoutProps) {
       <footer className="mx-auto max-w-6xl px-4 pb-8">
         <nav aria-label="About PhirSe" className="flex flex-wrap gap-x-4 border-t border-border pt-2">
           {PAGES.map(([to, label]) => (
-            <Link className="inline-flex min-h-11 min-w-11 items-center text-sm text-ink-muted underline underline-offset-2 hover:text-ink" key={to} to={to}>
+            <Link className="inline-flex min-h-11 min-w-11 items-center text-sm font-semibold text-link" key={to} to={to}>
               {label}
             </Link>
           ))}

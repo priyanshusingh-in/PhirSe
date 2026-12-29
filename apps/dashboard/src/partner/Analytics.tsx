@@ -39,7 +39,7 @@ export function Analytics() {
   }, [days]);
 
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="max-w-4xl space-y-4">
       <h1 className={pageTitleClass}>Analytics</h1>
       <div aria-label="Period" className="flex gap-2" role="group">
         {ANALYTICS_DAYS.map((option) => (
@@ -50,7 +50,7 @@ export function Analytics() {
       </div>
       {error !== '' && <p className={errorClass} role="alert">{error}</p>}
       {counts?.days === days && (
-        <>
+        <div className="grid items-start gap-4 md:grid-cols-2">
           <section aria-label="Funnel" className={cardClass}>
             <h2 className={headingClass}>From scan to reward</h2>
             <dl className="mt-3">
@@ -74,7 +74,7 @@ export function Analytics() {
             </dl>
             <p className={hintClass}>Only players who ticked your offers box. Their emails are never shown to you.</p>
           </section>
-        </>
+        </div>
       )}
     </div>
   );
