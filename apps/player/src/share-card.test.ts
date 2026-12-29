@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { storyCopy } from './share-card';
+import { shareCopy } from './share-card';
 
-describe('storyCopy', () => {
-  it('names only the cafe', () => {
-    expect(storyCopy('Chai Corner')).toEqual({
+describe('shareCopy', () => {
+  it('names the cafe and links its page, and nothing else', () => {
+    expect(shareCopy('Chai Corner', 'https://play.example/chai-corner')).toEqual({
       lead: 'I won at',
-      footer: 'Play PhirSe at your cafe',
-      shareText: 'I won at Chai Corner on PhirSe',
+      shareText: 'I won at Chai Corner on PhirSe. Play here: https://play.example/chai-corner',
     });
   });
-
-
 });

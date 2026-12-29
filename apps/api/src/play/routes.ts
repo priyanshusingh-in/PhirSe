@@ -59,6 +59,7 @@ async function offeredGames(db: Conn, tenantId: string) {
       rewardTitle: tenantGames.rewardTitle,
       dailyRedemptionLimit: tenantGames.dailyRedemptionLimit,
       maxWinsPerPlayerPerDay: tenantGames.maxWinsPerPlayerPerDay,
+      maxPlaysPerPlayerPerDay: tenantGames.maxPlaysPerPlayerPerDay,
     })
     .from(tenantGames)
     .innerJoin(games, eq(games.id, tenantGames.gameId))

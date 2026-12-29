@@ -71,8 +71,8 @@ export const playableGameSchema = z.object({
   name: z.string(),
   description: z.string(),
   rewardTitle: z.string(),
-  /** Whether a round can start now: this player has had their wins today, or today's rewards are all given. */
-  status: z.enum(['OPEN', 'WON_TODAY', 'GONE_TODAY']).default('OPEN'),
+  /** Whether a round can start now: this player has had their wins or tries today, or today's rewards are all given. */
+  status: z.enum(['OPEN', 'WON_TODAY', 'PLAYED_TODAY', 'GONE_TODAY']).default('OPEN'),
 });
 export type PlayableGame = z.infer<typeof playableGameSchema>;
 
@@ -141,6 +141,8 @@ export const roundResultSchema = z.discriminatedUnion('outcome', [
     score: z.int(),
     highScoreToday: z.int(),
     nearMiss: z.boolean(),
+    /** False when this was the player's last try of the day. */
+    canRetry: z.boolean().default(true),
     consolationText: z.string().nullable(),
   }),
 ]);

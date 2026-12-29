@@ -33,7 +33,7 @@ const header = () => document.createElement('header');
 
 describe('showVoucher', () => {
   it('shows the English copy and the share button on an active voucher', () => {
-    showVoucher(root, voucher, header, () => undefined);
+    showVoucher(root, voucher, { imageUrl: null, link: 'https://play.example/chai-corner' }, header, () => undefined);
     expect(root.textContent).toContain('Show this at the Chai Corner counter.');
     expect(root.textContent).toContain('Valid until 7 January 2030.');
     expect(root.querySelector('button.button-secondary')?.textContent).toBe('Share your win');
@@ -41,21 +41,21 @@ describe('showVoucher', () => {
   });
 
   it('asks the player to show the code when the cafe has no staff PIN, with no PIN field', () => {
-    showVoucher(root, { ...voucher, staffPinSet: false }, header, () => undefined);
+    showVoucher(root, { ...voucher, staffPinSet: false }, { imageUrl: null, link: 'https://play.example/chai-corner' }, header, () => undefined);
     expect(root.textContent).toContain('Staff will enter your code.');
     expect(root.querySelector('input#pin')).toBeNull();
   });
 
   it('stays in English for a Hindi cafe, with the local cheer above the reward', () => {
     sessionStorage.setItem('phirse_language', 'hi');
-    showVoucher(root, { ...voucher, cafeLanguage: 'hi' }, header, () => undefined);
+    showVoucher(root, { ...voucher, cafeLanguage: 'hi' }, { imageUrl: null, link: 'https://play.example/chai-corner' }, header, () => undefined);
     expect(root.querySelector('.kicker')?.textContent).toBe('Kamaal ho gaya!');
     expect(root.textContent).toContain('Show this at the Chai Corner counter.');
     expect(document.documentElement.lang).toBe('en');
   });
 
   it('sends the staff PIN once, on its fourth digit', () => {
-    showVoucher(root, voucher, header, () => undefined);
+    showVoucher(root, voucher, { imageUrl: null, link: 'https://play.example/chai-corner' }, header, () => undefined);
     const pin = root.querySelector<HTMLInputElement>('input#pin') as HTMLInputElement;
     const type = (value: string) => {
       pin.value = value;
@@ -69,14 +69,14 @@ describe('showVoucher', () => {
   });
 
   it('shows the mascot on a voucher that can be used, and not on a used one', () => {
-    showVoucher(root, voucher, header, () => undefined);
+    showVoucher(root, voucher, { imageUrl: null, link: 'https://play.example/chai-corner' }, header, () => undefined);
     expect(root.querySelector('img.cheer')).not.toBeNull();
-    showVoucher(root, { ...voucher, status: 'REDEEMED', redeemedAt: voucher.expiresAt }, header, () => undefined);
+    showVoucher(root, { ...voucher, status: 'REDEEMED', redeemedAt: voucher.expiresAt }, { imageUrl: null, link: 'https://play.example/chai-corner' }, header, () => undefined);
     expect(root.querySelector('img.cheer')).toBeNull();
   });
 
   it('opens the PIN field and focuses it in the same tap', () => {
-    showVoucher(root, voucher, header, () => undefined);
+    showVoucher(root, voucher, { imageUrl: null, link: 'https://play.example/chai-corner' }, header, () => undefined);
     root.querySelector('summary')?.click();
     expect(root.querySelector('details')?.open).toBe(true);
     expect(document.activeElement).toBe(root.querySelector('input#pin'));
@@ -85,10 +85,10 @@ describe('showVoucher', () => {
   it('leaves a used voucher through done, so the next one can be read, and an active one through back', () => {
     const back = vi.fn<() => void>();
     const done = vi.fn<() => void>();
-    showVoucher(root, voucher, header, back, done);
+    showVoucher(root, voucher, { imageUrl: null, link: 'https://play.example/chai-corner' }, header, back, done);
     root.querySelector<HTMLButtonElement>('button.button-link')?.click();
     expect([back.mock.calls.length, done.mock.calls.length]).toEqual([1, 0]);
-    showVoucher(root, { ...voucher, status: 'REDEEMED', redeemedAt: voucher.expiresAt }, header, back, done);
+    showVoucher(root, { ...voucher, status: 'REDEEMED', redeemedAt: voucher.expiresAt }, { imageUrl: null, link: 'https://play.example/chai-corner' }, header, back, done);
     root.querySelector('button')?.click();
     expect([back.mock.calls.length, done.mock.calls.length]).toEqual([1, 1]);
   });

@@ -268,7 +268,7 @@ describe('customer loop', () => {
     });
     const noReward = await send('PATCH', '/v1/owner/games/perfect-pour', { isEnabled: true }, owner);
     expect(noReward.body.code).toBe('VALIDATION_ERROR');
-    const set = await send('PATCH', '/v1/owner/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free chai' }, owner);
+    const set = await send('PATCH', '/v1/owner/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free chai', maxPlaysPerPlayerPerDay: 20 }, owner);
     expect(set.body).toMatchObject({ isEnabled: true, dailyRedemptionLimit: 50, maxWinsPerPlayerPerDay: 1 });
     await send('PATCH', '/v1/owner/tenant', { staffPin: '4321' }, owner);
   });
@@ -303,6 +303,17 @@ describe('customer loop', () => {
     const won = (await playRound(player, 'chai-corner')).body as unknown as RoundResult;
     expect(won.outcome).toBe('WIN');
     expect((await playRound(player, 'chai-corner')).body.code).toBe('WIN_LIMIT_REACHED');
+  });
+
+  it('gives one try a day unless the cafe allows more', async () => {
+    await send('PATCH', '/v1/owner/games/perfect-pour', { maxPlaysPerPlayerPerDay: 1 }, owner);
+    const once = await playerAt('chai-corner', 'once@test.in');
+    const lost = await playRound(once, 'chai-corner', [0, 2000, 4000].map((startMs) => ({ startMs, holdMs: 1 })));
+    expect(lost.body).toMatchObject({ outcome: 'LOSS', canRetry: false });
+    expect((await playRound(once, 'chai-corner')).body.code).toBe('PLAY_LIMIT_REACHED');
+    const page = await send('GET', '/v1/play/tenants/chai-corner', undefined, once);
+    expect(page.body.games).toMatchObject([{ status: 'PLAYED_TODAY' }]);
+    await send('PATCH', '/v1/owner/games/perfect-pour', { maxPlaysPerPlayerPerDay: 20 }, owner);
   });
 
   it('locks the PIN after three wrong tries, and the owner can still redeem by code', async () => {
@@ -924,7 +935,7 @@ describe('security and state overlaps', () => {
   beforeAll(async () => {
     owner = await newCafe('safe-cafe');
     await send('POST', '/v1/owner/auth/verify-email', { token: emailToken() });
-    await send('PATCH', '/v1/owner/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free chai' }, owner);
+    await send('PATCH', '/v1/owner/games/perfect-pour', { isEnabled: true, rewardTitle: 'Free chai', maxPlaysPerPlayerPerDay: 20 }, owner);
     await send('PATCH', '/v1/owner/tenant', { staffPin: '2468' }, owner);
     player = await playerAt('safe-cafe', 'safe@test.in');
   });

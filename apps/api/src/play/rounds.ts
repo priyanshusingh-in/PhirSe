@@ -1,5 +1,6 @@
 import {
   DEFAULT_DAILY_REWARD_LIMIT,
+  DEFAULT_PLAYS_PER_PLAYER,
   DEFAULT_VOUCHER_VALID_DAYS,
   DEFAULT_WINS_PER_PLAYER,
   GAME_RULES,
@@ -40,14 +41,43 @@ async function enabledGame(db: Conn, tenantId: string, gameId: string) {
 export async function gameStatus(
   db: Conn,
   tenantId: string,
-  game: { id: string; dailyRedemptionLimit: number | null; maxWinsPerPlayerPerDay: number | null },
+  game: {
+    id: string;
+    dailyRedemptionLimit: number | null;
+    maxWinsPerPlayerPerDay: number | null;
+    maxPlaysPerPlayerPerDay: number | null;
+  },
   playerId: string | null,
   now: Date,
 ): Promise<PlayableGame['status']> {
   // With nobody signed in, no player's wins can match.
-  const wins = await winsToday(db, tenantId, game.id, playerId ?? '00000000-0000-0000-0000-000000000000', now);
+  const player = playerId ?? '00000000-0000-0000-0000-000000000000';
+  const wins = await winsToday(db, tenantId, game.id, player, now);
   if (wins.own >= (game.maxWinsPerPlayerPerDay ?? DEFAULT_WINS_PER_PLAYER)) return 'WON_TODAY';
+  if (await outOfTries(db, tenantId, game, player, now)) return 'PLAYED_TODAY';
   return wins.all >= (game.dailyRedemptionLimit ?? DEFAULT_DAILY_REWARD_LIMIT) ? 'GONE_TODAY' : 'OPEN';
+}
+
+/** A try is a round started today, finished or not, so leaving a bad round does not give it back. */
+async function outOfTries(
+  db: Conn,
+  tenantId: string,
+  game: { id: string; maxPlaysPerPlayerPerDay: number | null },
+  playerId: string,
+  now: Date,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(gameSessions)
+    .where(
+      and(
+        eq(gameSessions.tenantId, tenantId),
+        eq(gameSessions.gameId, game.id),
+        eq(gameSessions.playerId, playerId),
+        gte(gameSessions.startedAt, startOfIndiaDay(now)),
+      ),
+    );
+  return (row?.n ?? 0) >= (game.maxPlaysPerPlayerPerDay ?? DEFAULT_PLAYS_PER_PLAYER);
 }
 
 /** Rewards of this game given today, to everyone and to this player. */
@@ -79,7 +109,7 @@ async function highScoreToday(db: Conn, tenantId: string, now: Date): Promise<nu
   return row?.score ?? null;
 }
 
-export async function startRound(db: Conn, cafe: Tenant, playerId: string, gameId: string): Promise<StartSessionResponse> {
+export async function startRound(db: Db, cafe: Tenant, playerId: string, gameId: string): Promise<StartSessionResponse> {
   const [consent] = await db
     .select()
     .from(tenantPlayers)
@@ -95,10 +125,17 @@ export async function startRound(db: Conn, cafe: Tenant, playerId: string, gameI
     throw new AppError('REWARDS_EXHAUSTED', "Today's rewards are gone. Come back tomorrow.");
   }
   const seed = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
-  const [session] = await db
-    .insert(gameSessions)
-    .values({ tenantId: cafe.id, playerId, gameId, difficultySeed: seed, startedAt: now })
-    .returning({ id: gameSessions.id });
+  const [session] = await db.transaction(async (tx) => {
+    // Locking the player's row at this cafe stops two taps at once from both using the last try.
+    await tx.execute(sql`select 1 from tenant_players where tenant_id = ${cafe.id} and player_id = ${playerId} for update`);
+    if (await outOfTries(tx, cafe.id, { id: gameId, maxPlaysPerPlayerPerDay: game.maxPlaysPerPlayerPerDay }, playerId, now)) {
+      throw new AppError('PLAY_LIMIT_REACHED', 'No tries left today. Come back tomorrow.');
+    }
+    return tx
+      .insert(gameSessions)
+      .values({ tenantId: cafe.id, playerId, gameId, difficultySeed: seed, startedAt: now })
+      .returning({ id: gameSessions.id });
+  });
   if (!session) throw new Error('session not created');
   // The token is the random session id; it only works together with its player's cookie.
   return { sessionToken: session.id, seed, config: game.configJson as Record<string, unknown> };
@@ -125,10 +162,17 @@ async function resultOf(db: Conn, cafe: Tenant, sessionId: string, nearMiss: boo
   if (voucher) return { outcome: 'WIN', score, highScoreToday: high, voucher: toVoucher(voucher, cafe) };
   if (session?.won) return { outcome: 'SOLD_OUT', score, highScoreToday: high };
   const [game] = await db
-    .select({ text: tenantGames.consolationText })
+    .select({ text: tenantGames.consolationText, maxPlaysPerPlayerPerDay: tenantGames.maxPlaysPerPlayerPerDay })
     .from(tenantGames)
     .where(and(eq(tenantGames.tenantId, cafe.id), eq(tenantGames.gameId, session?.gameId ?? '')));
-  return { outcome: 'LOSS', score, highScoreToday: high, nearMiss, consolationText: game?.text ?? null };
+  const canRetry = !(await outOfTries(
+    db,
+    cafe.id,
+    { id: session?.gameId ?? '', maxPlaysPerPlayerPerDay: game?.maxPlaysPerPlayerPerDay ?? null },
+    session?.playerId ?? '00000000-0000-0000-0000-000000000000',
+    now,
+  ));
+  return { outcome: 'LOSS', score, highScoreToday: high, nearMiss, canRetry, consolationText: game?.text ?? null };
 }
 
 export async function completeRound(

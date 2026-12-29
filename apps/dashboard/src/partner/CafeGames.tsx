@@ -1,5 +1,5 @@
 import { useEffect, useState, type SubmitEvent } from 'react';
-import { DIFFICULTIES, MAX_VOUCHER_VALID_DAYS, ownerGameSchema, ownerGamesResponseSchema, textOnAccent, type OwnerGame } from '@phirse/shared';
+import { DIFFICULTIES, MAX_PLAYS_PER_PLAYER, MAX_VOUCHER_VALID_DAYS, ownerGameSchema, ownerGamesResponseSchema, textOnAccent, type OwnerGame } from '@phirse/shared';
 
 import { cardClass, errorClass, inputClass, labelClass, headingClass, pageTitleClass, primaryButtonClass, statusClass } from '../shared/ui';
 import { errorText, ownerRequest, useOwner } from './api';
@@ -14,6 +14,7 @@ function GameForm({ game }: { game: OwnerGame }) {
   const [consolation, setConsolation] = useState(game.consolationText ?? '');
   const [daily, setDaily] = useState(String(game.dailyRedemptionLimit));
   const [wins, setWins] = useState(String(game.maxWinsPerPlayerPerDay));
+  const [plays, setPlays] = useState(String(game.maxPlaysPerPlayerPerDay));
   const [days, setDays] = useState(String(game.voucherValidDays));
   const [difficulty, setDifficulty] = useState(DIFFICULTIES.find((item) => item === game.config.difficulty) ?? 'normal');
   const [busy, setBusy] = useState(false);
@@ -32,6 +33,7 @@ function GameForm({ game }: { game: OwnerGame }) {
       consolationText: consolation.trim() === '' ? null : consolation,
       dailyRedemptionLimit: Number(daily),
       maxWinsPerPlayerPerDay: Number(wins),
+      maxPlaysPerPlayerPerDay: Number(plays),
       voucherValidDays: Number(days),
       config: { difficulty },
     };
@@ -57,11 +59,13 @@ function GameForm({ game }: { game: OwnerGame }) {
         {text('reward', 'Reward', reward, setReward)}
         {hint('What a winner gets, as a voucher used once at your counter.')}
         {text('consolation', 'Message for players who do not win (optional)', consolation, setConsolation)}
-        {hint('Shown under “Play again”, as coming from your cafe. A message only: no voucher and no code.')}
+        {hint('Shown after a round that does not win, as coming from your cafe. A message only: no voucher and no code.')}
         {text('daily', 'Rewards per day', daily, setDaily, 'number')}
         {hint('After this many winners, players are told to come back tomorrow.')}
+        {text('plays', `Tries per customer per day (1 to ${String(MAX_PLAYS_PER_PLAYER)})`, plays, setPlays, 'number')}
+        {hint('Every round started counts as one try.')}
         {text('wins', 'Wins per customer per day', wins, setWins, 'number')}
-        {hint('A customer can retry free until they have won this many times today.')}
+        {hint('After this many wins, a customer cannot play again today.')}
         {text('days', `Days a voucher stays valid (1 to ${String(MAX_VOUCHER_VALID_DAYS)})`, days, setDays, 'number')}
         {hint('1 means only the day it is won.')}
         <label className={`mt-4 ${labelClass}`} htmlFor={id('difficulty')}>Difficulty</label>
@@ -106,7 +110,7 @@ export function CafeGames() {
   return (
     <div>
       <h1 className={pageTitleClass}>Games</h1>
-      <p className="mt-2 max-w-xl text-ink-muted">Customers play free. They can retry until they win, and a win gives them a voucher for your reward.</p>
+      <p className="mt-2 max-w-xl text-ink-muted">Customers play free. You choose how many tries each gets a day, and a win gives them a voucher for your reward.</p>
       {error !== '' && <p className={errorClass} role="alert">{error}</p>}
       {games === null && error === '' && <p className={statusClass}>Loading</p>}
       {games?.length === 0 && <p className={statusClass}>No games are available yet.</p>}

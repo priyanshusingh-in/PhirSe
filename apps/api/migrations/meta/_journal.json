@@ -92,6 +92,13 @@
       "when": 1798260129594,
       "tag": "0012_voucher_valid_days",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798562937830,
+      "tag": "0013_plays_per_day",
+      "breakpoints": true
     }
   ]
 }

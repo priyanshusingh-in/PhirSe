@@ -1,0 +1,1 @@
+ALTER TABLE "tenant_games" ADD COLUMN "max_plays_per_player_per_day" integer;

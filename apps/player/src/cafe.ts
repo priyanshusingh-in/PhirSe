@@ -58,9 +58,12 @@ const COPY = {
   offerFrom: (cafe: string) => `From ${cafe}`,
   wonTitle: 'You won today!',
   goneTitle: 'All gone for today',
+  playedTitle: 'No tries left today',
+  playedPrize: "Today's prize",
   wonPrize: 'Won today',
   gonePrize: "Today's prize is gone",
   tomorrow: 'Come back tomorrow for another.',
+  triesTomorrow: 'Come back tomorrow to try again.',
   showVoucher: 'Show my voucher',
   winToday: 'Win today',
   signInTitle: 'Play and win',
@@ -119,7 +122,11 @@ export async function openCafe(root: HTMLElement, slug: string, atHome = false):
   /** The voucher with a way back home. After a used or ended one the page is read again, so the next one shows. */
   async function openVoucher(voucher: Voucher, back: () => void): Promise<void> {
     const { showVoucher } = await import('./voucher');
-    showVoucher(root, voucher, header, back, reload);
+    const shared = {
+      imageUrl: cafe.imagePath === null ? null : `${API_BASE}${cafe.imagePath}`,
+      link: `${location.origin}/${encodeURIComponent(slug)}`,
+    };
+    showVoucher(root, voucher, shared, header, back, reload);
   }
 
   if (cafe.voucher && !atHome) {
@@ -157,7 +164,7 @@ export async function openCafe(root: HTMLElement, slug: string, atHome = false):
             el(
               'div',
               {},
-              el('small', { textContent: game.status === 'WON_TODAY' ? COPY.wonPrize : game.status === 'GONE_TODAY' ? COPY.gonePrize : COPY.prize }),
+              el('small', { textContent: game.status === 'WON_TODAY' ? COPY.wonPrize : game.status === 'GONE_TODAY' ? COPY.gonePrize : game.status === 'PLAYED_TODAY' ? COPY.playedPrize : COPY.prize }),
               el('strong', { textContent: game.rewardTitle }),
             ),
             index === 0 && best !== null ? stat(COPY.bestToday, best) : null,
@@ -165,11 +172,11 @@ export async function openCafe(root: HTMLElement, slug: string, atHome = false):
           // A round the server would refuse is never offered.
           ...(game.status === 'OPEN'
             ? [button(COPY.play(game.name), () => void play(game))]
-            : [el('p', { className: 'how', textContent: COPY.tomorrow })]),
+            : [el('p', { className: 'how', textContent: game.status === 'PLAYED_TODAY' ? COPY.triesTomorrow : COPY.tomorrow })]),
         ),
       );
       const open = playable.some((game) => game.status === 'OPEN');
-      const title = open ? lines.hello || COPY.ready : playable.some((game) => game.status === 'WON_TODAY') ? COPY.wonTitle : COPY.goneTitle;
+      const title = open ? lines.hello || COPY.ready : playable.some((game) => game.status === 'WON_TODAY') ? COPY.wonTitle : playable.some((game) => game.status === 'PLAYED_TODAY') ? COPY.playedTitle : COPY.goneTitle;
       screen('picker', header(), mascot('welcome'), el('h1', { textContent: title }), mine, ...cards, legalLine());
       // Fetched while the player reads, so a tap on Play starts at once. A failure here shows up again on the tap.
       if (open) for (const game of playable) void GAME_REGISTRY[game.id]?.().catch(() => undefined);
@@ -304,6 +311,7 @@ export async function openCafe(root: HTMLElement, slug: string, atHome = false):
     }
     const soldOut = round.outcome === 'SOLD_OUT';
     const cheer = soldOut ? '' : round.nearMiss ? lines.close : lines.lost;
+    const done = round.outcome === 'SOLD_OUT' || !round.canRetry;
     screen(
       soldOut ? 'sold-out' : 'lost',
       header(),
@@ -317,8 +325,8 @@ export async function openCafe(root: HTMLElement, slug: string, atHome = false):
         soldOut ? null : meter(round.score, winScore),
         soldOut || round.score >= winScore ? null : el('p', { textContent: COPY.short(winScore - round.score, game.rewardTitle) }),
       ),
-      soldOut ? el('p', { className: 'how', textContent: COPY.comeBack }) : null,
-      soldOut ? button(COPY.back, reload) : button(COPY.playAgain, () => void play(game), 'button-primary again'),
+      done ? el('p', { className: 'how', textContent: COPY.comeBack }) : null,
+      done ? button(COPY.back, reload) : button(COPY.playAgain, () => void play(game), 'button-primary again'),
       // The cafe's own message: not a prize, so it is named as theirs and sits below the way to play.
       round.outcome === 'LOSS' && round.consolationText !== null
         ? el('aside', { className: 'consolation' }, el('small', { textContent: COPY.offerFrom(cafe.name) }), el('p', { textContent: round.consolationText }))
