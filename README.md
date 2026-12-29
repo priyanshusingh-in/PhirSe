@@ -23,12 +23,11 @@ Buttons, rewards and dates are in English. Each cafe picks a **Local flavour** f
 
 ## What is next
 
-This is the first version and it is still being built. Today one Sarvam model is in use (below). Planned, **not built yet**, all aimed at bringing customers back and helping the business tell them why:
+This is the first version and it is still being built. Today two Sarvam models are in use (below). Planned, **not built yet**, all aimed at bringing customers back and helping the business tell them why:
 
 | Planned | Sarvam product | What it would do |
 | :--- | :--- | :--- |
 | Speak your offer | Saaras (speech to text) | The owner says the offer aloud instead of typing it |
-| Offers in more languages | Mayura / Sarvam Translate | One offer, sent in the customer's language |
 | A voice for the game | Bulbul (text to speech) | The local lines are spoken, not only shown |
 | Quick set-up | Document AI | Rewards suggested from a photo of the menu |
 | Adverts for partners | Sarvam 105B and others | Posters and social captions from one offer |
@@ -38,6 +37,8 @@ Offers keep going only to customers who agreed to receive them.
 ## Sarvam AI
 
 A cafe owner types one rough line and **Sarvam 105B** returns three email offer drafts (Warm Local, Direct Offer, Hinglish Friendly) in English, Hindi or Hinglish. It is behind the "Improve copy" button on the offers screen. Code: [apps/api/src/providers/sarvam.ts](apps/api/src/providers/sarvam.ts).
+
+On the same screen, **Mayura** translates the offer into Hindi, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati or Punjabi. The owner reads it before using it. For languages other than Hindi, the email's subject and stop line stay in English.
 
 PhirSe gives a customer a reason to come back. They scan a QR code, play a game that takes under a minute and win a reward to redeem at the counter. No app to download and no stamp card to lose. The business can then invite them back with email offers, without ever seeing their email addresses, and sees how many played, won and redeemed. Cafes come first.
 

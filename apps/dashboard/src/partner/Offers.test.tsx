@@ -34,6 +34,7 @@ afterEach(() => {
 /** Stub the owner campaign API. `estimate` may hold its answer until the test releases it. */
 function stubApi(
   estimate: () => Response | Promise<Response> = () => jsonResponse({ recipientCount: 12, sendNowCount: 12, waitingCount: 0 }),
+  canImproveCopy = false,
 ) {
   const bodies: { path: string; body: unknown }[] = [];
   const fetchMock = vi.fn<typeof fetch>();
@@ -42,7 +43,7 @@ function stubApi(
     const url = urlOf(input);
     const method = init?.method ?? 'GET';
     if (url.endsWith('/v1/owner/campaigns') && method === 'GET') {
-      return Promise.resolve(jsonResponse({ campaigns: [CAMPAIGN], canImproveCopy: false }));
+      return Promise.resolve(jsonResponse({ campaigns: [CAMPAIGN], canImproveCopy }));
     }
     if (url.endsWith('/v1/owner/campaigns/estimate')) {
       bodies.push({ path: 'estimate', body: JSON.parse(init?.body as string) as unknown });
@@ -51,6 +52,10 @@ function stubApi(
     if (url.endsWith('/v1/owner/campaigns') && method === 'POST') {
       bodies.push({ path: 'send', body: JSON.parse(init?.body as string) as unknown });
       return Promise.resolve(jsonResponse({ id: '123e4567-e89b-42d3-a456-426614174009' }, 201));
+    }
+    if (url.endsWith('/v1/owner/campaigns/translate')) {
+      bodies.push({ path: 'translate', body: JSON.parse(init?.body as string) as unknown });
+      return Promise.resolve(jsonResponse({ text: 'Tamil offer text' }));
     }
     return Promise.resolve(jsonResponse({ code: 'NOT_FOUND', message: 'no' }, 404));
   });
@@ -162,6 +167,20 @@ describe('Offers by email', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Check recipients' }).disabled).toBe(true);
     answer(jsonResponse({ recipientCount: 3, sendNowCount: 3, waitingCount: 0 }));
     expect(await screen.findByText(/3 people can get this offer\./)).toBeTruthy();
+  });
+});
+
+describe('Offers translation', () => {
+  it('shows the translation to read first, then puts it in the message', async () => {
+    const { bodies } = stubApi(undefined, true);
+    renderOffers();
+    typeMessage('Free biscuit with every chai today.');
+    fireEvent.change(await screen.findByLabelText('Translate into'), { target: { value: 'ta-IN' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Translate' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Use translation' }));
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Your message').value).toBe('Tamil offer text');
+    expect(bodies).toContainEqual({ path: 'translate', body: { text: 'Free biscuit with every chai today.', to: 'ta-IN' } });
   });
 });
 

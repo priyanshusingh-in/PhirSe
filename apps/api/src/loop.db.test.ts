@@ -808,6 +808,13 @@ describe('offers by email', () => {
     });
     expect(cleanDrafts(drafts('<b>Visit</b> https://evil.example today for chai')).drafts[0]?.text).toBe('Visit today for chai');
     expect(() => cleanDrafts(drafts('Guaranteed lottery with every cup'))).toThrow(/copy helper/);
+
+    const translate = (to: string) => send('POST', '/v1/owner/campaigns/translate', { text: 'Free biscuit with chai', to }, owner);
+    expect((await translate('ta-IN')).body.text).toBe('[ta-IN] Free biscuit with chai');
+    expect((await translate('fr-FR')).status).toBe(400);
+    await client.query('update platform_config set sarvam_enabled = false');
+    expect((await translate('ta-IN')).body.code).toBe('AI_UNAVAILABLE');
+    await client.query('update platform_config set sarvam_enabled = true');
   });
 
   it('skips a player who asked to delete after the campaign was queued, without retrying, and puts them back after', async () => {

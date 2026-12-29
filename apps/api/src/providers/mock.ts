@@ -47,6 +47,7 @@ export function createMockProviders(outbox: DevOutbox): Providers {
     },
     // Deterministic, so offline tests can assert on it.
     sarvam: {
+      translate: ({ text, to }) => Promise.resolve({ text: `[${to}] ${text}` }),
       improveCopy: ({ cafeName, draft }) =>
         Promise.resolve({ drafts: COPY_STYLES.map((style) => ({ style, text: `${style}: ${cafeName} - ${draft}` })) }),
     },

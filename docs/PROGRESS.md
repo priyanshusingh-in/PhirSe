@@ -49,7 +49,7 @@ These replace what the spec and the older rows below say about phone OTP, WhatsA
 | [ ] | P1-11 | Make the partner side effortless: fewer steps from sign-up to first win (checklist items that lead to their page, games and PIN set up in one pass, redeem screen ready for the next voucher), with no security check removed (owner, 2026-12-27). Do with the dashboard UI pass. The player side and counter-scan cuts shipped with the player redesign | dashboard |
 | [ ] | P1-12 | A native speaker checks the local flavour lines in Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali, Gujarati and Punjabi (`packages/shared/src/flavour.ts`) | shared |
 | [ ] | P2-1 | Speak an offer instead of typing it (Sarvam Saaras), feeding the existing Improve copy drafts | api, dashboard |
-| [ ] | P2-2 | Offers in more Indian languages (Mayura / Sarvam Translate); the owner reviews the text before sending | api, dashboard |
+| [x] | P2-2 | Offers in more Indian languages (Mayura / Sarvam Translate); the owner reviews the text before sending. Built 2026-12-29; not yet tried against the live Sarvam API | api, dashboard |
 | [ ] | P2-3 | Spoken local flavour lines in the game (Sarvam Bulbul), made ahead of time so the player app stays within its size budget | player |
 | [ ] | P2-4 | Suggest rewards from a menu photo (Sarvam Document AI) | api, dashboard |
 | [ ] | P2-5 | Posters and social captions for partners from one offer | dashboard, api |
@@ -60,7 +60,7 @@ Known issues to fix later: CI no longer runs the browser smoke on `release/dev` 
 
 Released to production on 2026-12-27: the player screen redesign, local flavour, the player terms page, counter scan redeeming at once and the renew form change. Not yet checked on a real phone: a full round with real Google sign-in and redeeming by camera. The owner has yet to read the player terms (`apps/player/src/terms.ts`).
 
-Direction (owner, 2026-12-27): PhirSe is a way for businesses to get more repeat customers; the game is one means. P2-1 to P2-5 are the next candidates, none started. Check each Sarvam API against its current docs before building.
+Direction (owner, 2026-12-27): PhirSe is a way for businesses to get more repeat customers; the game is one means. P2-1 to P2-5 are the next candidates; P2-2 is built. Check each Sarvam API against its current docs before building.
 
 ## 0. Foundation
 

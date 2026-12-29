@@ -2,6 +2,7 @@ import {
   createCampaignRequestSchema,
   estimateRequestSchema,
   improveCopyRequestSchema,
+  translateRequestSchema,
   type CampaignsResponse,
 } from '@phirse/shared';
 import { Hono } from 'hono';
@@ -11,7 +12,7 @@ import { AppError } from '../errors';
 import { body, limit } from '../http';
 import { requireOwner, type OwnerVars } from '../owner/session';
 import { assertEmailReady } from '../providers';
-import { copyProvider, improveCopy } from './copy';
+import { copyProvider, improveCopy, translateOffer } from './copy';
 import { enqueue } from './queue';
 import { createCampaign, estimate, ownCampaigns } from './store';
 
@@ -59,6 +60,20 @@ export function campaignRoutes(deps: AppDeps) {
       if (!provider) throw new AppError('AI_UNAVAILABLE', 'The copy helper is not set up');
       await limit(deps, c.env, `ai:${tenant.id}`, [{ limit: settings.dailyLimitPerTenant, windowSeconds: 86_400 }]);
       return improveCopy(provider, { cafeName: tenant.name, draft, language });
+    });
+    return c.json(answer);
+  });
+
+  // Same switch, key and daily limit as the copy helper.
+  app.post('/campaigns/translate', owner, async (c) => {
+    const input = await body(c, translateRequestSchema);
+    const tenant = c.get('tenant');
+    const answer = await deps.openDb(c.env)(async (db) => {
+      const settings = await getSarvamSettings(db);
+      const provider = await copyProvider(db, c.env, settings);
+      if (!provider) throw new AppError('AI_UNAVAILABLE', 'Translation is not set up');
+      await limit(deps, c.env, `ai:${tenant.id}`, [{ limit: settings.dailyLimitPerTenant, windowSeconds: 86_400 }]);
+      return translateOffer(provider, input);
     });
     return c.json(answer);
   });
